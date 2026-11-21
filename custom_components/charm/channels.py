@@ -16,6 +16,7 @@ from aiohttp import ClientError, ClientTimeout
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    CONF_APPLE_POST_TUNE_GUARD_SECONDS,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
     CONF_CHANNELS_SCHEME,
@@ -25,14 +26,13 @@ from .const import (
     STREAMER_APPLE,
 )
 from .favorites import channels_url, normalize_channel
+from .playback_guard import ApplePlaybackGuard
 
 _LOGGER = logging.getLogger(__name__)
 CHANNELS_APP_IDS = frozenset({"com.getchannels.dvr", "com.getchannels.dvr.app", "com.getchannels.dvr.app.beta"})
 MAX_ATTEMPTS = 2
 VERIFY_READS = 7
-APPLE_VERIFY_READS = 12
-APPLE_RESUME_COOLDOWN_SECONDS = 3.0
-APPLE_RESUME_LIMIT = 3
+APPLE_VERIFY_BASE_SECONDS = 18.0
 POLL_SECONDS = 1.5
 
 
@@ -166,54 +166,49 @@ class ChannelsClient:
             media_content_id=f"{scheme}://play/channel/{channel}",
         )
 
-        # Do not send play/pause TOGGLE: it might pause video that's
-        # already playing. Use explicit Play (media_player, then remote).
-        stable_playing = 0
-        resume_attempts = 0
-        last_resume_time = float("-inf")
-        for _ in range(APPLE_VERIFY_READS):
+        # Keep watching AFTER Channels initially plays. Some HDMI/CEC AVR
+        # handshakes interrupt playback several seconds later. Never let a
+        # transient playing state declare success before the per-room guard
+        # window expires.
+        monitor = float(
+            self.room.config.get(CONF_APPLE_POST_TUNE_GUARD_SECONDS, 0)
+        )
+        monitor = max(0.0, min(30.0, monitor))
+        guard = ApplePlaybackGuard(monitor_seconds=monitor)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + APPLE_VERIFY_BASE_SECONDS + monitor + 16
+
+        while loop.time() < deadline:
             await asyncio.sleep(POLL_SECONDS)
-            current = self.room.hass.states.get(media)
-            if current is None or not apple_channels_active(current.attributes):
-                stable_playing = 0
-                continue
-            if current.state == "playing":
-                stable_playing += 1
-                if stable_playing >= 2 and stopped_or_paused:
-                    return "playback_confirmed_channel_unverified"
-                continue
-
-            stable_playing = 0
-            if current.state != "paused":
-                continue
-
-            now = asyncio.get_running_loop().time()
-            if (
-                resume_attempts >= APPLE_RESUME_LIMIT
-                or now - last_resume_time < APPLE_RESUME_COOLDOWN_SECONDS
-            ):
+            state = self.room.hass.states.get(media)
+            is_channels = bool(
+                state is not None and apple_channels_active(state.attributes)
+            )
+            observed = state.state if state else "unknown"
+            decision = guard.observe(
+                observed, now=loop.time(), channels_active=is_channels
+            )
+            if decision == "success" and stopped_or_paused:
+                return "playback_confirmed_channel_unverified"
+            if decision != "resume":
                 continue
 
-            if resume_attempts < 2:
-                await self.room.call_optional("media_player", "media_play", media)
-            else:
-                # Backup for Apple TV builds that don't honor the media
-                # player Play action yet accept the remote's Play command.
-                await self.room.call_optional(
-                    "remote", "send_command", remote, command="play"
-                )
-            resume_attempts += 1
-            last_resume_time = now
+            # One explicit Play at a time, ONLY after two separate paused
+            # observations. The HA integration maps media_play to play(), but
+            # some Apple TV setups behave as if a hardware Play is a toggle.
+            # Therefore we never call it while HA reports playing.
+            await self.room.call_optional("media_player", "media_play", media)
             _LOGGER.debug(
-                "CHaRM Apple TV %s: playback remained paused; Play attempt %d",
-                self.room.room_id, resume_attempts,
+                "CHaRM Apple TV room %s: paused during tune; guarded Play %s",
+                self.room.room_id, guard.resume_count,
             )
 
         raise RuntimeError(
-            f"Apple TV could not confirm Channels playing after a live link to "
-            f"{channel}. Attempted up to {resume_attempts} Play commands. "
-            "Exact channel and display output cannot be verified through the "
-            "standard Home Assistant Apple TV integration."
+            f"Apple TV did not remain in Channels playback for channel "
+            f"{channel}. Recovery Play attempts: {guard.resume_count}. "
+            "The HDMI/CEC transition may have interrupted playback, or "
+            "Apple TV playback state may be stale. Exact channel and on-screen "
+            "video cannot be proven through standard Home Assistant state."
         )
 
     async def tune(self, number: str) -> str:

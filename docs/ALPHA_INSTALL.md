@@ -60,7 +60,8 @@ These are examples only. Every household defines its own lineup.
 | Android TV remote | Existing HA remote, via key mapping |
 | HDMI-CEC | Dependent on streamer + TV settings |
 | Per-room HDMI/AVR settle | Configurable 0–20 seconds, only on cold/unknown startup |
-| Apple TV paused after tune | Up to three bounded explicit Play attempts; one deep link |
+| Apple TV paused after tune | Observe two consecutive paused states; at most two Play attempts with 6-second cooldown |
+| Late Apple TV pause after HDMI/CEC audio switch | Optional per-room 0–30 s post-tune guard; success waits until the watch period ends |
 | Known / inferred / hybrid TV power | Per-room policy |
 | Volume | Select TV or AVR media player |
 | Favorite channels | Per-room editable name/number pairs |
@@ -112,11 +113,18 @@ companion is optional.
   **channels-beta** for the TestFlight app under room settings; examine app state and
   the deep-link support of the installed Channels version.
 - Apple TV opens Channels **paused** on a room with an AVR/fiber HDMI chain:
-  configure that room's **HDMI/AVR settle delay** (try 5 seconds) and retest
-  from off. CHaRM then attempts explicit Play up to three times if the Apple
-  TV continues reporting Channels as paused. It does not repeatedly retune.
+  start with the room's **Apple TV post-tune handshake watch** at 20 seconds.
+  This watches AFTER playing begins, so it can catch a late Sony/AVR
+  external-audio switch that momentarily blanks the TV and pauses Channels.
+  CHaRM requires two observations of paused playback and will send at most
+  two Play commands with a six-second cooldown. It does not repeatedly retune.
+  Only also add a cold-start **HDMI/AVR settle delay** (e.g. 5 s) if tuning
+  happens before the display path is ready.
   This cannot prove which channel or whether the TV has synchronized.
   Compare a cold start against a tune after TV/AVR are fully on.
+  The guard runs only during a new tune, not continuously. An intentional
+  pause during the startup watch may be resumed; set watch=0 for rooms
+  without this hardware behavior.
 - After a problematic tune, note whether the HA Apple TV media_player shows
   `paused` versus `playing`. A stale HA state and a genuinely paused
   Channels picture need different fixes.

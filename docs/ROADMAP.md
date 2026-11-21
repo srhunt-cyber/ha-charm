@@ -10,7 +10,8 @@
 
 - [x] Add any number of independently configured rooms through UI
 - [x] Per-room TV/streamer/audio and power-state options
-- [x] Optional per-room cold-start HDMI delay; bounded paused Apple TV recovery
+- [x] Optional per-room cold-start HDMI delay and post-tune late-pause watch
+- [ ] Real hardware validation of delayed Sony/Denon HDMI/CEC audio switching
 - [x] One auto-populated sidebar remote interface across all rooms
 - [x] Channels Guide and per-room favorite/channel keypad UI
 - [x] Apple TV Channels deep-link tune (playback confirmation only)

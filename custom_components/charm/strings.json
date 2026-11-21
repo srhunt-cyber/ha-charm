@@ -20,7 +20,8 @@
           "default_channel": "Default live channel (optional)",
           "favorites": "Favorite channels, one Name|number per line",
           "hdmi_settle_seconds": "Cold-start HDMI/AVR settle delay (seconds)",
-          "channels_scheme": "Apple TV Channels app"
+          "channels_scheme": "Apple TV Channels app",
+          "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)"
         },
         "data_description": {
           "tv_entity": "Use a TV media_player when possible; CEC-only rooms may leave this blank. Remote entities may report connectivity, not TV power.",
@@ -29,7 +30,8 @@
           "channels_app": "Optional Android activity/package understood by the Android TV remote integration.",
           "tv_source": "Exact HDMI source name from the TV's source_list; leave blank if CEC switches automatically.",
           "hdmi_settle_seconds": "Wait this long after powering on a room before tuning Channels. Use 0 for direct TV connections; try 3–8 seconds for slower AVR/projector/fiber HDMI chains. Does not delay channel changes once already on.",
-          "channels_scheme": "Use 'channels' for the App Store version, or 'channels-beta' for the TestFlight version. Android TV ignores this."
+          "channels_scheme": "Use 'channels' for the App Store version, or 'channels-beta' for the TestFlight version. Android TV ignores this.",
+          "apple_post_tune_guard_seconds": "Monitor for a delayed playing→paused transition after Channels starts. Set 15–20 seconds only for rooms where an AVR/HDMI handshake interrupts playback. The feature may resume an intentional pause made during the brief startup window. Other rooms can use 0."
         }
       }
     },
@@ -59,7 +61,8 @@
           "default_channel": "Default channel",
           "favorites": "Favorites (Name|number, one per line)",
           "hdmi_settle_seconds": "Cold-start HDMI/AVR settle delay (seconds)",
-          "channels_scheme": "Apple TV Channels app"
+          "channels_scheme": "Apple TV Channels app",
+          "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)"
         }
       }
     },

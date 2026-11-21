@@ -18,6 +18,7 @@ CONF_FAVORITES = "favorites"
 CONF_DEFAULT_CHANNEL = "default_channel"
 CONF_TV_SOURCE = "tv_source"
 CONF_HDMI_SETTLE_SECONDS = "hdmi_settle_seconds"
+CONF_APPLE_POST_TUNE_GUARD_SECONDS = "apple_post_tune_guard_seconds"
 CONF_CEC_ONLY = "cec_only"
 
 STREAMER_APPLE = "apple_tv"

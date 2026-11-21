@@ -12,6 +12,7 @@ from homeassistant.util import slugify
 
 from .const import (
     CONF_AUDIO_ENTITY,
+    CONF_APPLE_POST_TUNE_GUARD_SECONDS,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
     CONF_CHANNELS_SCHEME,
@@ -76,6 +77,14 @@ def _schema(
         CONF_HDMI_SETTLE_SECONDS,
         selector.NumberSelector(selector.NumberSelectorConfig(
             min=0, max=20, step=1, mode=selector.NumberSelectorMode.BOX,
+            unit_of_measurement="s",
+        )),
+        0,
+    )
+    required(
+        CONF_APPLE_POST_TUNE_GUARD_SECONDS,
+        selector.NumberSelector(selector.NumberSelectorConfig(
+            min=0, max=30, step=1, mode=selector.NumberSelectorMode.BOX,
             unit_of_measurement="s",
         )),
         0,
