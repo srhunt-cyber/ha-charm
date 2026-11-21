@@ -16,6 +16,7 @@ from .const import (
     CONF_CEC_ONLY,
     CONF_DEFAULT_CHANNEL,
     CONF_FAVORITES,
+    CONF_HDMI_SETTLE_SECONDS,
     CONF_NAME,
     CONF_POWER_MODE,
     CONF_STREAMER_MEDIA,
@@ -210,7 +211,18 @@ class CharmRoom:
             self.tune_detail = f"Requesting live channel {number}"
             self.notify()
             try:
+                # Delay only on cold/unknown starts. Channel changes in an
+                # already-on room remain fast. The setting is per room, so
+                # an AVR/projector/fiber HDMI chain doesn't slow other TVs.
+                already_on = self.is_on is True
                 await self.async_power_on()
+                delay = float(self.config.get(CONF_HDMI_SETTLE_SECONDS, 0))
+                if not already_on and delay > 0:
+                    self.tune_detail = (
+                        f"Waiting {delay:g}s for room HDMI/AVR startup"
+                    )
+                    self.notify()
+                    await asyncio.sleep(delay)
                 result = await ChannelsClient(self).tune(number)
             except Exception as err:
                 self.tune_status = "error"

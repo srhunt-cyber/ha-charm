@@ -16,6 +16,7 @@ from .const import (
     CONF_CHANNELS_IP,
     CONF_DEFAULT_CHANNEL,
     CONF_FAVORITES,
+    CONF_HDMI_SETTLE_SECONDS,
     CONF_NAME,
     CONF_POWER_MODE,
     CONF_STREAMER_MEDIA,
@@ -69,6 +70,14 @@ def _schema(
     ))
     required(CONF_POWER_MODE, vol.In(POWER_MODES), POWER_HYBRID)
     required(CONF_UNAVAILABLE_IS_OFF, bool, False)
+    required(
+        CONF_HDMI_SETTLE_SECONDS,
+        selector.NumberSelector(selector.NumberSelectorConfig(
+            min=0, max=20, step=1, mode=selector.NumberSelectorMode.BOX,
+            unit_of_measurement="s",
+        )),
+        0,
+    )
     optional(CONF_TV_SOURCE, selector.TextSelector())
     optional(CONF_CHANNELS_IP, selector.TextSelector())
     optional(CONF_CHANNELS_APP, selector.TextSelector())

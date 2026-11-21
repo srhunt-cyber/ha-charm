@@ -59,6 +59,8 @@ These are examples only. Every household defines its own lineup.
 | Apple TV remote | Existing HA remote, via key mapping |
 | Android TV remote | Existing HA remote, via key mapping |
 | HDMI-CEC | Dependent on streamer + TV settings |
+| Per-room HDMI/AVR settle | Configurable 0–20 seconds, only on cold/unknown startup |
+| Apple TV paused after tune | Up to three bounded explicit Play attempts; one deep link |
 | Known / inferred / hybrid TV power | Per-room policy |
 | Volume | Select TV or AVR media player |
 | Favorite channels | Per-room editable name/number pairs |
@@ -108,6 +110,15 @@ companion is optional.
 - Android Guide/tuning disabled: enter the client's IP and launch Channels once.
 - Apple TV fails tune: ensure Channels app is installed; examine app state and
   the deep-link support of the installed Channels version.
+- Apple TV opens Channels **paused** on a room with an AVR/fiber HDMI chain:
+  configure that room's **HDMI/AVR settle delay** (try 5 seconds) and retest
+  from off. CHaRM then attempts explicit Play up to three times if the Apple
+  TV continues reporting Channels as paused. It does not repeatedly retune.
+  This cannot prove which channel or whether the TV has synchronized.
+  Compare a cold start against a tune after TV/AVR are fully on.
+- After a problematic tune, note whether the HA Apple TV media_player shows
+  `paused` versus `playing`. A stale HA state and a genuinely paused
+  Channels picture need different fixes.
 - Remote Home/Guide/numeric *physical buttons* depend on device OS and
   accessibility app—not intercepted by CHaRM automatically.
 

@@ -29,6 +29,9 @@ _LOGGER = logging.getLogger(__name__)
 CHANNELS_APP_IDS = frozenset({"com.getchannels.dvr", "com.getchannels.dvr.app", "com.getchannels.dvr.app.beta"})
 MAX_ATTEMPTS = 2
 VERIFY_READS = 7
+APPLE_VERIFY_READS = 12
+APPLE_RESUME_COOLDOWN_SECONDS = 3.0
+APPLE_RESUME_LIMIT = 3
 POLL_SECONDS = 1.5
 
 
@@ -126,53 +129,88 @@ class ChannelsClient:
         )
 
     async def apple_tune(self, channel: str) -> str:
-        """Confirm Channels *playback* after a live deep link, not channel identity."""
+        """Deep-link once; if paused, issue bounded non-toggle Play commands.
+
+        Apple TV/HA can report delayed or stale play state while an HDMI/AVR
+        chain powers up. A successful status here verifies only Channels app
+        playback, never exact channel identity or the screen output.
+        """
         media = self.room.config[CONF_STREAMER_MEDIA]
-        await self.room.call_optional("remote", "turn_on", self.room.config[CONF_STREAMER_REMOTE])
+        remote = self.room.config[CONF_STREAMER_REMOTE]
+        await self.room.call_optional("remote", "turn_on", remote)
         await self.room.call_optional("media_player", "turn_on", media)
         state = self.room.hass.states.get(media)
         source_list = state.attributes.get("source_list", []) if state else []
         if isinstance(source_list, list) and "Channels" in source_list:
-            await self.room.call_optional("media_player", "select_source", media, source="Channels")
-        for _ in range(MAX_ATTEMPTS):
-            # A stop before deep linking reduces the risk of returning to a
-            # recording/timeshift position. It is not a channel identity proof.
-            await self.room.call_optional("media_player", "media_stop", media)
-            # Require evidence that the preceding playback stopped. Otherwise
-            # 'Channels is playing' could be a recording that never stopped.
-            stop_observed = False
-            for _ in range(4):
-                await asyncio.sleep(1)
-                stopped_state = self.room.hass.states.get(media)
-                if stopped_state and stopped_state.state in (
-                    "idle", "paused", "standby", "on", "off"
-                ):
-                    stop_observed = True
-                    break
-            await self.room.call_required(
-                "media_player", "play_media", media,
-                media_content_type="url",
-                media_content_id=f"channels://play/channel/{channel}",
+            await self.room.call_optional(
+                "media_player", "select_source", media, source="Channels"
             )
-            stable = 0
-            resumed = False
-            for _ in range(VERIFY_READS):
-                await asyncio.sleep(POLL_SECONDS)
-                state = self.room.hass.states.get(media)
-                if state is None:
-                    stable = 0
-                    continue
-                is_channels = apple_channels_active(state.attributes)
-                if is_channels and state.state == "paused" and not resumed:
-                    await self.room.call_optional("media_player", "media_play", media)
-                    resumed = True
-                stable = stable + 1 if is_channels and state.state == "playing" else 0
-                if stable >= 2 and stop_observed:
+
+        # A single stop/deep-link avoids repeated channel changes caused
+        # merely by a slowly stabilizing HDMI path.
+        await self.room.call_optional("media_player", "media_stop", media)
+        stopped_or_paused = False
+        for _ in range(4):
+            await asyncio.sleep(1)
+            previous = self.room.hass.states.get(media)
+            if previous and previous.state in ("idle", "paused", "standby", "on", "off"):
+                stopped_or_paused = True
+                break
+
+        await self.room.call_required(
+            "media_player", "play_media", media,
+            media_content_type="url",
+            media_content_id=f"channels://play/channel/{channel}",
+        )
+
+        # Do not send play/pause TOGGLE: it might pause video that's
+        # already playing. Use explicit Play (media_player, then remote).
+        stable_playing = 0
+        resume_attempts = 0
+        last_resume_time = float("-inf")
+        for _ in range(APPLE_VERIFY_READS):
+            await asyncio.sleep(POLL_SECONDS)
+            current = self.room.hass.states.get(media)
+            if current is None or not apple_channels_active(current.attributes):
+                stable_playing = 0
+                continue
+            if current.state == "playing":
+                stable_playing += 1
+                if stable_playing >= 2 and stopped_or_paused:
                     return "playback_confirmed_channel_unverified"
+                continue
+
+            stable_playing = 0
+            if current.state != "paused":
+                continue
+
+            now = asyncio.get_running_loop().time()
+            if (
+                resume_attempts >= APPLE_RESUME_LIMIT
+                or now - last_resume_time < APPLE_RESUME_COOLDOWN_SECONDS
+            ):
+                continue
+
+            if resume_attempts < 2:
+                await self.room.call_optional("media_player", "media_play", media)
+            else:
+                # Backup for Apple TV builds that don't honor the media
+                # player Play action yet accept the remote's Play command.
+                await self.room.call_optional(
+                    "remote", "send_command", remote, command="play"
+                )
+            resume_attempts += 1
+            last_resume_time = now
+            _LOGGER.debug(
+                "CHaRM Apple TV %s: playback remained paused; Play attempt %d",
+                self.room.room_id, resume_attempts,
+            )
+
         raise RuntimeError(
-            f"Apple TV could not confirm a clean stop and Channels playback after "
-            f"requesting live channel {channel}. Exact channel is not observable "
-            "through the standard HA Apple TV integration."
+            f"Apple TV could not confirm Channels playing after a live link to "
+            f"{channel}. Attempted up to {resume_attempts} Play commands. "
+            "Exact channel and display output cannot be verified through the "
+            "standard Home Assistant Apple TV integration."
         )
 
     async def tune(self, number: str) -> str:

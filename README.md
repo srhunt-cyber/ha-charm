@@ -20,6 +20,8 @@ appropriate control interface. No copied YAML remote dashboard required.
 - Use existing HA streamer `media_player`/`remote` entities and optional TV
   and AVR entities; no pairing or replacing native integrations.
 - HDMI-CEC-only rooms, with optional direct TV power control.
+- Configurable cold-start HDMI/AVR settling delay per room, and bounded
+  non-toggle Apple TV Play retries when Channels opens paused.
 - Per-room **observed / inferred / hybrid** power models, with an opt-in rule
   for TVs whose state becomes `unavailable` when switched off.
 - Apple TV and Android TV navigation, power, volume, transport and app selection.

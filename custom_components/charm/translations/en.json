@@ -18,14 +18,16 @@
           "channels_ip": "Android Channels client IP (optional)",
           "channels_app": "Android Channels app activity (optional)",
           "default_channel": "Default live channel (optional)",
-          "favorites": "Favorite channels, one Name|number per line"
+          "favorites": "Favorite channels, one Name|number per line",
+          "hdmi_settle_seconds": "Cold-start HDMI/AVR settle delay (seconds)"
         },
         "data_description": {
           "tv_entity": "Use a TV media_player when possible; CEC-only rooms may leave this blank. Remote entities may report connectivity, not TV power.",
           "channels_ip": "Android TV client IP, not the Channels DVR server IP. App API on port 57000.",
           "favorites": "Example: CBS|2.1 and ESPN|9068 (one per line). Leave blank to start without favorites.",
           "channels_app": "Optional Android activity/package understood by the Android TV remote integration.",
-          "tv_source": "Exact HDMI source name from the TV's source_list; leave blank if CEC switches automatically."
+          "tv_source": "Exact HDMI source name from the TV's source_list; leave blank if CEC switches automatically.",
+          "hdmi_settle_seconds": "Wait this long after powering on a room before tuning Channels. Use 0 for direct TV connections; try 3–8 seconds for slower AVR/projector/fiber HDMI chains. Does not delay channel changes once already on."
         }
       }
     },
@@ -53,7 +55,8 @@
           "channels_ip": "Android Channels client IP",
           "channels_app": "Android Channels app activity",
           "default_channel": "Default channel",
-          "favorites": "Favorites (Name|number, one per line)"
+          "favorites": "Favorites (Name|number, one per line)",
+          "hdmi_settle_seconds": "Cold-start HDMI/AVR settle delay (seconds)"
         }
       }
     },
