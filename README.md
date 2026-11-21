@@ -25,7 +25,8 @@ appropriate control interface. No copied YAML remote dashboard required.
 - Per-room **observed / inferred / hybrid** power models, with an opt-in rule
   for TVs whose state becomes `unavailable` when switched off.
 - Apple TV and Android TV navigation, power, volume, transport and app selection.
-- **Channels live tuning**: Apple tvOS deep links (app playback confirmed,
+- **Channels live tuning**: Apple tvOS deep links with per-room App Store
+  `channels://` or TestFlight `channels-beta://` scheme (app playback confirmed,
   channel identity not exposed to HA) or Android client-local Channels HTTP
   API (confirms exact playing channel).
 - One-button **Watch LIVE** (last live channel, then configured default),

@@ -66,7 +66,7 @@ These are examples only. Every household defines its own lineup.
 | Favorite channels | Per-room editable name/number pairs |
 | Watch LIVE | Last successful tune in this session, or configured default |
 | Numeric keypad | Decimal entry + Tune |
-| Apple TV live tune | Channels deep link; confirm Channels playback, not exact channel |
+| Apple TV live tune | Per-room stable/TestFlight scheme; confirm Channels playback, not exact channel |
 | Android TV live tune | Channels client HTTP API; verify exact playing channel twice |
 | Guide | tvOS deep link or Android client API |
 | App launch | Streamer-reported source list |
@@ -108,7 +108,8 @@ companion is optional.
 - CHaRM sidebar missing: restart HA; check static path and panel registration log.
 - TV doesn't power on: enable CEC, or choose a TV control entity.
 - Android Guide/tuning disabled: enter the client's IP and launch Channels once.
-- Apple TV fails tune: ensure Channels app is installed; examine app state and
+- Apple TV fails tune: select **channels** for the App Store app or
+  **channels-beta** for the TestFlight app under room settings; examine app state and
   the deep-link support of the installed Channels version.
 - Apple TV opens Channels **paused** on a room with an AVR/fiber HDMI chain:
   configure that room's **HDMI/AVR settle delay** (try 5 seconds) and retest

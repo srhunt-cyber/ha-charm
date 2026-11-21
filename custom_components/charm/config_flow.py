@@ -14,6 +14,8 @@ from .const import (
     CONF_AUDIO_ENTITY,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
+    CONF_CHANNELS_SCHEME,
+    CHANNELS_SCHEMES,
     CONF_DEFAULT_CHANNEL,
     CONF_FAVORITES,
     CONF_HDMI_SETTLE_SECONDS,
@@ -81,6 +83,7 @@ def _schema(
     optional(CONF_TV_SOURCE, selector.TextSelector())
     optional(CONF_CHANNELS_IP, selector.TextSelector())
     optional(CONF_CHANNELS_APP, selector.TextSelector())
+    required(CONF_CHANNELS_SCHEME, vol.In(CHANNELS_SCHEMES), "channels")
     optional(CONF_DEFAULT_CHANNEL, selector.TextSelector())
     optional(CONF_FAVORITES, selector.TextSelector(
         selector.TextSelectorConfig(multiline=True)

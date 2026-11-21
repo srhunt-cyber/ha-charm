@@ -18,6 +18,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import (
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
+    CONF_CHANNELS_SCHEME,
     CONF_STREAMER_MEDIA,
     CONF_STREAMER_REMOTE,
     STREAMER_ANDROID,
@@ -46,7 +47,7 @@ def apple_channels_active(attributes: dict[str, Any]) -> bool:
     """Check app ID/name, never trust generic playing from another app."""
     return (
         attributes.get("app_id") in CHANNELS_APP_IDS
-        or str(attributes.get("app_name", "")).lower() == "channels"
+        or str(attributes.get("app_name", "")).lower() in ("channels", "channels beta")
         or str(attributes.get("source", "")).lower() == "channels"
     )
 
@@ -141,9 +142,11 @@ class ChannelsClient:
         await self.room.call_optional("media_player", "turn_on", media)
         state = self.room.hass.states.get(media)
         source_list = state.attributes.get("source_list", []) if state else []
-        if isinstance(source_list, list) and "Channels" in source_list:
+        scheme = self.room.config.get(CONF_CHANNELS_SCHEME, "channels")
+        wanted_source = "Channels Beta" if scheme == "channels-beta" else "Channels"
+        if isinstance(source_list, list) and wanted_source in source_list:
             await self.room.call_optional(
-                "media_player", "select_source", media, source="Channels"
+                "media_player", "select_source", media, source=wanted_source
             )
 
         # A single stop/deep-link avoids repeated channel changes caused
@@ -160,7 +163,7 @@ class ChannelsClient:
         await self.room.call_required(
             "media_player", "play_media", media,
             media_content_type="url",
-            media_content_id=f"channels://play/channel/{channel}",
+            media_content_id=f"{scheme}://play/channel/{channel}",
         )
 
         # Do not send play/pause TOGGLE: it might pause video that's
@@ -227,7 +230,7 @@ class ChannelsClient:
                 "media_player", "play_media",
                 self.room.config[CONF_STREAMER_MEDIA],
                 media_content_type="url",
-                media_content_id="channels://navigate/Guide",
+                media_content_id=f"{self.room.config.get(CONF_CHANNELS_SCHEME, 'channels')}://navigate/Guide",
             )
         else:
             await self._api("POST", "navigate/Guide")

@@ -173,6 +173,15 @@ class CharmRoom:
         self.notify()
 
     async def async_send_key(self, key: str) -> None:
+        # Apple TV's HA remote offers play and pause separately, but not
+        # necessarily a 'play_pause' command. The media-player toggle is
+        # the documented portable HA action for a user-initiated toggle.
+        if key == "play_pause":
+            await self.call_required(
+                "media_player", "media_play_pause",
+                self.config[CONF_STREAMER_MEDIA],
+            )
+            return
         await self.call_required(
             "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
             command=translate(self.streamer_type, key),
