@@ -111,3 +111,17 @@ def test_two_rooms_are_completely_independent():
 
 async def _run_both(a, b):
     await asyncio.gather(a.async_tune("2.1"), b.async_tune("6073"))
+
+
+def test_watch_uses_default_channel_without_previous_tune():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    room = CharmRoom(hass, "other_bedroom", "entry_c", {
+        "name": "Other Bedroom",
+        "streamer_type": "apple_tv",
+        "streamer_media": "media_player.other_atv",
+        "streamer_remote": "remote.other_atv",
+        "default_channel": "5.1",
+    })
+    asyncio.run(room.async_watch())
+    assert room.last_channel == "5.1"

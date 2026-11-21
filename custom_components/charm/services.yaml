@@ -61,6 +61,15 @@ tune:
       example: "2.1"
       selector:
         text:
+watch:
+  name: Watch live Channels
+  description: Start the last live channel for this room, or its configured default channel.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
 guide:
   name: Open Channels guide
   description: Open the Channels Guide in the selected room.

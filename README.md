@@ -26,7 +26,8 @@ appropriate control interface. No copied YAML remote dashboard required.
 - **Channels live tuning**: Apple tvOS deep links (app playback confirmed,
   channel identity not exposed to HA) or Android client-local Channels HTTP
   API (confirms exact playing channel).
-- Channels Guide, editable per-room favorites, numeric keypad and per-room
+- One-button **Watch LIVE** (last live channel, then configured default),
+  Channels Guide, editable per-room favorites, numeric keypad and per-room
   tuning status, all via one CHaRM sidebar page.
 - Independent room locks for tuning and room-specific runtime status.
 - Shared HA service API for integrations and automations.

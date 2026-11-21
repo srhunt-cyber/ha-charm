@@ -62,6 +62,7 @@ These are examples only. Every household defines its own lineup.
 | Known / inferred / hybrid TV power | Per-room policy |
 | Volume | Select TV or AVR media player |
 | Favorite channels | Per-room editable name/number pairs |
+| Watch LIVE | Last successful tune in this session, or configured default |
 | Numeric keypad | Decimal entry + Tune |
 | Apple TV live tune | Channels deep link; confirm Channels playback, not exact channel |
 | Android TV live tune | Channels client HTTP API; verify exact playing channel twice |

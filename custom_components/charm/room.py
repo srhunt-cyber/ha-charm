@@ -225,6 +225,17 @@ class CharmRoom:
             )
             self.notify()
 
+    async def async_watch(self) -> None:
+        """One-button live TV: prefer current room's last live tune, then default."""
+        channel = self.last_channel or str(
+            self.config.get(CONF_DEFAULT_CHANNEL, "")
+        ).strip()
+        if not channel:
+            raise HomeAssistantError(
+                f"{self.name}: set a default channel or tune a favorite first"
+            )
+        await self.async_tune(channel)
+
     async def async_guide(self) -> None:
         await self.async_power_on()
         try:

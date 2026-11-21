@@ -30,6 +30,7 @@ from .const import (
     SERVICE_POWER_ON,
     SERVICE_SEND_KEY,
     SERVICE_TUNE,
+    SERVICE_WATCH,
     SERVICE_VOLUME_DOWN,
     SERVICE_VOLUME_UP,
 )
@@ -77,6 +78,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             await room.async_send_key(call.data[ATTR_KEY])
         elif action == SERVICE_TUNE:
             await room.async_tune(call.data[ATTR_CHANNEL])
+        elif action == SERVICE_WATCH:
+            await room.async_watch()
         elif action == SERVICE_GUIDE:
             await room.async_guide()
         elif action == SERVICE_LAUNCH_APP:
@@ -86,7 +89,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     for action in (
         SERVICE_POWER_ON, SERVICE_POWER_OFF, SERVICE_SEND_KEY,
-        SERVICE_TUNE, SERVICE_GUIDE, SERVICE_LAUNCH_APP,
+        SERVICE_TUNE, SERVICE_WATCH, SERVICE_GUIDE, SERVICE_LAUNCH_APP,
         SERVICE_MUTE, SERVICE_VOLUME_UP, SERVICE_VOLUME_DOWN,
     ):
         if action == SERVICE_SEND_KEY:

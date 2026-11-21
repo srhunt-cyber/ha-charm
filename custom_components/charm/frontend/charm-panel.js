@@ -269,8 +269,8 @@ class CharmHousePanel extends HTMLElement {
             <div class="actions">
               ${this._button("TV ON","power_on","","primary",busy)}
               ${this._button("TV OFF","power_off","","poweroff",busy)}
+              ${this._button("Watch LIVE","watch","","primary",busy||isAndroidNoApi||!(room.last_channel||room.default_channel))}
               ${this._button("Guide","guide","","",busy||isAndroidNoApi)}
-              ${this._button("Mute","mute","","",busy)}
             </div>
             <div class="cols">
               <div>
@@ -287,8 +287,8 @@ class CharmHousePanel extends HTMLElement {
                 <div class="actions">
                   ${this._button("Vol +","volume_up")}
                   ${this._button("Vol −","volume_down")}
+                  ${this._button("Mute","mute")}
                   ${this._button("Play/Pause","key","play_pause")}
-                  ${this._button("Home","key","home")}
                 </div>
                 ${sources.length ? '<h2>Apps</h2><select aria-label="Launch app" class="field" data-app-select><option value="">Choose an installed app</option>' + sourceOptions + '</select>' : ""}
                 <h2>Favorite channels</h2>
