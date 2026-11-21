@@ -38,8 +38,16 @@ commands using a platform-specific translation table:
 - Apple TV: lowercase HA Apple TV commands, including `suspend` for off.
 - Android TV: DPAD and MEDIA_* commands, including `BACK`.
 
-These are the initial tested-against-configuration mappings; actual device
-behavior varies across HA integrations and must be validated on hardware.
+These are initial command mappings based on an existing Home Assistant
+configuration, not universal hardware guarantees; actual behavior varies
+across HA integrations and must be validated on hardware.
+
+Android TV includes devices such as TiVo Stream 4K. **There is no TiVo driver.**
+Physical remote buttons and CHaRM's virtual remote commands are different
+layers: a Guide, Home or numbered key on the *physical* remote may be handled
+by Channels Button Detector, the Android OS, or the device manufacturer.
+CHaRM should allow optional per-device button mappings only where supported;
+it cannot guarantee that a physical key event is interceptable.
 
 ## Channels DVR — future layer (not implemented here)
 
@@ -49,9 +57,16 @@ live tune. The adapter shall validate that playback is LIVE and corresponds
 to the requested channel, with bounded retries and diagnostics. Recording
 playback must never be accepted as a successful tune.
 
-Apple TV and Android/TiVo adapters can have different ways of reaching the
-Channels application and inspecting playback. The TiVo-specific local Channels
-API is optional and cannot be presumed available for all Android devices.
+Apple TV and Android TV adapters can use different approaches to open the
+Channels app and inspect playback. The local Channels Android API (when
+available, commonly on TCP 57000) is a **Channels application interface**,
+not a TiVo-specific API. Actual API availability and authentication/network
+behavior must be validated per device. CHaRM must degrade gracefully when
+it is unavailable.
+
+An optional, separately installed Android monitoring companion may provide
+MQTT telemetry and maintenance actions. It must never be a requirement
+for generic Android TV operation. See [Android companion](ANDROID_COMPANION.md).
 
 No hostname, IP, channel number, app ID, or Echo entity ID may be hardcoded
 for a household in CHaRM runtime code.

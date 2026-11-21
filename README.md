@@ -6,7 +6,8 @@
 > installable integration foundation, not the complete Channels DVR remote.
 
 CHaRM is designed to offer one room-based control interface for Apple TV and
-Android TV / Google TV streamers, compatible Home Assistant televisions,
+Android TV / Google TV streamers (including devices such as TiVo Stream 4K),
+compatible Home Assistant televisions,
 optional AVR audio, and eventually Channels DVR live tuning and Alexa routing.
 
 ## Goals
@@ -17,7 +18,12 @@ optional AVR audio, and eventually Channels DVR live tuning and Alexa routing.
 - Support HDMI-CEC controlled TVs, optionally supplemented by a TV entity.
 - Distinguish **observed** power from **inferred** power. Never pretend a
   last-issued command proves the hardware changed state.
-- Share one portable command contract across streaming platforms.
+- Share one portable command contract across streaming platforms. The platform is
+  **Android TV**, not a device-specific TiVo driver.
+- Support physical remote preferences—Guide, Home and numeric keypad buttons—
+  through configurable key/button mappings where the streamer, remote, and
+  Channels Button Detector support them; do not assume all remotes expose
+  every key to Home Assistant.
 - Eventually add verified Channels DVR live tuning, favorites, a numeric
   keypad, a generated dashboard and optional voice routing.
 
@@ -74,6 +80,29 @@ in HA. Enable HDMI-CEC on both the streamer and TV if relying on CEC.
 A TV reporting `unavailable` is **not** necessarily off; that is a per-room,
 opt-in inference. `remote` entities may not report actual TV power even if their
 state is `on`: prefer a trustworthy TV `media_player` when possible.
+
+## Android TV and the optional Channels Android MQTT companion
+
+TiVo Stream 4K is a tested example of an **Android TV streaming device**, not a
+separate CHaRM platform or a recommended new hardware purchase. Its Guide,
+TiVo Home, and numbered physical remote buttons are attractive, but its
+limited memory/storage can constrain Channels live buffering. CHaRM must not
+depend on TiVo hardware or special TiVo-specific configuration.
+
+The separately maintained [Channels Android MQTT companion](https://github.com/srhunt-cyber/tivo-channels-mqtt)
+is an **optional** bridge for Android TV devices running Channels. Its existing
+repository, installation command and MQTT identifiers retain the historic
+`tivo` spelling for compatibility. It is not required to use CHaRM.
+
+It can supply Channels playback/channel/program status, optional ADB storage
+telemetry, optional maintenance/recovery controls, and a Channels Button Detector
+accessibility-service watchdog. The bridge is tested on TiVo Stream 4K; Android
+firmware, network ADB, the Channels API, and Button Detector behavior must be
+verified on any other device. CHaRM can consume discovered MQTT entities if
+configured, but shall not presume the bridge is installed or that telemetry
+proves the TV panel is on.
+
+See [Android streaming and optional companion design](docs/ANDROID_COMPANION.md).
 
 ## Contributing and release approach
 
