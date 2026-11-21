@@ -1,0 +1,81 @@
+power_on:
+  name: Power on room
+  description: Wake the TV (if exposed) and streamer. Otherwise rely on HDMI-CEC.
+  fields:
+    room:
+      name: Room
+      required: true
+      description: Room ID shown in CHaRM setup, e.g. guest_bedroom.
+      selector:
+        text:
+
+power_off:
+  name: Power off room
+  description: Suspend the streamer and turn off the TV if it has a power entity.
+  fields:
+    room:
+      name: Room
+      required: true
+      selector:
+        text:
+
+send_key:
+  name: Send remote key
+  description: Send a portable remote key to the configured streamer.
+  fields:
+    room:
+      name: Room
+      required: true
+      selector:
+        text:
+    key:
+      name: Key
+      required: true
+      selector:
+        select:
+          options:
+            - up
+            - down
+            - left
+            - right
+            - select
+            - back
+            - menu
+            - home
+            - play
+            - pause
+            - play_pause
+            - skip_forward
+            - skip_backward
+            - channel_up
+            - channel_down
+
+volume_up:
+  name: Volume up
+  description: Raise the room's configured audio output.
+  fields:
+    room:
+      name: Room
+      required: true
+      selector:
+        text:
+
+volume_down:
+  name: Volume down
+  description: Lower the room's configured audio output.
+  fields:
+    room:
+      name: Room
+      required: true
+      selector:
+        text:
+
+mute:
+  name: Toggle mute
+  description: Toggle mute on the room's configured audio output.
+  fields:
+    room:
+      name: Room
+      required: true
+      selector:
+        text:

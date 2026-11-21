@@ -1,0 +1,49 @@
+{
+  "title": "CHaRM",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add CHaRM room",
+        "description": "Select existing Home Assistant TV and streaming devices. HDMI-CEC must be enabled on the devices for indirect TV control.",
+        "data": {
+          "name": "Room name",
+          "streamer_type": "Streaming platform",
+          "streamer_media": "Streamer media player",
+          "streamer_remote": "Streamer remote",
+          "tv_entity": "TV power-state / control entity (optional)",
+          "audio_entity": "Audio media player (optional)",
+          "power_mode": "Power-state policy",
+          "unavailable_is_off": "Treat unavailable TV entity as off"
+        },
+        "data_description": {
+          "tv_entity": "Leave empty when only HDMI-CEC is available. Observed mode requires a TV entity.",
+          "audio_entity": "Optional AVR or TV media player for volume controls."
+        }
+      }
+    },
+    "error": {
+      "already_configured": "This room or streamer is already configured.",
+      "invalid_room": "Enter a valid room name.",
+      "tv_required": "Observed mode requires a TV entity."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Edit room devices and power policy",
+        "data": {
+          "streamer_type": "Streaming platform",
+          "streamer_media": "Streamer media player",
+          "streamer_remote": "Streamer remote",
+          "tv_entity": "TV power-state / control entity (optional)",
+          "audio_entity": "Audio media player (optional)",
+          "power_mode": "Power-state policy",
+          "unavailable_is_off": "Treat unavailable TV entity as off"
+        }
+      }
+    },
+    "error": {
+      "tv_required": "Observed mode requires a TV entity."
+    }
+  }
+}
