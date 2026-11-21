@@ -26,7 +26,10 @@ class CharmHousePanel extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    if (this.isConnected) this._render();
+    // Avoid replacing a focused channel-entry input during frequent HA updates.
+    if (this.isConnected && !this.shadowRoot.querySelector("[data-channel-input]:focus")) {
+      this._render();
+    }
   }
 
   set narrow(value) { this._narrow = Boolean(value); }

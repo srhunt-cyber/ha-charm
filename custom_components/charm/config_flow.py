@@ -149,6 +149,18 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
             ):
                 merged[key] = user_input.get(key, "")
             errors = _validate(merged)
+            # An edit must not let two independently configured rooms point
+            # at the same streaming media player.
+            if not errors:
+                for other in self.hass.config_entries.async_entries(DOMAIN):
+                    if other.entry_id == self.config_entry.entry_id:
+                        continue
+                    bound = other.options.get(
+                        CONF_STREAMER_MEDIA, other.data.get(CONF_STREAMER_MEDIA)
+                    )
+                    if bound == merged[CONF_STREAMER_MEDIA]:
+                        errors = {"base": "already_configured"}
+                        break
             if errors:
                 return self.async_show_form(
                     step_id="init", data_schema=_schema(merged, show_name=False),

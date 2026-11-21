@@ -80,6 +80,15 @@ class ChannelsClient:
 
     async def android_tune(self, channel: str) -> str:
         """Confirm requested LIVE channel in two consecutive API reads."""
+        # Bring Channels to the foreground when HA exposes it as an app.
+        # Android API also works in background, but users need to see the TV.
+        media = self.room.config[CONF_STREAMER_MEDIA]
+        state = self.room.hass.states.get(media)
+        sources = state.attributes.get("source_list", []) if state else []
+        if isinstance(sources, list) and "Channels" in sources:
+            await self.room.call_optional(
+                "media_player", "select_source", media, source="Channels"
+            )
         app = str(self.room.config.get(CONF_CHANNELS_APP, "")).strip()
         if app:
             await self.room.call_optional(
@@ -129,7 +138,17 @@ class ChannelsClient:
             # A stop before deep linking reduces the risk of returning to a
             # recording/timeshift position. It is not a channel identity proof.
             await self.room.call_optional("media_player", "media_stop", media)
-            await asyncio.sleep(1)
+            # Require evidence that the preceding playback stopped. Otherwise
+            # 'Channels is playing' could be a recording that never stopped.
+            stop_observed = False
+            for _ in range(4):
+                await asyncio.sleep(1)
+                stopped_state = self.room.hass.states.get(media)
+                if stopped_state and stopped_state.state in (
+                    "idle", "paused", "standby", "on", "off"
+                ):
+                    stop_observed = True
+                    break
             await self.room.call_required(
                 "media_player", "play_media", media,
                 media_content_type="url",
@@ -148,11 +167,12 @@ class ChannelsClient:
                     await self.room.call_optional("media_player", "media_play", media)
                     resumed = True
                 stable = stable + 1 if is_channels and state.state == "playing" else 0
-                if stable >= 2:
+                if stable >= 2 and stop_observed:
                     return "playback_confirmed_channel_unverified"
         raise RuntimeError(
-            f"Apple TV did not confirm Channels playback after a live link to {channel}. "
-            "Exact channel is not observable through the standard HA Apple TV integration."
+            f"Apple TV could not confirm a clean stop and Channels playback after "
+            f"requesting live channel {channel}. Exact channel is not observable "
+            "through the standard HA Apple TV integration."
         )
 
     async def tune(self, number: str) -> str:

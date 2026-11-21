@@ -1,0 +1,66 @@
+{
+  "title": "CHaRM",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a TV room to CHaRM",
+        "description": "Add as many rooms as you need. Select existing Home Assistant streamer entities. On Android TV enter the Channels client IP to enable Guide and live tuning; Apple TV uses tvOS deep links.",
+        "data": {
+          "name": "Room name",
+          "streamer_type": "Streaming platform",
+          "streamer_media": "Streamer media player",
+          "streamer_remote": "Streamer remote",
+          "tv_entity": "TV control/state entity (optional)",
+          "audio_entity": "Volume media player (optional)",
+          "power_mode": "Power state policy",
+          "unavailable_is_off": "Unavailable TV means off",
+          "tv_source": "TV HDMI source (optional)",
+          "channels_ip": "Android Channels client IP (optional)",
+          "channels_app": "Android Channels app activity (optional)",
+          "default_channel": "Default live channel (optional)",
+          "favorites": "Favorite channels, one Name|number per line"
+        },
+        "data_description": {
+          "tv_entity": "Use a TV media_player when possible; CEC-only rooms may leave this blank. Remote entities may report connectivity, not TV power.",
+          "channels_ip": "Android TV client IP, not the Channels DVR server IP. App API on port 57000.",
+          "favorites": "Example: CBS|2.1 and ESPN|9068 (one per line). Leave blank to start without favorites.",
+          "channels_app": "Optional Android activity/package understood by the Android TV remote integration.",
+          "tv_source": "Exact HDMI source name from the TV's source_list; leave blank if CEC switches automatically."
+        }
+      }
+    },
+    "error": {
+      "already_configured": "The room or streamer is already configured.",
+      "invalid_room": "Enter a valid room name.",
+      "invalid_channels": "Invalid channel number, favorites, or Android client IP.",
+      "tv_required": "Observed power requires a TV entity."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Edit this CHaRM room",
+        "description": "Changes apply only to this room; others continue working.",
+        "data": {
+          "streamer_type": "Streaming platform",
+          "streamer_media": "Streamer media player",
+          "streamer_remote": "Streamer remote",
+          "tv_entity": "TV state/control entity",
+          "audio_entity": "Audio media player",
+          "power_mode": "Power-state policy",
+          "unavailable_is_off": "Unavailable TV means off",
+          "tv_source": "TV HDMI source",
+          "channels_ip": "Android Channels client IP",
+          "channels_app": "Android Channels app activity",
+          "default_channel": "Default channel",
+          "favorites": "Favorites (Name|number, one per line)"
+        }
+      }
+    },
+    "error": {
+      "invalid_channels": "Invalid channel or Android client IP.",
+      "tv_required": "Observed power requires a TV entity.",
+      "already_configured": "Another CHaRM room is already using this streamer."
+    }
+  }
+}

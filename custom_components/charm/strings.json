@@ -59,7 +59,8 @@
     },
     "error": {
       "invalid_channels": "Invalid channel or Android client IP.",
-      "tv_required": "Observed power requires a TV entity."
+      "tv_required": "Observed power requires a TV entity.",
+      "already_configured": "Another CHaRM room is already using this streamer."
     }
   }
 }
