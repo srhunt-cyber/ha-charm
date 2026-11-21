@@ -1,40 +1,56 @@
-"""A CHaRM room coordinates existing HA entities; no direct TV networking."""
+"""An independent CHaRM room orchestrates existing HA entities."""
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from .channels import ChannelsClient
 from .const import (
     CONF_AUDIO_ENTITY,
+    CONF_CEC_ONLY,
+    CONF_DEFAULT_CHANNEL,
+    CONF_FAVORITES,
     CONF_NAME,
     CONF_POWER_MODE,
     CONF_STREAMER_MEDIA,
     CONF_STREAMER_REMOTE,
     CONF_STREAMER_TYPE,
     CONF_TV_ENTITY,
+    CONF_TV_SOURCE,
     CONF_UNAVAILABLE_IS_OFF,
     POWER_HYBRID,
     STREAMER_APPLE,
 )
+from .favorites import normalize_channel, parse_favorites
 from .keymaps import translate
-from .power import observed_power, resolved_power
+from .power import observed_power, power_quality, resolved_power
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class CharmRoom:
-    """One configured TV room."""
+    """One of any number of configured TV rooms."""
 
     def __init__(
-        self, hass: HomeAssistant, room_id: str, config: Mapping[str, Any]
+        self, hass: HomeAssistant, room_id: str, entry_id: str,
+        config: Mapping[str, Any],
     ) -> None:
         self.hass = hass
         self.room_id = room_id
+        self.entry_id = entry_id
         self.config = dict(config)
         self.inferred_on: bool | None = None
         self._listeners: list[Callable[[], None]] = []
+        self._tune_lock = asyncio.Lock()
+        self.tune_status = "idle"
+        self.tune_detail = ""
+        self.last_channel: str | None = None
 
     @property
     def name(self) -> str:
@@ -48,8 +64,52 @@ class CharmRoom:
     def tv_entity(self) -> str | None:
         return self.config.get(CONF_TV_ENTITY) or None
 
+    @property
+    def favorites(self) -> list[dict[str, str]]:
+        return parse_favorites(self.config.get(CONF_FAVORITES, ""))
+
+    @property
+    def observed(self) -> bool | None:
+        state = self.hass.states.get(self.tv_entity) if self.tv_entity else None
+        return observed_power(
+            state.state if state is not None else None,
+            unavailable_is_off=bool(self.config.get(CONF_UNAVAILABLE_IS_OFF, False)),
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        return resolved_power(
+            self.config.get(CONF_POWER_MODE, POWER_HYBRID),
+            self.observed, self.inferred_on,
+        )
+
+    @property
+    def quality(self) -> str:
+        return power_quality(
+            self.config.get(CONF_POWER_MODE, POWER_HYBRID),
+            self.observed, self.inferred_on,
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.room_id,
+            "name": self.name,
+            "type": self.streamer_type,
+            "tv_entity": self.tv_entity,
+            "streamer_media": self.config[CONF_STREAMER_MEDIA],
+            "streamer_remote": self.config[CONF_STREAMER_REMOTE],
+            "audio_entity": self.config.get(CONF_AUDIO_ENTITY, ""),
+            "is_on": self.is_on,
+            "power_quality": self.quality,
+            "tune_status": self.tune_status,
+            "tune_detail": self.tune_detail,
+            "last_channel": self.last_channel,
+            "favorites": self.favorites,
+            "default_channel": self.config.get(CONF_DEFAULT_CHANNEL, ""),
+            "android_api_configured": bool(self.config.get("channels_ip")),
+        }
+
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
-        """Subscribe to inferred state changes; return unsubscriber."""
         self._listeners.append(listener)
 
         def unsubscribe() -> None:
@@ -58,92 +118,128 @@ class CharmRoom:
 
         return unsubscribe
 
-    def _notify(self) -> None:
+    def notify(self) -> None:
         for listener in tuple(self._listeners):
             listener()
 
-    @property
-    def is_on(self) -> bool | None:
-        tv_state = (
-            self.hass.states.get(self.tv_entity)
-            if self.tv_entity
-            else None
-        )
-        observed = observed_power(
-            tv_state.state if tv_state is not None else None,
-            unavailable_is_off=bool(
-                self.config.get(CONF_UNAVAILABLE_IS_OFF, False)
-            ),
-        )
-        return resolved_power(
-            self.config.get(CONF_POWER_MODE, POWER_HYBRID),
-            observed,
-            self.inferred_on,
-        )
+    async def call_required(
+        self, domain: str, action: str, entity: str, **data: Any
+    ) -> None:
+        if not self.hass.services.has_service(domain, action):
+            raise HomeAssistantError(f"HA action {domain}.{action} is unavailable")
+        try:
+            await self.hass.services.async_call(
+                domain, action, {"entity_id": entity, **data}, blocking=True,
+            )
+        except Exception as err:
+            raise HomeAssistantError(f"{domain}.{action} failed: {err}") from err
 
-    async def _call(self, domain: str, service: str, entity: str, **data: Any) -> None:
-        if not self.hass.services.has_service(domain, service):
-            raise HomeAssistantError(f"Missing HA action {domain}.{service}")
-        await self.hass.services.async_call(
-            domain, service, {"entity_id": entity, **data}, blocking=True
-        )
+    async def call_optional(
+        self, domain: str, action: str, entity: str, **data: Any
+    ) -> None:
+        try:
+            await self.call_required(domain, action, entity, **data)
+        except HomeAssistantError as err:
+            _LOGGER.debug("Optional command for %s failed: %s", self.name, err)
+
+    async def _tv_action(self, operation: str) -> None:
+        tv = self.tv_entity
+        if not tv:
+            return
+        if tv.startswith("remote."):
+            await self.call_optional("remote", operation, tv)
+        elif tv.startswith("media_player."):
+            await self.call_optional("media_player", operation, tv)
 
     async def async_power_on(self) -> None:
-        """Wake TV if exposed, then wake streamer (CEC otherwise)."""
-        if self.tv_entity:
-            await self._call(self.tv_entity.split(".")[0], "turn_on", self.tv_entity)
-        await self._call(
-            "remote", "turn_on", self.config[CONF_STREAMER_REMOTE]
-        )
-        await self._call(
-            "media_player", "turn_on", self.config[CONF_STREAMER_MEDIA]
-        )
+        await self._tv_action("turn_on")
+        await self.call_optional("remote", "turn_on", self.config[CONF_STREAMER_REMOTE])
+        await self.call_optional("media_player", "turn_on", self.config[CONF_STREAMER_MEDIA])
+        source = str(self.config.get(CONF_TV_SOURCE, "")).strip()
+        if source and self.tv_entity and self.tv_entity.startswith("media_player."):
+            await self.call_optional("media_player", "select_source", self.tv_entity, source=source)
         self.inferred_on = True
-        self._notify()
+        self.notify()
 
     async def async_power_off(self) -> None:
-        """Suspend streamer and power off TV if HA exposes it."""
         remote = self.config[CONF_STREAMER_REMOTE]
         if self.streamer_type == STREAMER_APPLE:
-            # HA Apple TV integration supports the 'suspend' command.
-            await self._call("remote", "send_command", remote, command="suspend")
+            await self.call_required("remote", "send_command", remote, command="suspend")
         else:
-            await self._call("remote", "turn_off", remote)
-        if self.tv_entity:
-            await self._call(self.tv_entity.split(".")[0], "turn_off", self.tv_entity)
+            await self.call_required("remote", "turn_off", remote)
+        await self._tv_action("turn_off")
         self.inferred_on = False
-        self._notify()
+        self.notify()
 
     async def async_send_key(self, key: str) -> None:
-        """Route a canonical key through the selected streamer driver."""
-        translated = translate(self.streamer_type, key)
-        await self._call(
+        await self.call_required(
             "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
-            command=translated,
+            command=translate(self.streamer_type, key),
         )
 
     async def async_volume(self, operation: str) -> None:
-        """Prefer a dedicated volume device, then TV, then streamer."""
         entity = (
             self.config.get(CONF_AUDIO_ENTITY)
-            or self.tv_entity
+            or (
+                self.tv_entity
+                if self.tv_entity and self.tv_entity.startswith("media_player.")
+                else None
+            )
             or self.config[CONF_STREAMER_MEDIA]
         )
-        if entity.split(".")[0] != "media_player":
-            raise HomeAssistantError(
-                "Volume requires a media_player audio or TV entity"
-            )
+        if not entity.startswith("media_player."):
+            raise HomeAssistantError("Select a media_player entity for room audio")
         if operation == "mute":
             state = self.hass.states.get(entity)
-            currently_muted = (
-                bool(state.attributes.get("is_volume_muted", False))
-                if state else False
-            )
-            await self._call(
-                "media_player", "volume_mute", entity,
-                is_volume_muted=not currently_muted,
+            muted = bool(state.attributes.get("is_volume_muted", False)) if state else False
+            await self.call_required(
+                "media_player", "volume_mute", entity, is_volume_muted=not muted,
             )
         elif operation in ("volume_up", "volume_down"):
-            await self._call("media_player", operation, entity)
+            await self.call_required("media_player", operation, entity)
         else:
-            raise ValueError(f"Unsupported volume operation: {operation}")
+            raise HomeAssistantError("Invalid volume action")
+
+    async def async_tune(self, channel: str) -> None:
+        """One tuning sequence at a time per room; unrelated rooms run freely."""
+        number = normalize_channel(channel)
+        if self._tune_lock.locked():
+            raise HomeAssistantError(f"{self.name}: channel tuning is already running")
+        async with self._tune_lock:
+            self.tune_status = "tuning"
+            self.tune_detail = f"Requesting live channel {number}"
+            self.notify()
+            try:
+                await self.async_power_on()
+                result = await ChannelsClient(self).tune(number)
+            except Exception as err:
+                self.tune_status = "error"
+                self.tune_detail = str(err)
+                self.notify()
+                raise HomeAssistantError(f"{self.name}: {err}") from err
+            self.last_channel = number
+            self.tune_status = result
+            self.tune_detail = (
+                f"Channel {number} verified live" if result == "verified_channel"
+                else f"Channels playing after request {number}; exact channel unverified on Apple TV"
+            )
+            self.notify()
+
+    async def async_guide(self) -> None:
+        await self.async_power_on()
+        try:
+            await ChannelsClient(self).guide()
+        except Exception as err:
+            raise HomeAssistantError(f"{self.name}: cannot open Channels guide: {err}") from err
+
+    async def async_launch_app(self, name: str) -> None:
+        """Apple TV sources are its installed apps; Android uses activity labels."""
+        await self.async_power_on()
+        media = self.config[CONF_STREAMER_MEDIA]
+        state = self.hass.states.get(media)
+        choices = state.attributes.get("source_list", []) if state else []
+        if not isinstance(choices, list) or name not in choices:
+            raise HomeAssistantError(
+                f"{self.name}: {name!r} is not in the streamer's available sources"
+            )
+        await self.call_required("media_player", "select_source", media, source=name)

@@ -1,0 +1,31 @@
+name: CHaRM alpha checks
+on:
+  push:
+    branches: ["feat/**", "main"]
+  pull_request:
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pytest pyyaml
+      - name: Python compile check
+        run: python -m compileall -q custom_components tests
+      - name: YAML/JSON manifests
+        run: |
+          python - <<'PY'
+          import json, yaml
+          from pathlib import Path
+          for f in Path("custom_components/charm").rglob("*.json"):
+              json.loads(f.read_text())
+          for f in Path("custom_components/charm").rglob("*.yaml"):
+              yaml.safe_load(f.read_text())
+          print("JSON and YAML parsed")
+          PY
+      - name: Unit tests (pure modules)
+        run: python -m pytest -q tests
+      - name: JavaScript syntax
+        run: node --check custom_components/charm/frontend/charm-panel.js

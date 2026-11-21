@@ -1,92 +1,82 @@
-# CHaRM architecture (initial proposal)
+# CHaRM alpha architecture
 
-## Contract
+## Multi-room contract
 
-Every room has a stable ID, a streamer platform, a streamer `media_player`
-and `remote`, optional TV power entity, optional audio media player, and a
-power-state policy.
+One CHaRM **config entry per room** with a stable room slug, streamer platform,
+streamer media player and remote, optional TV entity, optional audio entity,
+optional Android Channels client IP, optional default channel, and editable
+favorites (`Name|number` lines). There is **no hardcoded entity ID, TV model,
+IP address, channel lineup, or room count** in CHaRM.
 
-CHaRM delegates pairing and device-specific network protocols to existing
-Home Assistant integrations; it does **not** impersonate Apple TV or Android TV
-on the LAN.
+Every room is a `CharmRoom` instance in a room dictionary. Its remote entity
+has a stable unique ID based on the HA config-entry ID. Unloading one entry
+removes only that room. Per-room tuning locks prevent double-requests to a
+single streamer, but do not serialize independent rooms.
 
-A CHaRM room remote and service actions provide the stable control surface.
+The frontend uses a read-only `charm/rooms` HA WebSocket command. A custom
+sidebar panel is served by the integration and dynamically lists all rooms,
+favorite channels, state and current tuning diagnostics. No user copies
+dashboard YAML to add a room.
 
-## State model
+## Platform and device layers
 
-- **Observed:** Based on a configured TV entity. Returns unknown if no
-  trustworthy state is available.
-- **Inferred:** Represents CHaRM's last successful power command, not a
-  physical measurement. Starts unknown at each integration load.
-- **Hybrid:** Observed state wins; inferred is a fallback.
-- **Unavailable means off:** Optional, per-room policy only for TVs known to
-  drop network connectivity in standby. Not a global assumption.
+- **Apple TV:** HA Apple TV integration `remote.send_command`, media player
+  deep links, app sources and transport.
+- **Android TV / Google TV:** HA Android `remote.send_command` and a local
+  Channels *client app* API, where configured (port 57000).
+- **TV:** CEC commands propagate through the streamer where supported;
+  an optional HA TV media player/remote can provide direct turn-on/off.
+- **Audio:** configured AVR media player, else TV media player, else streamer.
 
-The system must not silently convert unavailability to an off signal.
+TiVo Stream 4K is only a legacy Android device, not a platform or preferred
+hardware. The separate Channels Android MQTT bridge is optional.
 
-## HDMI-CEC
+## Power semantics
 
-CEC is a *path*, not a Home Assistant integration. CHaRM tells the streamer to
-wake/sleep, which may propagate through CEC if enabled and supported. If there
-is a TV entity, CHaRM may also use it for explicit TV power and state.
-A TV supporting CEC but not exposed to HA is allowed; its power is inferred.
+- **Observed:** Trust configured TV entity's reported on/off status only.
+- **Inferred:** Track last CHaRM power command (initially unknown).
+- **Hybrid:** Prefer observed, fall back to inferred.
+- **Unavailable TV means off:** explicit per-room option, never assumed.
 
-## Streamer drivers
+A source `remote` reporting `on` may merely indicate network connectivity.
+A physical remote used outside CHaRM can invalidate inferred power; the
+dashboard labels the status as inferred instead of claiming a measurement.
 
-Currently the backend maps CHaRM's small, canonical key set to HA remote
-commands using a platform-specific translation table:
-- Apple TV: lowercase HA Apple TV commands, including `suspend` for off.
-- Android TV: DPAD and MEDIA_* commands, including `BACK`.
+## Channel verification
 
-These are initial command mappings based on an existing Home Assistant
-configuration, not universal hardware guarantees; actual behavior varies
-across HA integrations and must be validated on hardware.
+- `tune(room, number)` accepts numeric channel IDs and decimal subchannels.
+- At most two attempts per request; one tune lock per room.
+- **Apple:** select Channels if listed, stop old playback, invoke
+  `channels://play/channel/<number>`, poll until HA reports Channels app
+  playing twice. Status is **playback_confirmed_channel_unverified**.
+  HA's normal Apple TV entity does not expose actual Channels channel number.
+- **Android:** optional Channels client API, POST stop then
+  `play/channel/<number>`; inspect `/api/status`, resume if paused, require
+  the **requested channel number** plus `playing` twice before reporting
+  `verified_channel`. Network/unknown status becomes an error, not success.
 
-Android TV includes devices such as TiVo Stream 4K. **There is no TiVo driver.**
-Physical remote buttons and CHaRM's virtual remote commands are different
-layers: a Guide, Home or numbered key on the *physical* remote may be handled
-by Channels Button Detector, the Android OS, or the device manufacturer.
-CHaRM should allow optional per-device button mappings only where supported;
-it cannot guarantee that a physical key event is interceptable.
+Tune and Guide for Android require the client-local API configured at an
+explicit private LAN IP; CHaRM doesn't assume every Android TV supports it.
+No data flow for recordings is considered successful as a live tune.
 
-## Channels DVR — future layer (not implemented here)
+## HA integration surface
 
-`tune_live(room, channel)` must be a separate high-level operation.
-Do not equate opening an app or an arbitrary deep link with a successful
-live tune. The adapter shall validate that playback is LIVE and corresponds
-to the requested channel, with bounded retries and diagnostics. Recording
-playback must never be accepted as a successful tune.
+Services: `charm.power_on`, `power_off`, `send_key`, `tune`,
+`guide`, `launch_app`, `volume_up`, `volume_down`, `mute`.
 
-Apple TV and Android TV adapters can use different approaches to open the
-Channels app and inspect playback. The local Channels Android API (when
-available, commonly on TCP 57000) is a **Channels application interface**,
-not a TiVo-specific API. Actual API availability and authentication/network
-behavior must be validated per device. CHaRM must degrade gracefully when
-it is unavailable.
+A CHaRM virtual `remote` entity per room supports standard HA remote
+service actions, while CHaRM's custom services provide the higher-level
+Channels behavior and room abstraction.
 
-An optional, separately installed Android monitoring companion may provide
-MQTT telemetry and maintenance actions. It must never be a requirement
-for generic Android TV operation. See [Android companion](ANDROID_COMPANION.md).
+## Boundaries and future work
 
-No hostname, IP, channel number, app ID, or Echo entity ID may be hardcoded
-for a household in CHaRM runtime code.
-
-## Planned frontend
-
-Generate a room-selector dashboard, per-room remote, favorite channels,
-numeric keypad, guide, app launch, and diagnostics. Prefer relying on HA
-entity registry and config entries rather than copied dashboard YAML.
-
-## Voice
-
-Alexa voice-event discovery is a completely optional adapter. The existing
-household event router's stale/competing-event protections will be extracted
-and tested before making this generally available. Different Alexa connectors
-may offer different attribution data.
-
-## Safety and migration
-
-- Never overwrite existing HA scripts or dashboards on install.
-- Develop on a separate branch with a test HA instance.
-- Validate per-room actions against existing working control paths.
-- Expose observed vs inferred state to users rather than masking failures.
+- CHaRM relies on official and community HA integrations for streamer pairing,
+  not direct raw ADB control.
+- Physical remote Guide/Home/number intercepts are platform/Channels Button
+  Detector concerns; a future optional capability mapping may expose them.
+- The independent Channels Android MQTT service offers playback metadata,
+  optional storage/recovery telemetry and accessibility-service checks, but
+  is neither required nor a source of TV power truth.
+- Alexa event routing and automatic idle cleanup are not in this alpha.
+- Device discovery and automatic favorite imports are next-stage work.
+- Integration/runtime and hardware tests are still mandatory before release.

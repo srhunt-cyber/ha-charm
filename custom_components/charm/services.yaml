@@ -1,36 +1,33 @@
 power_on:
   name: Power on room
-  description: Wake the TV (if exposed) and streamer. Otherwise rely on HDMI-CEC.
+  description: Wake the streamer and compatible TV using HA actions/HDMI-CEC.
   fields:
     room:
-      name: Room
       required: true
-      description: Room ID shown in CHaRM setup, e.g. guest_bedroom.
+      name: Room
       selector:
         text:
-
 power_off:
   name: Power off room
-  description: Suspend the streamer and turn off the TV if it has a power entity.
+  description: Suspend/turn off streamer, and TV if configured. May use HDMI-CEC.
   fields:
     room:
-      name: Room
       required: true
+      name: Room
       selector:
         text:
-
 send_key:
-  name: Send remote key
-  description: Send a portable remote key to the configured streamer.
+  name: Remote command
+  description: Send a portable navigation/playback key to an Apple TV or Android TV.
   fields:
     room:
-      name: Room
       required: true
+      name: Room
       selector:
         text:
     key:
-      name: Key
       required: true
+      name: Key
       selector:
         select:
           options:
@@ -49,33 +46,65 @@ send_key:
             - skip_backward
             - channel_up
             - channel_down
-
+tune:
+  name: Tune live Channels TV
+  description: Request a live channel; Android confirms exact channel with API, Apple TV confirms Channels playback only.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+    channel:
+      required: true
+      name: Channel number
+      example: "2.1"
+      selector:
+        text:
+guide:
+  name: Open Channels guide
+  description: Open the Channels Guide in the selected room.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+launch_app:
+  name: Launch streaming app
+  description: Choose an app from the streamer's media player source list.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+    app:
+      required: true
+      name: App source name
+      selector:
+        text:
 volume_up:
   name: Volume up
-  description: Raise the room's configured audio output.
   fields:
     room:
-      name: Room
       required: true
+      name: Room
       selector:
         text:
-
 volume_down:
   name: Volume down
-  description: Lower the room's configured audio output.
   fields:
     room:
-      name: Room
       required: true
+      name: Room
       selector:
         text:
-
 mute:
   name: Toggle mute
-  description: Toggle mute on the room's configured audio output.
   fields:
     room:
-      name: Room
       required: true
+      name: Room
       selector:
         text:

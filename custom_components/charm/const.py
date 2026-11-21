@@ -1,8 +1,7 @@
-"""Constants used by CHaRM."""
+"""CHaRM settings and service names."""
 
 DOMAIN = "charm"
-PLATFORMS = ["remote"]
-
+PLATFORMS = ("remote",)
 CONF_NAME = "name"
 CONF_STREAMER_TYPE = "streamer_type"
 CONF_STREAMER_MEDIA = "streamer_media"
@@ -11,11 +10,16 @@ CONF_TV_ENTITY = "tv_entity"
 CONF_AUDIO_ENTITY = "audio_entity"
 CONF_POWER_MODE = "power_mode"
 CONF_UNAVAILABLE_IS_OFF = "unavailable_is_off"
+CONF_CHANNELS_IP = "channels_ip"
+CONF_CHANNELS_APP = "channels_app"
+CONF_FAVORITES = "favorites"
+CONF_DEFAULT_CHANNEL = "default_channel"
+CONF_TV_SOURCE = "tv_source"
+CONF_CEC_ONLY = "cec_only"
 
 STREAMER_APPLE = "apple_tv"
 STREAMER_ANDROID = "android_tv"
 STREAMER_TYPES = (STREAMER_APPLE, STREAMER_ANDROID)
-
 POWER_OBSERVED = "observed"
 POWER_INFERRED = "inferred"
 POWER_HYBRID = "hybrid"
@@ -27,5 +31,10 @@ SERVICE_SEND_KEY = "send_key"
 SERVICE_VOLUME_UP = "volume_up"
 SERVICE_VOLUME_DOWN = "volume_down"
 SERVICE_MUTE = "mute"
+SERVICE_TUNE = "tune"
+SERVICE_GUIDE = "guide"
+SERVICE_LAUNCH_APP = "launch_app"
 ATTR_ROOM = "room"
 ATTR_KEY = "key"
+ATTR_CHANNEL = "channel"
+ATTR_APP = "app"

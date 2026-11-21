@@ -1,11 +1,14 @@
-"""CHaRM: portable room-based TV remote integration."""
+"""CHaRM: a multi-room Channels remote for Home Assistant."""
 
 from __future__ import annotations
 
+import logging
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
-
+from homeassistant.components import panel_custom, websocket_api
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
@@ -13,96 +16,139 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import slugify
 
 from .const import (
+    ATTR_APP,
+    ATTR_CHANNEL,
     ATTR_KEY,
     ATTR_ROOM,
     CONF_NAME,
     DOMAIN,
     PLATFORMS,
+    SERVICE_GUIDE,
+    SERVICE_LAUNCH_APP,
     SERVICE_MUTE,
     SERVICE_POWER_OFF,
     SERVICE_POWER_ON,
     SERVICE_SEND_KEY,
+    SERVICE_TUNE,
     SERVICE_VOLUME_DOWN,
     SERVICE_VOLUME_UP,
 )
+from .favorites import normalize_channel
 from .keymaps import KEYS
 from .room import CharmRoom
+from .websocket import ws_rooms
 
-SERVICE_ROOM_SCHEMA = vol.Schema({vol.Required(ATTR_ROOM): cv.string})
-SERVICE_KEY_SCHEMA = vol.Schema(
-    {
-        vol.Required(ATTR_ROOM): cv.string,
-        vol.Required(ATTR_KEY): vol.In(KEYS),
-    }
-)
+_LOGGER = logging.getLogger(__name__)
+SCHEMA_ROOM = vol.Schema({vol.Required(ATTR_ROOM): cv.string})
+SCHEMA_KEY = vol.Schema({
+    vol.Required(ATTR_ROOM): cv.string,
+    vol.Required(ATTR_KEY): vol.In(KEYS),
+})
+SCHEMA_TUNE = vol.Schema({
+    vol.Required(ATTR_ROOM): cv.string,
+    vol.Required(ATTR_CHANNEL): cv.string,
+})
+SCHEMA_APP = vol.Schema({
+    vol.Required(ATTR_ROOM): cv.string,
+    vol.Required(ATTR_APP): cv.string,
+})
 
 
-def _room_id(entry: ConfigEntry) -> str:
-    """Stable ID derived from the originally configured room name."""
-    return slugify(str(entry.data[CONF_NAME]))
+def get_room(hass: HomeAssistant, name: str) -> CharmRoom:
+    room_id = slugify(name)
+    room = hass.data[DOMAIN]["rooms"].get(room_id)
+    if room is None:
+        raise HomeAssistantError(f"Unknown CHaRM room {name!r}")
+    return room
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Register CHaRM actions regardless of configured room count."""
-    hass.data.setdefault(DOMAIN, {})
+    """Register actions and the room-list API exactly once, even with zero rooms."""
+    hass.data.setdefault(DOMAIN, {"rooms": {}, "panel_ready": False})
+    websocket_api.async_register_command(hass, ws_rooms)
 
-    async def get_room(call: ServiceCall) -> CharmRoom:
-        room_id = slugify(call.data[ATTR_ROOM])
-        room = hass.data[DOMAIN].get(room_id)
-        if room is None:
-            raise HomeAssistantError(f"CHaRM room {room_id!r} is not configured")
-        return room
+    async def _dispatch(call: ServiceCall, action: str) -> None:
+        room = get_room(hass, call.data[ATTR_ROOM])
+        if action == SERVICE_POWER_ON:
+            await room.async_power_on()
+        elif action == SERVICE_POWER_OFF:
+            await room.async_power_off()
+        elif action == SERVICE_SEND_KEY:
+            await room.async_send_key(call.data[ATTR_KEY])
+        elif action == SERVICE_TUNE:
+            await room.async_tune(call.data[ATTR_CHANNEL])
+        elif action == SERVICE_GUIDE:
+            await room.async_guide()
+        elif action == SERVICE_LAUNCH_APP:
+            await room.async_launch_app(call.data[ATTR_APP])
+        elif action in (SERVICE_MUTE, SERVICE_VOLUME_UP, SERVICE_VOLUME_DOWN):
+            await room.async_volume(action)
 
-    async def handle_power_on(call: ServiceCall) -> None:
-        await (await get_room(call)).async_power_on()
+    for action in (
+        SERVICE_POWER_ON, SERVICE_POWER_OFF, SERVICE_SEND_KEY,
+        SERVICE_TUNE, SERVICE_GUIDE, SERVICE_LAUNCH_APP,
+        SERVICE_MUTE, SERVICE_VOLUME_UP, SERVICE_VOLUME_DOWN,
+    ):
+        if action == SERVICE_SEND_KEY:
+            schema = SCHEMA_KEY
+        elif action == SERVICE_TUNE:
+            schema = SCHEMA_TUNE
+        elif action == SERVICE_LAUNCH_APP:
+            schema = SCHEMA_APP
+        else:
+            schema = SCHEMA_ROOM
 
-    async def handle_power_off(call: ServiceCall) -> None:
-        await (await get_room(call)).async_power_off()
+        async def handler(call: ServiceCall, service: str = action) -> None:
+            await _dispatch(call, service)
 
-    async def handle_key(call: ServiceCall) -> None:
-        await (await get_room(call)).async_send_key(call.data[ATTR_KEY])
-
-    async def handle_volume(call: ServiceCall, operation: str) -> None:
-        await (await get_room(call)).async_volume(operation)
-
-    hass.services.async_register(
-        DOMAIN, SERVICE_POWER_ON, handle_power_on, schema=SERVICE_ROOM_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_POWER_OFF, handle_power_off, schema=SERVICE_ROOM_SCHEMA
-    )
-    hass.services.async_register(
-        DOMAIN, SERVICE_SEND_KEY, handle_key, schema=SERVICE_KEY_SCHEMA
-    )
-    for operation in (SERVICE_VOLUME_UP, SERVICE_VOLUME_DOWN, SERVICE_MUTE):
-        async def volume_handler(call: ServiceCall, op: str = operation) -> None:
-            await handle_volume(call, op)
-
-        hass.services.async_register(
-            DOMAIN, operation, volume_handler, schema=SERVICE_ROOM_SCHEMA
-        )
+        hass.services.async_register(DOMAIN, action, handler, schema=schema)
     return True
 
 
+async def _register_panel(hass: HomeAssistant) -> None:
+    """Publish a built-in CHaRM multi-room remote sidebar page once."""
+    data = hass.data[DOMAIN]
+    if data["panel_ready"]:
+        return
+    panel_file = Path(__file__).parent / "frontend" / "charm-panel.js"
+    await hass.http.async_register_static_paths([
+        StaticPathConfig("/charm_static/charm-panel.js", str(panel_file), cache_headers=False)
+    ])
+    await panel_custom.async_register_panel(
+        hass,
+        webcomponent_name="charm-house-panel",
+        frontend_url_path="charm",
+        sidebar_title="CHaRM",
+        sidebar_icon="mdi:remote-tv",
+        module_url="/charm_static/charm-panel.js",
+        embed_iframe=False,
+        require_admin=False,
+    )
+    data["panel_ready"] = True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Load one room config entry and its remote entity."""
-    room_id = _room_id(entry)
-    existing = hass.data.setdefault(DOMAIN, {}).get(room_id)
-    if existing is not None:
+    """Create one room. A second/third/etc entry leaves previous rooms alone."""
+    room_id = slugify(str(entry.data[CONF_NAME]))
+    rooms = hass.data[DOMAIN]["rooms"]
+    if room_id in rooms:
         raise HomeAssistantError(f"Duplicate CHaRM room ID: {room_id}")
-    settings = {**entry.data, **entry.options}
-    hass.data[DOMAIN][room_id] = CharmRoom(hass, room_id, settings)
+    room = CharmRoom(
+        hass, room_id, entry.entry_id, {**entry.data, **entry.options}
+    )
+    rooms[room_id] = room
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        await _register_panel(hass)
     except Exception:
-        hass.data[DOMAIN].pop(room_id, None)
+        rooms.pop(room_id, None)
         raise
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Remove a room and its entity safely."""
+    """Unload only the selected room; other remotes stay active."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
-        hass.data[DOMAIN].pop(_room_id(entry), None)
+        hass.data[DOMAIN]["rooms"].pop(slugify(str(entry.data[CONF_NAME])), None)
     return unloaded

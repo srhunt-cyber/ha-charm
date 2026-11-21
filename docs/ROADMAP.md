@@ -1,41 +1,45 @@
-# CHaRM roadmap
+# CHaRM milestones
 
-## Milestone 0 — repository foundation (this branch)
+## M0 — foundation and private draft
 
-- [x] GitHub repository and isolated development branch
-- [x] Home Assistant manifest, UI room setup, editable device options
-- [x] Shared Apple TV / Android key translations and room remote entity
-- [x] Observed / inferred / hybrid power-state policies
-- [x] Power, navigation and volume actions
-- [x] Offline unit tests for mappings and power-state semantics
-- [ ] Test installation on HA 2026.11 with real devices
-- [ ] Confirm precise Apple TV and Android key/power behavior on target devices
-- [ ] Document platform-neutral Android TV support; validate TiVo only as one legacy test device
+- [x] GitHub repository, MIT license, draft development branch
+- [x] HA custom integration skeleton and platform-specific remote commands
+- [x] Initial room config entries and power-state policies
 
-## Milestone 1 — Channels DVR
+## M1 — multi-room software alpha (v0.2.0-alpha.1, this draft)
 
-- [ ] Configurable channels-server/client connection and device capabilities
-- [ ] Live-only tuning with verified playback (bounded retries)
-- [ ] Guide, favorites and channel keypad
-- [ ] Room-independent channel catalog with overrides
-- [ ] A channel tuning status entity/diagnostic trace
-- [ ] Optional capability detection for Channels Android local API; not tied to TiVo hardware
-- [ ] Optional MQTT ingestion from Channels Android MQTT; independent of baseline tune controls
+- [x] Add any number of independently configured rooms through UI
+- [x] Per-room TV/streamer/audio and power-state options
+- [x] One auto-populated sidebar remote interface across all rooms
+- [x] Channels Guide and per-room favorite/channel keypad UI
+- [x] Apple TV Channels deep-link tune (playback confirmation only)
+- [x] Android client-local Channels API tune with exact-channel verification
+- [x] Per-room tune lock, bounded retries, error reporting
+- [x] Dev installation guide, pure unit tests, CI syntax checks
+- [ ] CI checks passing on GitHub
+- [ ] HA 2026.11 setup test (actual runtime)
+- [ ] Two simultaneously configured rooms tested with real devices
+- [ ] TV-CEC, app selection and audio control verified across model families
+- [ ] Correct problems found during live alpha tests
 
-## Milestone 2 — dashboard and rooms
+## M2 — low-friction onboarding
 
-- [ ] Automatically generated dashboard, no manual YAML copying
-- [ ] Standard and advanced remotes
-- [ ] Configurable Guide/Home/numeric key behavior and physical remote button capability documentation
-- [ ] A clear distinction between virtual HA remote commands and physical-button remapping
-- [ ] App launching and input selection
-- [ ] User-selectable behavior for implied-off devices and idle cleanup
-- [ ] Settings for TV/AVR volume and default HDMI input
+- [ ] Device discovery suggestions and TV/streamer binding validation
+- [ ] Guided CEC wake/sleep tests, better diagnostics and error repair hints
+- [ ] Automatically detect Channels Android client API availability
+- [ ] Channel catalog import and editable favorite sets
+- [ ] Persistent last-live channel across HA restart
+- [ ] Optional idle cleanup, including implied-off devices
+- [ ] Localization, accessibility, adaptive controls and UX polish
 
-## Milestone 3 — optional integrations and public release
+## M3 — optional capabilities and community beta
 
-- [ ] Alexa event routing with timeout and competing-Echo safeguards
-- [ ] Packaging for Home Assistant Marketplace/HACS as applicable
-- [ ] Automated CI and HA validation, release versioning
-- [ ] Ryan / second household clean-install trial
-- [ ] Trademark/non-affiliation language and contributor documentation
+- [ ] Configurable physical Guide/Home/numeric remote mappings when possible
+- [ ] Optional Channels Android MQTT telemetry/health adapter
+- [ ] Optional Alexa/Echo attribution and router with ambiguity safeguards
+- [ ] HA integration-level tests and multi-brand hardware test matrix
+- [ ] Installer / Marketplace distribution and release tooling
+- [ ] A separate-household clean installation without developer intervention
+
+TiVo Stream 4K is only an Android TV test example; no TiVo-specific CHaRM
+platform or required TiVo companion.

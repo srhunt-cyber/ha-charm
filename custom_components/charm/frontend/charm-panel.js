@@ -1,0 +1,316 @@
+/* CHaRM alpha: responsive whole-house remote, no Lovelace YAML required.
+ * Uses Home Assistant's panel `hass` object and read-only charm/rooms WS API.
+ */
+class CharmHousePanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._hass = null;
+    this._rooms = [];
+    this._selected = "";
+    this._digits = "";
+    this._loading = false;
+    this._error = "";
+    this._timer = null;
+    this._pending = new Set();
+    this.shadowRoot.addEventListener("click", (event) => this._click(event));
+    this.shadowRoot.addEventListener("change", (event) => this._change(event));
+    this.shadowRoot.addEventListener("input", (event) => this._input(event));
+    this.shadowRoot.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target?.dataset?.channelInput !== undefined) {
+        event.preventDefault();
+        this._send("tune", { channel: this._digits });
+      }
+    });
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this.isConnected) this._render();
+  }
+
+  set narrow(value) { this._narrow = Boolean(value); }
+  set panel(value) { this._panel = value; }
+
+  connectedCallback() {
+    this._render();
+    this._loadRooms();
+    this._timer = setInterval(() => this._loadRooms(), 3000);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    this._timer = null;
+  }
+
+  _escape(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[char]);
+  }
+
+  async _loadRooms() {
+    if (!this._hass || this._loading) return;
+    this._loading = true;
+    try {
+      const result = await this._hass.callWS({ type: "charm/rooms" });
+      this._rooms = result.rooms || [];
+      if (!this._rooms.some((room) => room.id === this._selected)) {
+        this._selected = this._rooms[0]?.id || "";
+        this._digits = "";
+      }
+      this._error = "";
+    } catch (error) {
+      this._error = "Unable to read CHaRM rooms: " + (error.message || error);
+    } finally {
+      this._loading = false;
+      this._render();
+    }
+  }
+
+  _room() {
+    return this._rooms.find((room) => room.id === this._selected);
+  }
+
+  _button(label, action, value = "", extraClass = "", disabled = false) {
+    return '<button type="button" class="control ' + extraClass +
+      '" data-action="' + this._escape(action) +
+      '" data-value="' + this._escape(value) +
+      '"' + (disabled ? " disabled" : "") + ">" + this._escape(label) + "</button>";
+  }
+
+  async _send(action, values = {}) {
+    const room = this._room();
+    if (!room || this._pending.has(room.id)) return;
+    if (action === "tune" && !/^\d{1,6}(\.\d{1,3})?$/.test(String(values.channel || ""))) {
+      this._error = "Enter a channel number such as 2.1 or 6073.";
+      this._render();
+      return;
+    }
+    this._pending.add(room.id);
+    this._error = "";
+    this._render();
+    try {
+      await this._hass.callService("charm", action, { room: room.id, ...values });
+      if (action === "tune") this._digits = "";
+    } catch (error) {
+      this._error = room.name + ": " + (error.message || String(error));
+    } finally {
+      this._pending.delete(room.id);
+      await this._loadRooms();
+      this._render();
+    }
+  }
+
+  _click(event) {
+    const button = event.target.closest("button");
+    if (!button || button.disabled) return;
+    if (button.dataset.room) {
+      this._selected = button.dataset.room;
+      this._digits = "";
+      this._error = "";
+      this._render();
+      return;
+    }
+    const action = button.dataset.action;
+    const value = button.dataset.value;
+    if (!action) return;
+    if (action === "append") {
+      if (this._digits.length < 12) this._digits += value;
+      this._render();
+    } else if (action === "clear") {
+      this._digits = "";
+      this._render();
+    } else if (action === "backspace") {
+      this._digits = this._digits.slice(0, -1);
+      this._render();
+    } else if (action === "tune") {
+      this._send("tune", { channel: value || this._digits });
+    } else if (action === "key") {
+      this._send("send_key", { key: value });
+    } else if (action === "settings") {
+      window.location.assign("/config/integrations");
+    } else if (action === "menu") {
+      this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
+    } else {
+      this._send(action);
+    }
+  }
+
+  _change(event) {
+    if (event.target.dataset.appSelect !== undefined) {
+      const app = event.target.value;
+      if (app) this._send("launch_app", { app });
+      event.target.selectedIndex = 0;
+    }
+  }
+
+  _input(event) {
+    if (event.target.dataset.channelInput !== undefined) {
+      this._digits = event.target.value.trim();
+    }
+  }
+
+  _render() {
+    if (!this._hass) return;
+    const room = this._room();
+    const powered = room?.is_on === true ? "ON" :
+      room?.is_on === false ? "OFF" : "UNKNOWN";
+    const quality = room?.power_quality || "unknown";
+    const busy = room ? this._pending.has(room.id) : false;
+    const isAndroidNoApi = room?.type === "android_tv" && !room.android_api_configured;
+    const state = room && this._hass.states[room.streamer_media];
+    const sources = Array.isArray(state?.attributes?.source_list)
+      ? state.attributes.source_list.filter((name) => typeof name === "string")
+      : [];
+    const sourceOptions = sources.map(
+      (name) => '<option value="' + this._escape(name) + '">' + this._escape(name) + "</option>"
+    ).join("");
+    const favoriteButtons = room?.favorites?.map(
+      (fav) => this._button(fav.name + " · " + fav.number, "tune", fav.number, "favorite", busy || isAndroidNoApi)
+    ).join("") || "";
+    const keys = [
+      ["↑", "up"], ["←", "left"], ["OK", "select"], ["→", "right"],
+      ["↓", "down"], ["Back", "back"], ["Home", "home"],
+    ].map(([label, key]) => this._button(label, "key", key)).join("");
+
+    const numberButtons = ["1","2","3","4","5","6","7","8","9",".","0","⌫"]
+      .map((digit) => digit === "⌫"
+        ? this._button("⌫", "backspace")
+        : this._button(digit, "append", digit)).join("");
+
+    const rooms = this._rooms.map((item) =>
+      '<button type="button" class="room ' +
+      (item.id === this._selected ? "selected" : "") +
+      '" data-room="' + this._escape(item.id) + '">' +
+      this._escape(item.name) + '</button>'
+    ).join("");
+
+    const channelStatus = room && room.tune_status !== "idle"
+      ? '<div class="hint">' + this._escape(room.tune_detail || room.tune_status) + "</div>" : "";
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display:block; min-height:100%; box-sizing:border-box; padding:16px;
+          color:var(--primary-text-color); background:var(--primary-background-color);
+          font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif); }
+        * { box-sizing:border-box; }
+        header { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:16px; }
+        header h1 { margin:0; font-size:22px; }
+        .muted, .hint { color:var(--secondary-text-color); font-size:13px; }
+        .layout { display:grid; grid-template-columns:minmax(160px,230px) minmax(0,1fr);
+          gap:18px; max-width:1100px; margin:0 auto; }
+        .card { background:var(--card-background-color,var(--ha-card-background,#222));
+          padding:16px; border-radius:16px; box-shadow:var(--ha-card-box-shadow,0 1px 4px #0002); }
+        .sidebar { display:flex; flex-direction:column; gap:8px; }
+        button { font:inherit; cursor:pointer; }
+        button:focus-visible, input:focus-visible, select:focus-visible {
+          outline:2px solid var(--primary-color,#03a9f4); outline-offset:2px; }
+        button:disabled { opacity:.45; cursor:not-allowed; }
+        .room { text-align:left; border:1px solid var(--divider-color,#5554);
+          background:transparent; color:inherit; border-radius:10px; padding:12px; }
+        .room.selected { border-color:var(--primary-color); background:var(--secondary-background-color); font-weight:700; }
+        .topbar { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:12px; }
+        .status { font-size:14px; padding:7px 11px; border:1px solid var(--divider-color);
+          border-radius:20px; }
+        .control { padding:12px 9px; min-height:42px; color:var(--primary-text-color);
+          background:var(--secondary-background-color,#454545); border:1px solid var(--divider-color,#8885);
+          border-radius:10px; font-weight:600; }
+        .control:active { filter:brightness(1.15); }
+        .control.primary { color:#fff; background:var(--primary-color,#03a9f4); }
+        .control.poweroff { border-color:#c55; }
+        .actions, .transport, .navigation, .number-grid, .favorites { display:grid; gap:8px; }
+        .actions { grid-template-columns:repeat(4,minmax(0,1fr)); margin:14px 0; }
+        .transport { grid-template-columns:repeat(6,minmax(0,1fr)); margin:14px 0; }
+        .navigation { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:320px; margin:12px auto; }
+        .navigation .control:nth-child(1) { grid-column:2; }
+        .navigation .control:nth-child(5) { grid-column:2; }
+        .favorites { grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); }
+        .number-grid { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:260px; }
+        .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(245px,280px); gap:16px; }
+        .control.favorite { text-align:left; }
+        h2 { font-size:16px; margin:18px 0 8px; }
+        .field { width:100%; padding:11px; margin-bottom:8px; border:1px solid var(--divider-color);
+          border-radius:8px; background:var(--primary-background-color); color:inherit; }
+        .error { color:var(--error-color,#e53935); margin:10px 0; font-weight:600; }
+        .empty { text-align:center; padding:30px; }
+        .menu { display:none; }
+        @media(max-width:780px) {
+          :host { padding:10px; }
+          .layout { display:block; }
+          .sidebar { flex-direction:row; flex-wrap:wrap; margin-bottom:12px; }
+          .room { flex:1 1 120px; }
+          .cols { grid-template-columns:1fr; }
+          .actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+          .transport { grid-template-columns:repeat(3,minmax(0,1fr)); }
+          .menu { display:block; }
+        }
+      </style>
+      <header>
+        <div><h1>CHaRM</h1><div class="muted">Channels Home Automation Remote Manager · alpha</div></div>
+        <div><button type="button" class="control menu" data-action="menu">☰</button>
+          <button type="button" class="control" data-action="settings">Manage rooms ⚙</button></div>
+      </header>
+      <div class="layout">
+        <aside class="card sidebar" aria-label="TV rooms">
+          ${rooms || '<div class="hint">Add a room from Settings → Devices & services.</div>'}
+        </aside>
+        <section class="card">
+          ${this._error ? '<div class="error" role="alert">' + this._escape(this._error) + '</div>' : ""}
+          ${!room ? '<div class="empty"><h2>No rooms yet</h2><p>Add your first Apple TV or Android TV through the CHaRM integration.</p></div>' : `
+            <div class="topbar">
+              <div><h1>${this._escape(room.name)}</h1>
+                <div class="muted">${room.type === "apple_tv" ? "Apple TV" : "Android TV"}</div></div>
+              <div class="status" aria-label="TV power state">TV ${powered} · ${this._escape(quality)}</div>
+            </div>
+            <div class="actions">
+              ${this._button("TV ON","power_on","","primary",busy)}
+              ${this._button("TV OFF","power_off","","poweroff",busy)}
+              ${this._button("Guide","guide","","",busy||isAndroidNoApi)}
+              ${this._button("Mute","mute","","",busy)}
+            </div>
+            <div class="cols">
+              <div>
+                <h2>Remote</h2>
+                <div class="navigation">${keys}</div>
+                <div class="transport">
+                  ${this._button("⏮","key","skip_backward")}
+                  ${this._button("▶","key","play")}
+                  ${this._button("Ⅱ","key","pause")}
+                  ${this._button("⏭","key","skip_forward")}
+                  ${this._button("CH +","key","channel_up")}
+                  ${this._button("CH −","key","channel_down")}
+                </div>
+                <div class="actions">
+                  ${this._button("Vol +","volume_up")}
+                  ${this._button("Vol −","volume_down")}
+                  ${this._button("Play/Pause","key","play_pause")}
+                  ${this._button("Home","key","home")}
+                </div>
+                ${sources.length ? '<h2>Apps</h2><select aria-label="Launch app" class="field" data-app-select><option value="">Choose an installed app</option>' + sourceOptions + '</select>' : ""}
+                <h2>Favorite channels</h2>
+                ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
+                  '<p class="hint">Add favorites in the room’s CHaRM integration options as Name|number.</p>'}
+                ${isAndroidNoApi ? '<p class="hint">For Android live tuning and Guide, set the Android Channels client IP in room options.</p>' : ""}
+                ${channelStatus}
+              </div>
+              <div>
+                <h2>Numeric channel keypad</h2>
+                <input class="field" data-channel-input aria-label="Channel number"
+                  inputmode="decimal" placeholder="2.1 or 6073" value="${this._escape(this._digits)}">
+                <div class="number-grid">${numberButtons}</div>
+                <div class="actions" style="grid-template-columns:1fr 1fr">
+                  ${this._button("Clear","clear")}
+                  ${this._button("Tune LIVE","tune","","primary",busy||isAndroidNoApi)}
+                </div>
+                <div class="hint">Tuning never deliberately starts a recording.
+                  Apple TV confirms app playback but cannot independently verify channel identity.</div>
+              </div>
+            </div>
+          `}
+        </section>
+      </div>
+    `;
+  }
+}
+customElements.define("charm-house-panel", CharmHousePanel);

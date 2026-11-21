@@ -1,0 +1,118 @@
+# CHaRM alpha: multi-room installation and testing
+
+**Experimental build**. Do not install over working custom TV scripts or use
+for mission-critical control. CHaRM runs alongside existing automations.
+
+## Requirements
+
+- Home Assistant Core 2026.11 (target; actual in-HA installation not yet verified)
+- Existing, working Apple TV **or** Android TV integration with a media_player
+  and remote entity for each streamer.
+- A television where HDMI-CEC is enabled on the TV and streamer.
+- Optional working native TV integration for observed TV power and TV volume.
+- Channels app installed and linked to your Channels environment.
+- Android clients: client IP on a private LAN and its Channels HTTP API enabled
+  (port 57000; launch Channels at least once). **Not** your DVR server IP.
+
+## Install the draft branch manually
+
+1. Download the source from the draft branch.
+2. Copy just `custom_components/charm/` into HA's `/config/custom_components/charm/`.
+3. Restart Home Assistant.
+4. Settings → Devices & services → Add Integration → CHaRM.
+5. Add room 1 by selecting its streamer type, media player, remote, optionally
+   a TV and AVR, and power-state mode. Enter favorites as Name|number lines.
+6. Repeat **Add Integration → CHaRM** for room 2, room 3, and beyond.
+   Each room is its own persistent HA config entry.
+7. Open the new **CHaRM** item in the HA sidebar. It dynamically lists every
+   room, with remote, power, Guide, favorites and numeric keypad.
+8. To edit settings later, open the room's CHaRM entry → Configure.
+
+No custom dashboard YAML or companion MQTT service is required.
+
+## Example rooms (use *your* entity names)
+
+- Apple TV + Sony Bravia: choose streamer media_player and remote;
+  select Sony TV media_player for observed/hybrid power; choose Sony TV
+  media_player for volume.
+- Android TV + LG: choose Android media_player and remote; enter the
+  **Android client** IP for Channels API; if LG becomes `unavailable` when
+  off, optionally enable **Unavailable TV means off** for that room.
+
+### Favorites
+
+In a room's configuration enter, for example:
+
+```text
+CBS|2.1
+FOX News|6073
+ESPN|9068
+```
+
+These are examples only. Every household defines its own lineup.
+
+## Alpha scope and verification
+
+| Feature | Alpha behavior |
+| --- | --- |
+| Multiple rooms | Independent config entries, dynamic room selector |
+| Apple TV remote | Existing HA remote, via key mapping |
+| Android TV remote | Existing HA remote, via key mapping |
+| HDMI-CEC | Dependent on streamer + TV settings |
+| Known / inferred / hybrid TV power | Per-room policy |
+| Volume | Select TV or AVR media player |
+| Favorite channels | Per-room editable name/number pairs |
+| Numeric keypad | Decimal entry + Tune |
+| Apple TV live tune | Channels deep link; confirm Channels playback, not exact channel |
+| Android TV live tune | Channels client HTTP API; verify exact playing channel twice |
+| Guide | tvOS deep link or Android client API |
+| App launch | Streamer-reported source list |
+| Alexa routing | Not yet integrated; existing Alexa automations remain separate |
+| Companion MQTT | Optional future adapter, **not required** |
+| Automatic retry | Two bounded attempts; no unbounded repeats |
+| Last channel | Runtime memory only in alpha; does not survive HA restart |
+
+**Crucial:** Apple TV state cannot conclusively identify which live channel
+played. CHaRM labels this as `playback_confirmed_channel_unverified` and
+never claims exact-channel verification. Android's API *can* supply the
+actual channel number. No generic Android tune is claimed when API is
+unavailable; remote navigation still works.
+
+The TiVo Stream 4K is merely one Android TV device, not its own platform.
+The standalone [Channels Android MQTT](https://github.com/srhunt-cyber/tivo-channels-mqtt)
+companion is optional.
+
+## Test plan (test with two rooms from day one)
+
+1. Install with **one** Apple TV room and **one** Android TV room, each using
+   different TV power and audio entities.
+2. Turn room 1 on and verify room 2 is unaffected.
+3. Tune a live channel on room 1, then tune a different channel on room 2.
+4. Verify Guide opens in both; check Android shows exact-channel success and
+   Apple TV explicitly labels verification limits.
+5. Toggle source and volume in room 1; confirm room 2 remains untouched.
+6. Add a third room; it should show in CHaRM without editing frontend files.
+7. Edit favorites on one room and confirm the other room's list is unchanged.
+8. Disable TV control and use CEC-only in a test room. Verify inferred status
+   is labeled accurately; do not confuse remote connected status with TV on.
+9. Restart HA; all room definitions survive, while inferred runtime state and
+   last-tuned channel reset to unknown.
+10. Test removing one room; other room controls must still operate.
+
+### Troubleshooting
+
+- CHaRM absent from integrations: confirm folder name `charm`, manifest and HA logs.
+- CHaRM sidebar missing: restart HA; check static path and panel registration log.
+- TV doesn't power on: enable CEC, or choose a TV control entity.
+- Android Guide/tuning disabled: enter the client's IP and launch Channels once.
+- Apple TV fails tune: ensure Channels app is installed; examine app state and
+  the deep-link support of the installed Channels version.
+- Remote Home/Guide/numeric *physical buttons* depend on device OS and
+  accessibility app—not intercepted by CHaRM automatically.
+
+## Development checks
+
+CI runs Python syntax compilation, JSON/YAML parsing, pure power/favorites/
+keymap unit tests and frontend JavaScript syntax. Integration-level tests with
+real Home Assistant services are **still required** before recommending a
+production install or Marketplace release.

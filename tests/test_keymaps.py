@@ -1,30 +1,27 @@
-"""Offline unit tests. Run with: python -m pytest tests/"""
+"""Platform-neutral key names map to native HA remote commands."""
 
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import pytest
 
-MODULE = Path(__file__).resolve().parents[1] / "custom_components" / "charm" / "keymaps.py"
-SPEC = spec_from_file_location("charm_keymaps", MODULE)
+PATH = Path(__file__).resolve().parents[1] / "custom_components" / "charm" / "keymaps.py"
+SPEC = spec_from_file_location("charm_keymaps", PATH)
 module = module_from_spec(SPEC)
-assert SPEC is not None and SPEC.loader is not None
+assert SPEC and SPEC.loader
 SPEC.loader.exec_module(module)
 
 
-@pytest.mark.parametrize(
-    ("platform", "key", "expected"),
-    [
-        ("apple_tv", "home", "home"),
-        ("apple_tv", "back", "menu"),
-        ("android_tv", "select", "DPAD_CENTER"),
-        ("android_tv", "channel_up", "CHANNEL_UP"),
-        ("android_tv", "play_pause", "MEDIA_PLAY_PAUSE"),
-    ],
-)
-def test_translate(platform: str, key: str, expected: str) -> None:
+@pytest.mark.parametrize(("platform", "key", "expected"), [
+    ("apple_tv", "home", "home"),
+    ("apple_tv", "back", "menu"),
+    ("android_tv", "select", "DPAD_CENTER"),
+    ("android_tv", "channel_up", "CHANNEL_UP"),
+    ("android_tv", "play_pause", "MEDIA_PLAY_PAUSE"),
+])
+def test_translate(platform, key, expected):
     assert module.translate(platform, key) == expected
 
 
-def test_bad_key_rejected() -> None:
+def test_unknown_key_not_passed_to_remote():
     with pytest.raises(ValueError):
-        module.translate("apple_tv", "reboot_all")
+        module.translate("android_tv", "reboot")
