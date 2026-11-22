@@ -42,7 +42,7 @@
 
 - [ ] Configurable physical Guide/Home/numeric remote mappings when possible
 - [ ] Optional Channels Android MQTT telemetry/health adapter
-- [ ] Alexa: expose selected per-room CHaRM commands via HA Cloud scripts/Routines, then investigate natural channel requests and Echo-room routing ([issue #6](https://github.com/srhunt-cyber/ha-charm/issues/6))
+- [ ] Alexa: reuse existing ~95%-reliable Nabu Casa-exposed scripts, Echo-event room attribution and room router; opt-in CHaRM backend dispatch without duplicating Alexa Routines ([issue #6](https://github.com/srhunt-cyber/ha-charm/issues/6))
 - [ ] HA integration-level tests and multi-brand hardware test matrix
 - [ ] Installer / Marketplace distribution and release tooling
 - [ ] A separate-household clean installation without developer intervention
@@ -64,9 +64,10 @@ working home infrastructure is safe to test.
    before adding working Apple TV/AVR rooms; preserve external YAML, native
    HA integrations, Alexa automations, and physical remote HDMI-CEC.
 3. **Alexa voice pilot** ([#6](https://github.com/srhunt-cyber/ha-charm/issues/6))
-   on the Sony via Nabu Casa-exposed per-room scripts, then room-aware
-   voice channel requests and device mapping. Make this an early
-   differentiator, not a deferred post-provider feature.
+   by preserving the existing ~95%-reliable Alexa Routines, Nabu Casa
+   exposures, Echo voice-event routing and basement timing workaround.
+   CHaRM should become an optional backend tune target for the existing
+   router, not create parallel scripts or duplicate voice triggers.
 4. **Apple TV hardware and multi-room testing** once safe enrollment exists,
    with source-switch/pause guard from
    [#2](https://github.com/srhunt-cyber/ha-charm/issues/2).
