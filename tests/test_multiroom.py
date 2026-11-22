@@ -258,3 +258,32 @@ def test_optional_adb_launcher_uses_explicit_channels_activity():
         dom == "media_player" and action == "play_media"
         for dom, action, _ in hass.services.calls
     )
+
+
+def test_optional_adb_remote_launcher_supports_remote_only_entities():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    sony = CharmRoom(hass, "bar_adb_remote", "bar_adb_remote_e", {
+        "name": "Bar ADB remote only",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.basement_bar_sony",
+        "streamer_remote": "remote.basement_bar_sony",
+        "android_adb_media": "remote.bar_bar_sony_tv",
+    })
+    asyncio.run(sony.async_launch_app("Channels"))
+    command = (
+        "monkey -p com.getchannels.dvr.app "
+        "-c android.intent.category.LEANBACK_LAUNCHER 1"
+    )
+    assert any(
+        dom == "remote"
+        and action == "send_command"
+        and data.get("entity_id") == "remote.bar_bar_sony_tv"
+        and data.get("command") == command
+        for dom, action, data in hass.services.calls
+    )
+    assert not any(
+        dom == "androidtv" and action == "adb_command"
+        for dom, action, _ in hass.services.calls
+    )

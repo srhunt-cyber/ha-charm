@@ -101,7 +101,7 @@ def _schema(
         selector.EntitySelectorConfig(domain="media_player")
     ))
     optional(CONF_ANDROID_ADB_MEDIA, selector.EntitySelector(
-        selector.EntitySelectorConfig(domain="media_player")
+        selector.EntitySelectorConfig(domain=["remote", "media_player"])
     ))
     required(CONF_POWER_MODE, vol.In(POWER_MODES), POWER_HYBRID)
     required(CONF_UNAVAILABLE_IS_OFF, bool, False)

@@ -355,13 +355,27 @@ class CharmRoom:
             # Verified on Sony XBR-49X800H: package launcher via Android's
             # leanback intent (no assumption about an internal activity name).
             # Command is fixed: never interpolate user-supplied shell text.
-            await self.call_required(
-                "androidtv", "adb_command", adb_media,
-                command=(
-                    "monkey -p com.getchannels.dvr.app "
-                    "-c android.intent.category.LEANBACK_LAUNCHER 1"
-                ),
+            command = (
+                "monkey -p com.getchannels.dvr.app "
+                "-c android.intent.category.LEANBACK_LAUNCHER 1"
             )
+            if adb_media.startswith("remote."):
+                # Home Assistant 2026 Android Debug Bridge can expose a
+                # remote entity only; its remote.send_command accepts
+                # raw ADB shell commands. Do not confuse it with the
+                # separate Android TV Remote integration's key commands.
+                await self.call_required(
+                    "remote", "send_command", adb_media, command=command,
+                )
+            elif adb_media.startswith("media_player."):
+                # Preserve previous HA ADB media-player setups.
+                await self.call_required(
+                    "androidtv", "adb_command", adb_media, command=command,
+                )
+            else:
+                raise HomeAssistantError(
+                    "ADB launcher must be a remote or media_player entity"
+                )
             return
 
         # Android TV Remote falls back to package app launching. On affected

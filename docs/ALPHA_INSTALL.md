@@ -309,3 +309,30 @@ Once verified, select the resulting ADB media-player entity under
 **CHaRM → Bar → Configure → Optional Android Debug Bridge launcher**.
 The original **Android TV Remote** media player and remote remain selected
 for power, status, and navigation, and Channels API port 57000 handles tuning.
+
+## Sony XBR-49X800H — ADB remote-only setup
+
+The Home Assistant Android Debug Bridge integration successfully connected
+after disconnecting the old `rtipoll` ADB session for only the Sony. It
+created `remote.bar_bar_sony_tv`, not an ADB media-player.
+
+Home Assistant Android Debug Bridge documentation explicitly supports
+arbitrary ADB shell commands through `remote.send_command` on its ADB
+**remote** entities, as well as `androidtv.adb_command` for the ADB
+**media_player** entities. CHaRM accepts both. Verify the remote command
+directly first:
+
+```yaml
+action: remote.send_command
+target:
+  entity_id: remote.bar_bar_sony_tv
+data:
+  command: "monkey -p com.getchannels.dvr.app -c android.intent.category.LEANBACK_LAUNCHER 1"
+```
+
+If that launches Channels from the Sony Home screen, set this `remote.`
+entity in CHaRM → Bar → Configure → Optional Android Debug Bridge launcher.
+Keep the existing Android TV Remote media-player/remote in their original
+CHaRM fields. This uses `remote.send_command` ONLY for the ADB-remote
+launcher, not for standard Android TV Remote. If ADB remote doesn't accept
+the command, capture the exact HA action error before adding other fallback.

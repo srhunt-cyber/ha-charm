@@ -23,7 +23,7 @@
           "channels_scheme": "Apple TV Channels app",
           "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)",
           "remote_profile": "Remote control integration",
-          "android_adb_media": "Optional Android Debug Bridge launcher (media player)"
+          "android_adb_media": "Optional Android Debug Bridge launcher (remote or media player)"
         },
         "data_description": {
           "tv_entity": "For a built-in Android TV, leave blank to use the selected TV media player for power and state. External streamers can select a separate TV entity.",
@@ -37,7 +37,7 @@
           "streamer_type": "Apple TV, external Android TV box, or Channels directly on Android/Google TV television.",
           "remote_profile": "Choose the integration that created the selected remote entity: Android TV Remote uses DPAD_UP and tracks package IDs; Sony Bravia native uses Up/Confirm/Return. Brand alone does not determine this.",
           "streamer_media": "For a built-in Channels app, select the TV's native media player (e.g. Sony Bravia) rather than another HDMI streamer.",
-          "android_adb_media": "Only if auto-launch is needed and the Android TV Remote package launcher fails. First set up Home Assistant's separate Android Debug Bridge integration for this TV, then select its ADB media-player entity. Leave blank otherwise."
+          "android_adb_media": "Select the remote (e.g., remote.bar_bar_sony_tv) or media_player created by the separate Android Debug Bridge integration, not the standard Android TV Remote integration. Leave blank if auto-launch is not needed."
         }
       }
     },
@@ -73,7 +73,7 @@
           "channels_scheme": "Apple TV Channels app",
           "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)",
           "remote_profile": "Remote control integration",
-          "android_adb_media": "Optional Android Debug Bridge launcher (media player)"
+          "android_adb_media": "Optional Android Debug Bridge launcher (remote or media player)"
         }
       }
     },
