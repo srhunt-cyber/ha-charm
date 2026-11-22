@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import quote
 
-from aiohttp import ClientError, ClientTimeout
+from aiohttp import ClientConnectorError, ClientError, ClientTimeout
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
@@ -79,6 +79,12 @@ class ChannelsClient:
                         raise ValueError("Unexpected Channels status response")
                     return result
                 return {}
+        except ClientConnectorError as err:
+            raise RuntimeError(
+                f"No Channels app API is listening at {ip}:57000. "
+                "Open the Channels app on this TV first, verify the TV IP, "
+                f"then check {channels_url(ip)}/status from your LAN."
+            ) from err
         except (ClientError, asyncio.TimeoutError, ValueError) as err:
             raise RuntimeError(
                 f"Channels Android API request failed ({method} {endpoint}): {err}"
@@ -92,11 +98,15 @@ class ChannelsClient:
         state = self.room.hass.states.get(media)
         sources = state.attributes.get("source_list", []) if state else []
         if self.room.is_integrated and self.room.remote_profile == REMOTE_BRAVIA:
-            # Bravia integration can open a matching installed app name
-            # using media_player.play_media. Do not select an HDMI input.
+            # Native Bravia API opens installed apps by name or URI. The app
+            # label is configurable in room options; "Channels" is default.
+            # No HDMI source change on an integrated TV.
+            app_title = str(
+                self.room.config.get(CONF_CHANNELS_APP, "") or "Channels"
+            ).strip()
             await self.room.call_required(
                 "media_player", "play_media", media,
-                media_content_type="app", media_content_id="Channels",
+                media_content_type="app", media_content_id=app_title,
             )
         elif isinstance(sources, list) and "Channels" in sources:
             await self.room.call_optional(
@@ -108,6 +118,21 @@ class ChannelsClient:
                 "remote", "turn_on", self.room.config[CONF_STREAMER_REMOTE],
                 activity=app,
             )
+        # API preflight is read-only. Never call stop unless we can actually
+        # reach a Channels app listener. App startup may take a few seconds.
+        last_problem = "Channels client API unavailable"
+        api_ready = False
+        for _ in range(5):
+            try:
+                await self._api("GET", "status")
+                api_ready = True
+                break
+            except RuntimeError as err:
+                last_problem = str(err)
+                await asyncio.sleep(1)
+        if not api_ready:
+            raise RuntimeError(last_problem)
+
         last_problem = "Channels did not report the requested live channel"
         for attempt in range(MAX_ATTEMPTS):
             try:

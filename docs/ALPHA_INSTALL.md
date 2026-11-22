@@ -164,3 +164,33 @@ CI runs Python syntax compilation, JSON/YAML parsing, pure power/favorites/
 keymap unit tests and frontend JavaScript syntax. Integration-level tests with
 real Home Assistant services are **still required** before recommending a
 production install or Marketplace release.
+
+## First hardware report — Bar Sony XBR-49X800H (alpha)
+
+- CHaRM installed and room configured successfully.
+- The built-in CHaRM dashboard loads. Sony Bravia TV ON/OFF works.
+- The Channels tune action could not reach `192.168.1.229:57000`;
+  the TCP connection failed before any `stop` command was received.
+- The 'Open Channels' button did not visibly launch the app.
+- The D-pad was misaligned (initial grid CSS bug). Fixed in development
+  branch; use exact grid-area positions for Up / Left OK Right / Down.
+- The alpha now checks the Android Channels API with read-only GET status
+  before sending any playback-altering command, with short startup retries.
+- Errors from the TV app API are now actionable instead of nested HTTP stack
+  traces, and dashboard polling no longer clears them immediately.
+
+**On the actual Bar TV:** Open Channels manually from Sony Home first,
+verify it is installed, then try `http://192.168.1.229:57000/api/status`
+from a device on the same LAN. An HTTP connection refusal means there is
+no reachable Channels client API on that IP/port at that moment. TV power
+working independently does not prove Channels is installed or that its API
+listener is enabled on that device.
+
+For Sony native integration app launching, use HA media player → Browse
+Media → Applications to locate the actual installed app title/URI. The
+optional CHaRM 'Channels app name / activity' field can specify that app
+label instead of the default `Channels`. The Sony integration supports
+`media_player.play_media` with `media_content_type: app`.
+
+No generic D-pad-based blind channel tuning is added when the Channels API
+is unavailable; it could silently open recordings or the wrong channel.

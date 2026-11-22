@@ -62,12 +62,14 @@ class CharmHousePanel extends HTMLElement {
         this._selected = this._rooms[0]?.id || "";
         this._digits = "";
       }
-      this._error = "";
+      // Preserve command failures so polling does not immediately hide them.
+      if (this._error.startsWith("Unable to read CHaRM rooms: ")) this._error = "";
     } catch (error) {
       this._error = "Unable to read CHaRM rooms: " + (error.message || error);
     } finally {
       this._loading = false;
-      this._render();
+      // Don't drop keyboard focus while a user types a channel number.
+      if (!this.shadowRoot.querySelector("[data-channel-input]:focus")) this._render();
     }
   }
 
@@ -175,9 +177,11 @@ class CharmHousePanel extends HTMLElement {
       (fav) => this._button(fav.name + " · " + fav.number, "tune", fav.number, "favorite", busy || isAndroidNoApi)
     ).join("") || "";
     const keys = [
-      ["↑", "up"], ["←", "left"], ["OK", "select"], ["→", "right"],
-      ["↓", "down"], ["Back", "back"], ["Home", "home"],
-    ].map(([label, key]) => this._button(label, "key", key)).join("");
+      ["↑", "up", "dpad-up"], ["←", "left", "dpad-left"],
+      ["OK", "select", "dpad-ok"], ["→", "right", "dpad-right"],
+      ["↓", "down", "dpad-down"], ["Back", "back", "dpad-back"],
+      ["Home", "home", "dpad-home"],
+    ].map(([label, key, position]) => this._button(label, "key", key, position)).join("");
 
     const numberButtons = ["1","2","3","4","5","6","7","8","9",".","0","⌫"]
       .map((digit) => digit === "⌫"
@@ -227,9 +231,25 @@ class CharmHousePanel extends HTMLElement {
         .actions, .transport, .navigation, .number-grid, .favorites { display:grid; gap:8px; }
         .actions { grid-template-columns:repeat(4,minmax(0,1fr)); margin:14px 0; }
         .transport { grid-template-columns:repeat(6,minmax(0,1fr)); margin:14px 0; }
-        .navigation { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:320px; margin:12px auto; }
-        .navigation .control:nth-child(1) { grid-column:2; }
-        .navigation .control:nth-child(5) { grid-column:2; }
+        .navigation {
+          grid-template-columns:repeat(3,minmax(0,1fr));
+          grid-template-areas:
+            ". up ."
+            "left ok right"
+            ". down ."
+            "back . home";
+          max-width:306px;
+          margin:12px auto 18px;
+          gap:8px;
+        }
+        .navigation .control { min-height:60px; font-size:18px; }
+        .navigation .dpad-up { grid-area:up; }
+        .navigation .dpad-left { grid-area:left; }
+        .navigation .dpad-ok { grid-area:ok; border-radius:50%; font-size:15px; font-weight:700; }
+        .navigation .dpad-right { grid-area:right; }
+        .navigation .dpad-down { grid-area:down; }
+        .navigation .dpad-back { grid-area:back; font-size:14px; min-height:42px; }
+        .navigation .dpad-home { grid-area:home; font-size:14px; min-height:42px; }
         .favorites { grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); }
         .number-grid { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:260px; }
         .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(245px,280px); gap:16px; }
@@ -295,7 +315,8 @@ class CharmHousePanel extends HTMLElement {
                 </div>
                 ${room.type === "integrated_android_tv" && room.remote_profile === "sony_bravia"
                   ? '<h2>Built-in TV apps</h2>' +
-                    this._button("Open Channels", "app", "Channels")
+                    this._button("Open Channels", "app", "Channels") +
+                    '<p class="hint">Sony app launch requires Channels installed on this TV. You can check the exact app name under the TV media player’s Browse Media → Applications.</p>'
                   : sources.length
                     ? '<h2>Apps</h2><select aria-label="Launch app" class="field" data-app-select><option value="">Choose an installed app</option>' + sourceOptions + '</select>'
                     : ""}
