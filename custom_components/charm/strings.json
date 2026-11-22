@@ -4,40 +4,41 @@
     "step": {
       "user": {
         "title": "Add a TV room to CHaRM",
-        "description": "Add one room per TV. Built-in Android/Google TV uses the television itself as the Channels player; choose its own media player and remote. For Sony native remotes select the Sony Bravia command profile.",
+        "description": "CHaRM controls each room using Home Assistant's existing media player and navigation remote. For Android TVs, Android TV Remote supplies normal buttons; Android Debug Bridge is a separate, optional app launcher when standard launching fails. The Sony Bravia TV integration is another navigation choice, not a requirement for Sony TVs. See docs/ANDROID_TV_SETUP.md.",
         "data": {
           "name": "Room name",
-          "streamer_type": "TV / streamer arrangement",
-          "streamer_media": "Playback device media player (TV itself if built-in)",
-          "streamer_remote": "Playback device remote (TV itself if built-in)",
-          "tv_entity": "TV control/state entity (optional)",
-          "audio_entity": "Volume media player (optional)",
+          "streamer_type": "Where does Channels run?",
+          "streamer_media": "Playback / power media player",
+          "streamer_remote": "Navigation remote (not ADB)",
+          "tv_entity": "Separate TV power/state entity (if needed)",
+          "audio_entity": "TV / AVR volume media player (if needed)",
           "power_mode": "Power state policy",
           "unavailable_is_off": "Unavailable TV means off",
-          "tv_source": "TV HDMI source (optional)",
-          "channels_ip": "Android Channels client IP (optional)",
-          "channels_app": "Channels app name / activity (optional)",
+          "tv_source": "External TV HDMI source (if needed)",
+          "channels_ip": "Channels app device IP (not DVR server)",
+          "channels_app": "Optional Channels app ID or title",
           "default_channel": "Default live channel (optional)",
           "favorites": "Favorite channels, one Name|number per line",
-          "hdmi_settle_seconds": "Cold-start HDMI/AVR settle delay (seconds)",
-          "channels_scheme": "Apple TV Channels app",
-          "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)",
-          "remote_profile": "Remote control integration",
-          "android_adb_media": "Optional Android Debug Bridge launcher (remote or media player)"
+          "hdmi_settle_seconds": "External HDMI start delay (seconds)",
+          "channels_scheme": "Apple TV Channels app variant",
+          "apple_post_tune_guard_seconds": "Apple TV HDMI pause watch (seconds)",
+          "remote_profile": "Navigation remote command type (not ADB)",
+          "android_adb_media": "Optional ADB app-launch remote (separate integration)"
         },
         "data_description": {
-          "tv_entity": "For a built-in Android TV, leave blank to use the selected TV media player for power and state. External streamers can select a separate TV entity.",
-          "channels_ip": "For a built-in Channels app enter the TV's private IP; for an external Android player enter that box's IP, not your DVR server.",
+          "tv_entity": "For built-in Android/Google TV, leave blank; CHaRM uses the selected TV playback media player for power/status. For external streaming devices, you can choose the separate television.",
+          "channels_ip": "Android only: IP address of the actual TV/streaming box running Channels (client API TCP 57000), not the Channels DVR server IP. Apple TV ignores this field.",
           "favorites": "Example: CBS|2.1 and ESPN|9068 (one per line). Leave blank to start without favorites.",
-          "channels_app": "For Android TV Remote, enter the package ID (e.g. com.getchannels.dvr.app); for Sony Bravia native, enter the app title (e.g. Channels). Defaults differ by command profile.",
-          "tv_source": "Exact HDMI source name from the TV's source_list; leave blank if CEC switches automatically.",
+          "channels_app": "Optional. Android TV Remote launches by package ID (e.g. com.getchannels.dvr.app), but Google Play Store may block this method. ADB launching ignores this value and uses its tested package command.",
+          "tv_source": "External HDMI rooms only. Leave blank for built-in Android/Google TV, which runs Channels on the TV rather than on an HDMI input.",
           "hdmi_settle_seconds": "Wait this long after powering on a room before tuning Channels. Use 0 for direct TV connections; try 3–8 seconds for slower AVR/projector/fiber HDMI chains. Does not delay channel changes once already on.",
           "channels_scheme": "Use 'channels' for the App Store version, or 'channels-beta' for the TestFlight version. Android TV ignores this.",
           "apple_post_tune_guard_seconds": "Monitor for a delayed playing→paused transition after Channels starts. Set 15–20 seconds only for rooms where an AVR/HDMI handshake interrupts playback. The feature may resume an intentional pause made during the brief startup window. Other rooms can use 0.",
-          "streamer_type": "Apple TV, external Android TV box, or Channels directly on Android/Google TV television.",
-          "remote_profile": "Choose the integration that created the selected remote entity: Android TV Remote uses DPAD_UP and tracks package IDs; Sony Bravia native uses Up/Confirm/Return. Brand alone does not determine this.",
-          "streamer_media": "For a built-in Channels app, select the TV's native media player (e.g. Sony Bravia) rather than another HDMI streamer.",
-          "android_adb_media": "Select the remote (e.g., remote.bar_bar_sony_tv) or media_player created by the separate Android Debug Bridge integration, not the standard Android TV Remote integration. Leave blank if auto-launch is not needed."
+          "streamer_type": "Select built-in Android/Google TV if Channels is installed directly on the television. Select external Android box or Apple TV for a separate streamer.",
+          "remote_profile": "Pick the Home Assistant integration that created your navigation remote, not the TV manufacturer. Example: a Sony enrolled under Android TV Remote uses Android TV Remote here; use Sony Bravia only for an entity owned by the Sony Bravia TV integration. This setting does not select the ADB launcher.",
+          "streamer_media": "Choose media_player from Apple TV, Android TV Remote, or Sony Bravia TV as appropriate. For a smart TV running Channels itself, choose that TV's media player. Do not choose an ADB-only remote here.",
+          "android_adb_media": "Optional. Choose a different remote or media_player belonging specifically to Home Assistant's Android Debug Bridge integration, after testing raw shell launch. Example: remote.bar_bar_sony_tv. Keep your normal navigation remote above.",
+          "streamer_remote": "Choose the everyday remote that handles Up/Down/OK/Home. For the Sony Bar example this belongs to Android TV Remote. Do NOT choose the Android Debug Bridge remote in this field."
         }
       }
     },
@@ -46,7 +47,7 @@
       "invalid_room": "Enter a valid room name.",
       "invalid_channels": "Invalid channel number, favorites, or Android client IP.",
       "tv_required": "Observed power requires a TV entity.",
-      "invalid_remote": "For Apple TV or an external Android streaming device, choose the Android TV command profile; Sony Bravia is available for built-in TVs.",
+      "invalid_remote": "Match the command type to your navigation integration. Apple TV and external Android streaming boxes use standard keys; Sony Bravia native commands are only for built-in Android TV rooms.",
       "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field.",
       "adb_android_only": "Android ADB launcher only applies to Android TV rooms."
     }
@@ -55,25 +56,25 @@
     "step": {
       "init": {
         "title": "Edit this CHaRM room",
-        "description": "Changes apply only to this room; others continue working.",
+        "description": "Edit only this room. Navigation remote = everyday buttons; ADB app-launch remote = optional, separate Android Debug Bridge connection. For Sony TVs using the Android TV Remote integration, select that profile, not Sony Bravia.",
         "data": {
-          "streamer_type": "TV / streamer arrangement",
-          "streamer_media": "Playback device media player",
-          "streamer_remote": "Playback device remote",
-          "tv_entity": "TV state/control entity",
-          "audio_entity": "Audio media player",
+          "streamer_type": "Where does Channels run?",
+          "streamer_media": "Playback / power media player",
+          "streamer_remote": "Navigation remote (not ADB)",
+          "tv_entity": "Separate TV power/state entity (if needed)",
+          "audio_entity": "TV / AVR volume media player (if needed)",
           "power_mode": "Power-state policy",
           "unavailable_is_off": "Unavailable TV means off",
-          "tv_source": "TV HDMI source",
-          "channels_ip": "Android Channels client IP",
-          "channels_app": "Channels app name / activity (optional)",
+          "tv_source": "External TV HDMI source (if needed)",
+          "channels_ip": "Channels app device IP (not DVR server)",
+          "channels_app": "Optional Channels app ID or title",
           "default_channel": "Default channel",
           "favorites": "Favorites (Name|number, one per line)",
-          "hdmi_settle_seconds": "Cold-start HDMI/AVR settle delay (seconds)",
-          "channels_scheme": "Apple TV Channels app",
-          "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)",
-          "remote_profile": "Remote control integration",
-          "android_adb_media": "Optional Android Debug Bridge launcher (remote or media player)"
+          "hdmi_settle_seconds": "External HDMI start delay (seconds)",
+          "channels_scheme": "Apple TV Channels app variant",
+          "apple_post_tune_guard_seconds": "Apple TV HDMI pause watch (seconds)",
+          "remote_profile": "Navigation remote command type (not ADB)",
+          "android_adb_media": "Optional ADB app-launch remote (separate integration)"
         }
       }
     },
@@ -81,7 +82,7 @@
       "invalid_channels": "Invalid channel or Android client IP.",
       "tv_required": "Observed power requires a TV entity.",
       "already_configured": "Another CHaRM room is already using this streamer.",
-      "invalid_remote": "For Apple TV or an external Android streaming device, choose the Android TV command profile; Sony Bravia is available for built-in TVs.",
+      "invalid_remote": "Match the command type to your navigation integration. Apple TV and external Android streaming boxes use standard keys; Sony Bravia native commands are only for built-in Android TV rooms.",
       "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field.",
       "adb_android_only": "Android ADB launcher only applies to Android TV rooms."
     }

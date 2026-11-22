@@ -2,8 +2,9 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0-alpha.1 — experimental.** Multi-room software alpha; not yet tested
-> on running Home Assistant 2026.11 installations or ready for public release.
+> **v0.2.0-alpha.1 — experimental.** Tested on one real Sony Android TV room
+> for navigation/power, Channels HTTP live tuning, and ADB app launch.
+> End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
 CHaRM brings unified **Channels DVR** controls to **Apple TV**,
 **external Android TV/Google TV streaming boxes**, and **Android/Google TV
@@ -22,7 +23,9 @@ appropriate control interface. No copied YAML remote dashboard required.
   built in**. Native Sony Bravia and Android TV Remote command profiles
   are available for integrated TV rooms.
 - Use existing HA streamer `media_player`/`remote` entities and optional TV
-  and AVR entities; no pairing or replacing native integrations.
+  and AVR entities. Android built-in TVs can use an **optional separate
+  Android Debug Bridge remote** for launching Channels when needed.
+  CHaRM does not replace native integrations.
 - HDMI-CEC-only rooms, with optional direct TV power control.
 - Configurable cold-start HDMI/AVR settling delay and **post-tune HDMI/CEC
   playback watch** per room. Two paused observations trigger at most two
@@ -42,7 +45,11 @@ appropriate control interface. No copied YAML remote dashboard required.
 
 ## Install the experimental alpha
 
-See **[Alpha installation and two-room test plan](docs/ALPHA_INSTALL.md)**.
+See **[Alpha installation and test plan](docs/ALPHA_INSTALL.md)**.
+For Android smart TVs and external Android boxes, read the
+**[Android TV setup and entity-role guide](docs/ANDROID_TV_SETUP.md)** first.
+It explains the distinct Android TV Remote, Sony Bravia TV, and Android
+Debug Bridge integrations, including how to authorize ADB and test app launch.
 Briefly, copy `custom_components/charm/` into the HA configuration, restart
 HA, add CHaRM once **per room** from Settings → Devices & services, then open
 **CHaRM** in the sidebar. All room controls appear automatically.
@@ -92,7 +99,8 @@ It is **optional** and currently tested on TiVo Stream 4K. See
 ## Roadmap and contribution
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Alpha test plan](docs/ALPHA_INSTALL.md)
+- [Alpha installation and tests](docs/ALPHA_INSTALL.md)
+- [Android TV / ADB setup and entity selection](docs/ANDROID_TV_SETUP.md)
 - [Roadmap](docs/ROADMAP.md)
 
 The alpha is being developed in a draft pull request. It must be tested on

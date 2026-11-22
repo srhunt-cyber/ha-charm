@@ -81,8 +81,8 @@ def _schema(
         CONF_REMOTE_PROFILE,
         selector.SelectSelector(selector.SelectSelectorConfig(
             options=[
-                {"value": REMOTE_ANDROID, "label": "Android TV Remote (or Apple TV)"},
-                {"value": REMOTE_BRAVIA, "label": "Sony Bravia TV native remote"},
+                {"value": REMOTE_ANDROID, "label": "Android TV Remote (also used for Apple TV)"},
+                {"value": REMOTE_BRAVIA, "label": "Sony Bravia TV integration (not Android TV Remote)"},
             ],
             mode=selector.SelectSelectorMode.DROPDOWN,
         )),
