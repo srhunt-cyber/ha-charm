@@ -222,3 +222,29 @@ HA's Android TV Remote documentation notes that app-package launches can
 fail on some Google Play Store versions. If `play_media` doesn't open
 Channels, first test the package ID directly in Developer Tools → Actions;
 the alternate `remote.turn_on` with `activity` may be tested separately.
+
+## 2026-11-21 Bar Sony native API / app launcher findings
+
+The Android TV Remote device reported an error after HA sent
+`market://launch?id=com.getchannels.dvr.app`; it disconnected then reconnected.
+This is consistent with the documented Google Play Store issue where launching
+apps by package ID fails. The Channels client API itself was previously
+confirmed reachable at `192.168.1.229:57000` with status
+`{"status":"stopped","dvr_ready":true}`.
+
+The CHaRM remote entity's state-change listener also triggered repeated
+Home Assistant thread-safety exceptions because its callback lacked the
+`@callback` decorator. A fix is included in this branch. Do not interpret
+a green syntax/unit-test run as an in-Home-Assistant functional validation.
+
+For a manual test, open Channels on the TV using its own Sony remote, then
+tune a live favorite using CHaRM. The revised Android adapter skips the
+package-ID app-launch request if HA's media player or remote already reports
+Channels foreground and uses the HTTP API directly. This does not mean
+CHaRM has solved launcher behavior in other app contexts.
+
+The Android TV Remote integration documentation explicitly warns that
+Google Play Store changes currently prevent package-ID launching for many
+apps; use a supported app deep link if discovered, or optional Android ADB
+control with explicit user consent and correct device setup. Do not disable
+Play Store security/update mechanisms merely for CHaRM.

@@ -92,15 +92,49 @@ class ChannelsClient:
 
     async def android_tune(self, channel: str) -> str:
         """Confirm requested LIVE channel in two consecutive API reads."""
-        # Bring Channels to the foreground through the configured launcher.
-        # A native Sony Bravia remote accepts app label/URI; HA Android TV
-        # Remote accepts the actual package ID. Distinguish those profiles.
+        # The Android TV Remote integration normally launches package IDs
+        # through Google's market://launch mechanism. Recent Play Store
+        # versions can reject it and disconnect the remote temporarily.
+        # If Channels is ALREADY the foreground app, do not launch again:
+        # just use its independently reachable local API.
         media = self.room.config[CONF_STREAMER_MEDIA]
-        await self.room.call_required(
-            "media_player", "play_media", media,
-            media_content_type="app",
-            media_content_id=self.room.app_identifier("Channels"),
+        remote = self.room.config[CONF_STREAMER_REMOTE]
+        state_media = self.room.hass.states.get(media)
+        state_remote = self.room.hass.states.get(remote)
+        current_ids = tuple(
+            str(value) for value in (
+                state_media.attributes.get("app_id") if state_media else None,
+                state_media.attributes.get("app_name") if state_media else None,
+                state_remote.attributes.get("current_activity") if state_remote else None,
+            )
+            if value is not None
         )
+        channels_foreground = (
+            any(value in CHANNELS_APP_IDS for value in current_ids)
+            or any(value.casefold() in ("channels", "channels beta") for value in current_ids)
+        )
+
+        if not channels_foreground:
+            await self.room.call_optional(
+                "media_player", "play_media", media,
+                media_content_type="app",
+                media_content_id=self.room.app_identifier("Channels"),
+            )
+            # HA may report the remote connected even if Play Store rejected
+            # the market://launch request; a service call isn't proof of launch.
+            await asyncio.sleep(1.0)
+            updated = self.room.hass.states.get(remote)
+            activity = (
+                str(updated.attributes.get("current_activity", ""))
+                if updated else ""
+            )
+            if activity and activity not in CHANNELS_APP_IDS:
+                raise RuntimeError(
+                    "Channels was not opened on this Android TV. The Android "
+                    "TV Remote app launch may be blocked by Google Play Store. "
+                    "Open Channels using the physical TV remote and retry; "
+                    f"foreground app is {activity!r}."
+                )
         # API preflight is read-only. Never call stop unless we can actually
         # reach a Channels app listener. App startup may take a few seconds.
         last_problem = "Channels client API unavailable"

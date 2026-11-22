@@ -6,7 +6,7 @@ from collections.abc import Iterable
 
 from homeassistant.components.remote import RemoteEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -65,6 +65,7 @@ class CharmRemote(RemoteEntity):
             )
         )
 
+    @callback
     def _source_changed(self, event: Event) -> None:
         self.async_write_ha_state()
 
