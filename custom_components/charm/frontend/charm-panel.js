@@ -131,6 +131,8 @@ class CharmHousePanel extends HTMLElement {
       this._send("tune", { channel: value || this._digits });
     } else if (action === "key") {
       this._send("send_key", { key: value });
+    } else if (action === "app") {
+      this._send("launch_app", { app: value });
     } else if (action === "settings") {
       window.location.assign("/config/integrations");
     } else if (action === "menu") {
@@ -263,7 +265,8 @@ class CharmHousePanel extends HTMLElement {
           ${!room ? '<div class="empty"><h2>No rooms yet</h2><p>Add your first Apple TV or Android TV through the CHaRM integration.</p></div>' : `
             <div class="topbar">
               <div><h1>${this._escape(room.name)}</h1>
-                <div class="muted">${room.type === "apple_tv" ? "Apple TV" : "Android TV"}</div></div>
+                <div class="muted">${room.type === "apple_tv" ? "Apple TV" :
+                    room.type === "integrated_android_tv" ? "Built-in Android / Google TV" : "Android TV"}</div></div>
               <div class="status" aria-label="TV power state">TV ${powered} · ${this._escape(quality)}</div>
             </div>
             <div class="actions">
@@ -290,7 +293,12 @@ class CharmHousePanel extends HTMLElement {
                   ${this._button("Mute","mute")}
                   ${this._button("Play/Pause","key","play_pause")}
                 </div>
-                ${sources.length ? '<h2>Apps</h2><select aria-label="Launch app" class="field" data-app-select><option value="">Choose an installed app</option>' + sourceOptions + '</select>' : ""}
+                ${room.type === "integrated_android_tv" && room.remote_profile === "sony_bravia"
+                  ? '<h2>Built-in TV apps</h2>' +
+                    this._button("Open Channels", "app", "Channels")
+                  : sources.length
+                    ? '<h2>Apps</h2><select aria-label="Launch app" class="field" data-app-select><option value="">Choose an installed app</option>' + sourceOptions + '</select>'
+                    : ""}
                 <h2>Favorite channels</h2>
                 ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
                   '<p class="hint">Add favorites in the room’s CHaRM integration options as Name|number.</p>'}

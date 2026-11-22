@@ -19,6 +19,10 @@ from .const import (
     CONF_HDMI_SETTLE_SECONDS,
     CONF_NAME,
     CONF_POWER_MODE,
+    CONF_REMOTE_PROFILE,
+    STREAMER_INTEGRATED,
+    REMOTE_ANDROID,
+    REMOTE_BRAVIA,
     CONF_STREAMER_MEDIA,
     CONF_STREAMER_REMOTE,
     CONF_STREAMER_TYPE,
@@ -63,7 +67,24 @@ class CharmRoom:
 
     @property
     def tv_entity(self) -> str | None:
-        return self.config.get(CONF_TV_ENTITY) or None
+        # Integrated Android TVs have no separate streaming box. Their
+        # media_player represents the physical TV as well.
+        return (
+            self.config.get(CONF_TV_ENTITY)
+            or (
+                self.config.get(CONF_STREAMER_MEDIA)
+                if self.streamer_type == STREAMER_INTEGRATED
+                else None
+            )
+        )
+
+    @property
+    def remote_profile(self) -> str:
+        return str(self.config.get(CONF_REMOTE_PROFILE, REMOTE_ANDROID))
+
+    @property
+    def is_integrated(self) -> bool:
+        return self.streamer_type == STREAMER_INTEGRATED
 
     @property
     def favorites(self) -> list[dict[str, str]]:
@@ -96,6 +117,7 @@ class CharmRoom:
             "id": self.room_id,
             "name": self.name,
             "type": self.streamer_type,
+            "remote_profile": self.remote_profile,
             "tv_entity": self.tv_entity,
             "streamer_media": self.config[CONF_STREAMER_MEDIA],
             "streamer_remote": self.config[CONF_STREAMER_REMOTE],
@@ -153,6 +175,16 @@ class CharmRoom:
             await self.call_optional("media_player", operation, tv)
 
     async def async_power_on(self) -> None:
+        if self.is_integrated:
+            # Do not issue multiple redundant power commands to the SAME TV:
+            # some remotes or CEC chains interpret repeated power as a toggle.
+            await self.call_required(
+                "media_player", "turn_on", self.config[CONF_STREAMER_MEDIA]
+            )
+            self.inferred_on = True
+            self.notify()
+            return
+
         await self._tv_action("turn_on")
         await self.call_optional("remote", "turn_on", self.config[CONF_STREAMER_REMOTE])
         await self.call_optional("media_player", "turn_on", self.config[CONF_STREAMER_MEDIA])
@@ -163,6 +195,13 @@ class CharmRoom:
         self.notify()
 
     async def async_power_off(self) -> None:
+        if self.is_integrated:
+            await self.call_required(
+                "media_player", "turn_off", self.config[CONF_STREAMER_MEDIA]
+            )
+            self.inferred_on = False
+            self.notify()
+            return
         remote = self.config[CONF_STREAMER_REMOTE]
         if self.streamer_type == STREAMER_APPLE:
             await self.call_required("remote", "send_command", remote, command="suspend")
@@ -184,7 +223,11 @@ class CharmRoom:
             return
         await self.call_required(
             "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
-            command=translate(self.streamer_type, key),
+            command=translate(
+                REMOTE_BRAVIA
+                if self.is_integrated and self.remote_profile == REMOTE_BRAVIA
+                else self.streamer_type, key
+            ),
         )
 
     async def async_volume(self, operation: str) -> None:
@@ -265,7 +308,15 @@ class CharmRoom:
             raise HomeAssistantError(f"{self.name}: cannot open Channels guide: {err}") from err
 
     async def async_launch_app(self, name: str) -> None:
-        """Apple TV sources are its installed apps; Android uses activity labels."""
+        """Launch an app on the actual video source, not an HDMI input."""
+        if self.is_integrated and self.remote_profile == REMOTE_BRAVIA:
+            await self.async_power_on()
+            await self.call_required(
+                "media_player", "play_media",
+                self.config[CONF_STREAMER_MEDIA],
+                media_content_type="app", media_content_id=name,
+            )
+            return
         await self.async_power_on()
         media = self.config[CONF_STREAMER_MEDIA]
         state = self.hass.states.get(media)

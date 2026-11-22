@@ -18,11 +18,35 @@ sidebar panel is served by the integration and dynamically lists all rooms,
 favorite channels, state and current tuning diagnostics. No user copies
 dashboard YAML to add a room.
 
+## Integrated Android/Google TV layout
+
+An integrated Android TV uses the **television itself** as both display and
+Channels playback client. Select a compatible HA media player and remote
+representing that TV; no separate box or HDMI source is needed.
+
+- `integrated_android_tv` reuses the Android Channels local API on port 57000
+  against the **TV's own LAN IP**, not a DVR server.
+- If no dedicated TV entity is configured, the room's streamer media player
+  also serves as its TV power and observed state.
+- Power on/off calls the TV media player **once**, never chaining separate
+  TV+streamer+CEC commands to the same hardware.
+- Native Sony Bravia remote commands (`Up`, `Confirm`, `Return`, etc.)
+  differ from Android TV Remote keys (`DPAD_UP`, `DPAD_CENTER`, `BACK`).
+  CHaRM exposes a per-room command profile; unrecognized keys must surface
+  a normal error, not silently substitute a potentially different command.
+- Sony Bravia media-player `play_media` can launch a matching app on the TV.
+  CHaRM uses this to bring Channels to the foreground prior to an API tune.
+- Where Android TV Remote integration is used, the API provides controls but
+  native playback state can be limited; prefer Channels API for live status.
+- HDMI source selection is not part of an integrated-TV room. Other external
+  rooms retain normal HDMI-CEC switching and native remote control.
+
 ## Platform and device layers
 
 - **Apple TV:** HA Apple TV integration `remote.send_command`, media player
   deep links, app sources and transport.
-- **Android TV / Google TV:** HA Android `remote.send_command` and a local
+- **Android TV / Google TV:** native TV or external streaming box, HA Android
+  Remote or Sony Bravia Remote `remote.send_command`, plus local
   Channels *client app* API, where configured (port 57000).
 - **TV:** CEC commands propagate through the streamer where supported;
   an optional HA TV media player/remote can provide direct turn-on/off.

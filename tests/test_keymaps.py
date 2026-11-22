@@ -25,3 +25,18 @@ def test_translate(platform, key, expected):
 def test_unknown_key_not_passed_to_remote():
     with pytest.raises(ValueError):
         module.translate("android_tv", "reboot")
+
+
+@pytest.mark.parametrize(("key", "expected"), [
+    ("up", "Up"),
+    ("select", "Confirm"),
+    ("back", "Return"),
+    ("home", "Home"),
+    ("skip_backward", "Rewind"),
+])
+def test_sony_bravia_remote_commands(key, expected):
+    assert module.translate("sony_bravia", key) == expected
+
+
+def test_integrated_android_remote_commands():
+    assert module.translate("integrated_android_tv", "up") == "DPAD_UP"

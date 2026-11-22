@@ -5,9 +5,10 @@
 > **v0.2.0-alpha.1 — experimental.** Multi-room software alpha; not yet tested
 > on running Home Assistant 2026.11 installations or ready for public release.
 
-CHaRM brings unified **Channels DVR** controls to **Apple TV** and
-**Android TV/Google TV** streamers already integrated with Home Assistant,
-with compatible televisions and optional AV receivers.
+CHaRM brings unified **Channels DVR** controls to **Apple TV**,
+**external Android TV/Google TV streaming boxes**, and **Android/Google TV
+built directly into smart TVs** (including Sony Bravia) already integrated
+with Home Assistant, with optional AV receivers.
 
 **Multiple TV rooms are supported from day one.** Install one integration,
 then add a separate persistent CHaRM room entry for every TV. A single
@@ -17,6 +18,9 @@ appropriate control interface. No copied YAML remote dashboard required.
 ## Alpha features
 
 - UI room onboarding and editable per-room configuration (add unlimited rooms).
+- Choose from Apple TV, external Android TV box, or **smart TV with Channels
+  built in**. Native Sony Bravia and Android TV Remote command profiles
+  are available for integrated TV rooms.
 - Use existing HA streamer `media_player`/`remote` entities and optional TV
   and AVR entities; no pairing or replacing native integrations.
 - HDMI-CEC-only rooms, with optional direct TV power control.

@@ -8,7 +8,11 @@ for mission-critical control. CHaRM runs alongside existing automations.
 - Home Assistant Core 2026.11 (target; actual in-HA installation not yet verified)
 - Existing, working Apple TV **or** Android TV integration with a media_player
   and remote entity for each streamer.
-- A television where HDMI-CEC is enabled on the TV and streamer.
+- External streamer rooms: TV and streamer HDMI-CEC configured if using CEC.
+- Built-in Android/Google TV rooms: **no HDMI streamer or CEC required**.
+  Pair the TV via Sony Bravia TV and/or Android TV Remote integration. Both
+  expose a remote and media-player entity, but their remote key vocabularies
+  differ.
 - Optional working native TV integration for observed TV power and TV volume.
 - Channels app installed and linked to your Channels environment.
 - Android clients: client IP on a private LAN and its Channels HTTP API enabled
@@ -35,7 +39,16 @@ No custom dashboard YAML or companion MQTT service is required.
 - Apple TV + Sony Bravia: choose streamer media_player and remote;
   select Sony TV media_player for observed/hybrid power; choose Sony TV
   media_player for volume.
-- Android TV + LG: choose Android media_player and remote; enter the
+- **Built-in Sony Android/Google TV:** set arrangement to **Built-in Android
+  / Google TV**, choose the **same physical TV** as the playback media player
+  and the Sony Bravia `remote` entity. Choose **Sony Bravia** remote command
+  profile. Leave separate TV entity and HDMI source empty. Enter the **TV's
+  own private LAN IP** as the Channels client IP. Install/open Channels on
+  the TV and verify `http://TV_IP:57000/api/status` is reachable from HA.
+  Select the TV as audio output or choose an AVR media_player if connected.
+  If you use the **Android TV Remote** integration instead, select its
+  media-player/remote entities and Android TV command profile.
+- Android TV box + LG: choose Android media_player and remote; enter the
   **Android client** IP for Channels API; if LG becomes `unavailable` when
   off, optionally enable **Unavailable TV means off** for that room.
 
@@ -56,6 +69,8 @@ These are examples only. Every household defines its own lineup.
 | Feature | Alpha behavior |
 | --- | --- |
 | Multiple rooms | Independent config entries, dynamic room selector |
+| Built-in Android/Google TV | TV itself is playback device + power-state source; no external streamer |
+| Sony Bravia native remote | Model-dependent Up/Confirm/Return etc., selected remote profile |
 | Apple TV remote | Existing HA remote, via key mapping |
 | Android TV remote | Existing HA remote, via key mapping |
 | HDMI-CEC | Dependent on streamer + TV settings |
@@ -88,6 +103,13 @@ companion is optional.
 
 ## Test plan (test with two rooms from day one)
 
+**Built-in Sony TV addition:** configure a third room as integrated Android TV
+and select the Sony native media player + Sony remote. Confirm TV power is
+issued just once, that CHaRM does not switch to an HDMI input, Channels opens
+on the TV, and channel selection is verified against the TV-local client API.
+Verify the Sony remote's **Up**, **Confirm**, **Return**, and **Home** key mapping.
+Do not assume all Sony models support every media/channel key.
+
 1. Install with **one** Apple TV room and **one** Android TV room, each using
    different TV power and audio entities.
 2. Turn room 1 on and verify room 2 is unaffected.
@@ -109,6 +131,11 @@ companion is optional.
 - CHaRM sidebar missing: restart HA; check static path and panel registration log.
 - TV doesn't power on: enable CEC, or choose a TV control entity.
 - Android Guide/tuning disabled: enter the client's IP and launch Channels once.
+  For a built-in smart TV, use the TV's IP, **not** a DVR server or separate box.
+- Sony Bravia command fails: the Bravia remote has model-specific IRCC button
+  names; compare supported command list in HA diagnostics and adjust the
+  remote profile. Do not use Android `DPAD_UP` command names on a native
+  Sony Bravia remote.
 - Apple TV fails tune: select **channels** for the App Store app or
   **channels-beta** for the TestFlight app under room settings; examine app state and
   the deep-link support of the installed Channels version.

@@ -4,12 +4,12 @@
     "step": {
       "user": {
         "title": "Add a TV room to CHaRM",
-        "description": "Add as many rooms as you need. Select existing Home Assistant streamer entities. On Android TV enter the Channels client IP to enable Guide and live tuning; Apple TV uses tvOS deep links.",
+        "description": "Add one room per TV. Built-in Android/Google TV uses the television itself as the Channels player; choose its own media player and remote. For Sony native remotes select the Sony Bravia command profile.",
         "data": {
           "name": "Room name",
-          "streamer_type": "Streaming platform",
-          "streamer_media": "Streamer media player",
-          "streamer_remote": "Streamer remote",
+          "streamer_type": "TV / streamer arrangement",
+          "streamer_media": "Playback device media player (TV itself if built-in)",
+          "streamer_remote": "Playback device remote (TV itself if built-in)",
           "tv_entity": "TV control/state entity (optional)",
           "audio_entity": "Volume media player (optional)",
           "power_mode": "Power state policy",
@@ -21,17 +21,21 @@
           "favorites": "Favorite channels, one Name|number per line",
           "hdmi_settle_seconds": "Cold-start HDMI/AVR settle delay (seconds)",
           "channels_scheme": "Apple TV Channels app",
-          "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)"
+          "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)",
+          "remote_profile": "Remote control integration"
         },
         "data_description": {
-          "tv_entity": "Use a TV media_player when possible; CEC-only rooms may leave this blank. Remote entities may report connectivity, not TV power.",
-          "channels_ip": "Android TV client IP, not the Channels DVR server IP. App API on port 57000.",
+          "tv_entity": "For a built-in Android TV, leave blank to use the selected TV media player for power and state. External streamers can select a separate TV entity.",
+          "channels_ip": "For a built-in Channels app enter the TV's private IP; for an external Android player enter that box's IP, not your DVR server.",
           "favorites": "Example: CBS|2.1 and ESPN|9068 (one per line). Leave blank to start without favorites.",
           "channels_app": "Optional Android activity/package understood by the Android TV remote integration.",
           "tv_source": "Exact HDMI source name from the TV's source_list; leave blank if CEC switches automatically.",
           "hdmi_settle_seconds": "Wait this long after powering on a room before tuning Channels. Use 0 for direct TV connections; try 3–8 seconds for slower AVR/projector/fiber HDMI chains. Does not delay channel changes once already on.",
           "channels_scheme": "Use 'channels' for the App Store version, or 'channels-beta' for the TestFlight version. Android TV ignores this.",
-          "apple_post_tune_guard_seconds": "Monitor for a delayed playing→paused transition after Channels starts. Set 15–20 seconds only for rooms where an AVR/HDMI handshake interrupts playback. The feature may resume an intentional pause made during the brief startup window. Other rooms can use 0."
+          "apple_post_tune_guard_seconds": "Monitor for a delayed playing→paused transition after Channels starts. Set 15–20 seconds only for rooms where an AVR/HDMI handshake interrupts playback. The feature may resume an intentional pause made during the brief startup window. Other rooms can use 0.",
+          "streamer_type": "Apple TV, external Android TV box, or Channels directly on Android/Google TV television.",
+          "remote_profile": "Android TV Remote integration uses DPAD_UP; Sony Bravia integration uses Up/Confirm/Return. Choose Sony Bravia only with that native remote entity.",
+          "streamer_media": "For a built-in Channels app, select the TV's native media player (e.g. Sony Bravia) rather than another HDMI streamer."
         }
       }
     },
@@ -39,7 +43,9 @@
       "already_configured": "The room or streamer is already configured.",
       "invalid_room": "Enter a valid room name.",
       "invalid_channels": "Invalid channel number, favorites, or Android client IP.",
-      "tv_required": "Observed power requires a TV entity."
+      "tv_required": "Observed power requires a TV entity.",
+      "invalid_remote": "For Apple TV or an external Android streaming device, choose the Android TV command profile; Sony Bravia is available for built-in TVs.",
+      "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field."
     }
   },
   "options": {
@@ -48,9 +54,9 @@
         "title": "Edit this CHaRM room",
         "description": "Changes apply only to this room; others continue working.",
         "data": {
-          "streamer_type": "Streaming platform",
-          "streamer_media": "Streamer media player",
-          "streamer_remote": "Streamer remote",
+          "streamer_type": "TV / streamer arrangement",
+          "streamer_media": "Playback device media player",
+          "streamer_remote": "Playback device remote",
           "tv_entity": "TV state/control entity",
           "audio_entity": "Audio media player",
           "power_mode": "Power-state policy",
@@ -62,14 +68,17 @@
           "favorites": "Favorites (Name|number, one per line)",
           "hdmi_settle_seconds": "Cold-start HDMI/AVR settle delay (seconds)",
           "channels_scheme": "Apple TV Channels app",
-          "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)"
+          "apple_post_tune_guard_seconds": "Apple TV post-tune handshake watch (seconds)",
+          "remote_profile": "Remote control integration"
         }
       }
     },
     "error": {
       "invalid_channels": "Invalid channel or Android client IP.",
       "tv_required": "Observed power requires a TV entity.",
-      "already_configured": "Another CHaRM room is already using this streamer."
+      "already_configured": "Another CHaRM room is already using this streamer.",
+      "invalid_remote": "For Apple TV or an external Android streaming device, choose the Android TV command profile; Sony Bravia is available for built-in TVs.",
+      "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field."
     }
   }
 }

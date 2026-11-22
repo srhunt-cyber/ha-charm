@@ -125,3 +125,68 @@ def test_watch_uses_default_channel_without_previous_tune():
     })
     asyncio.run(room.async_watch())
     assert room.last_channel == "5.1"
+
+
+
+def test_integrated_sony_has_one_power_device_and_native_keys():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    sony = CharmRoom(hass, "sony_native", "entry_s", {
+        "name": "Sony Native",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "sony_bravia",
+        "streamer_media": "media_player.sony_bravia",
+        "streamer_remote": "remote.sony_bravia",
+        "favorites": "ABC|7.1",
+    })
+
+    async def run():
+        await sony.async_power_on()
+        await sony.async_send_key("select")
+        await sony.async_launch_app("Channels")
+        await sony.async_tune("7.1")
+        await sony.async_power_off()
+
+    asyncio.run(run())
+    assert sony.tv_entity == "media_player.sony_bravia"
+    assert sony.last_channel == "7.1"
+    assert sony.tune_status == "verified_channel"
+    media_calls = [
+        (action, data) for domain, action, data in hass.services.calls
+        if domain == "media_player"
+    ]
+    assert [action for action, data in media_calls if action == "turn_on"] == [
+        "turn_on", "turn_on", "turn_on"
+    ]  # explicit on, launch_app, then tune; one per operation
+    assert sum(action == "turn_off" for action, _ in media_calls) == 1
+    assert any(
+        action == "play_media" and data.get("media_content_id") == "Channels"
+        for action, data in media_calls
+    )
+    assert any(
+        domain == "remote" and action == "send_command"
+        and data.get("command") == "Confirm"
+        for domain, action, data in hass.services.calls
+    )
+    assert not any(
+        action == "select_source" for action, data in media_calls
+    )
+
+
+def test_external_android_room_remains_separate_from_integrated():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    integrated = CharmRoom(hass, "native", "native_id", {
+        "name": "Native", "streamer_type": "integrated_android_tv",
+        "streamer_media": "media_player.tv",
+        "streamer_remote": "remote.tv",
+        "remote_profile": "android_tv",
+    })
+    box = CharmRoom(hass, "box", "box_id", {
+        "name": "Box", "streamer_type": "android_tv",
+        "streamer_media": "media_player.box",
+        "streamer_remote": "remote.box",
+    })
+    assert integrated.tv_entity == "media_player.tv"
+    assert box.tv_entity is None
+    assert integrated._tune_lock is not box._tune_lock

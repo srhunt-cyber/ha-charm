@@ -22,6 +22,12 @@ from .const import (
     CONF_HDMI_SETTLE_SECONDS,
     CONF_NAME,
     CONF_POWER_MODE,
+    CONF_REMOTE_PROFILE,
+    REMOTE_PROFILES,
+    STREAMER_INTEGRATED,
+    STREAMER_ANDROID,
+    REMOTE_BRAVIA,
+    REMOTE_ANDROID,
     CONF_STREAMER_MEDIA,
     CONF_STREAMER_REMOTE,
     CONF_STREAMER_TYPE,
@@ -59,6 +65,7 @@ def _schema(
     if show_name:
         required(CONF_NAME, selector.TextSelector(), "Living Room")
     required(CONF_STREAMER_TYPE, vol.In(STREAMER_TYPES), STREAMER_APPLE)
+    required(CONF_REMOTE_PROFILE, vol.In(REMOTE_PROFILES), REMOTE_ANDROID)
     required(CONF_STREAMER_MEDIA, selector.EntitySelector(
         selector.EntitySelectorConfig(domain="media_player")
     ))
@@ -103,8 +110,20 @@ def _schema(
 def _validate(data: dict[str, Any]) -> dict[str, str]:
     """Validation is per room and does not require other rooms online."""
     try:
-        if data.get(CONF_POWER_MODE) == POWER_OBSERVED and not data.get(CONF_TV_ENTITY):
+        mode = data.get(CONF_STREAMER_TYPE)
+        remote_type = data.get(CONF_REMOTE_PROFILE, REMOTE_ANDROID)
+        if mode == STREAMER_APPLE and remote_type != REMOTE_ANDROID:
+            return {"base": "invalid_remote"}
+        if mode == STREAMER_ANDROID and remote_type != REMOTE_ANDROID:
+            return {"base": "invalid_remote"}
+        if (
+            data.get(CONF_POWER_MODE) == POWER_OBSERVED
+            and not (data.get(CONF_TV_ENTITY) or mode == STREAMER_INTEGRATED)
+        ):
             return {"base": "tv_required"}
+        # An integrated TV is the video source: never switch the TV to HDMI.
+        if mode == STREAMER_INTEGRATED and data.get(CONF_TV_SOURCE):
+            return {"base": "integrated_hdmi"}
         if data.get(CONF_CHANNELS_IP):
             normalize_client_ip(data[CONF_CHANNELS_IP])
         if data.get(CONF_DEFAULT_CHANNEL):

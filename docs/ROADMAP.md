@@ -9,6 +9,9 @@
 ## M1 — multi-room software alpha (v0.2.0-alpha.1, this draft)
 
 - [x] Add any number of independently configured rooms through UI
+- [x] Built-in Android/Google TV layout: TV itself is Channels client
+- [x] Per-room native Sony Bravia or Android TV Remote command profile
+- [ ] Validate Sony Bravia native app launch, power, and channel commands on hardware
 - [x] Per-room TV/streamer/audio and power-state options
 - [x] Optional per-room cold-start HDMI delay and post-tune late-pause watch
 - [ ] Real hardware validation of delayed Sony/Denon HDMI/CEC audio switching

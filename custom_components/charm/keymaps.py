@@ -38,12 +38,41 @@ ANDROID = {
     "channel_down": "CHANNEL_DOWN",
 }
 
-KEYMAPS = {"apple_tv": APPLE, "android_tv": ANDROID}
+# Sony Bravia TV uses its own HA integration remote command vocabulary.
+# Listed names are documented examples; availability varies by model.
+BRAVIA = {
+    "up": "Up",
+    "down": "Down",
+    "left": "Left",
+    "right": "Right",
+    "select": "Confirm",
+    "back": "Return",
+    "menu": "ActionMenu",
+    "home": "Home",
+    "play": "Play",
+    "pause": "Pause",
+    "play_pause": "Play",
+    "skip_forward": "Forward",
+    "skip_backward": "Rewind",
+    "channel_up": "ChannelUp",
+    "channel_down": "ChannelDown",
+}
+
+KEYMAPS = {
+    "apple_tv": APPLE,
+    "android_tv": ANDROID,
+    "integrated_android_tv": ANDROID,
+    "sony_bravia": BRAVIA,
+}
 KEYS = tuple(APPLE)
 
 
 def translate(streamer_type: str, key: str) -> str:
-    """Translate one canonical key; reject unsupported input."""
+    """Translate canonical keys using the HA remote integration profile.
+
+    Integrated Android TVs can use either Android TV Remote or Sony Bravia
+    remote entities. No assumption that every model supports every command.
+    """
     try:
         return KEYMAPS[streamer_type][key]
     except KeyError as err:

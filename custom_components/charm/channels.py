@@ -23,6 +23,8 @@ from .const import (
     CONF_STREAMER_MEDIA,
     CONF_STREAMER_REMOTE,
     STREAMER_ANDROID,
+    STREAMER_INTEGRATED,
+    REMOTE_BRAVIA,
     STREAMER_APPLE,
 )
 from .favorites import channels_url, normalize_channel
@@ -89,12 +91,19 @@ class ChannelsClient:
         media = self.room.config[CONF_STREAMER_MEDIA]
         state = self.room.hass.states.get(media)
         sources = state.attributes.get("source_list", []) if state else []
-        if isinstance(sources, list) and "Channels" in sources:
+        if self.room.is_integrated and self.room.remote_profile == REMOTE_BRAVIA:
+            # Bravia integration can open a matching installed app name
+            # using media_player.play_media. Do not select an HDMI input.
+            await self.room.call_required(
+                "media_player", "play_media", media,
+                media_content_type="app", media_content_id="Channels",
+            )
+        elif isinstance(sources, list) and "Channels" in sources:
             await self.room.call_optional(
                 "media_player", "select_source", media, source="Channels"
             )
         app = str(self.room.config.get(CONF_CHANNELS_APP, "")).strip()
-        if app:
+        if app and self.room.remote_profile != REMOTE_BRAVIA:
             await self.room.call_optional(
                 "remote", "turn_on", self.room.config[CONF_STREAMER_REMOTE],
                 activity=app,
@@ -215,7 +224,7 @@ class ChannelsClient:
         channel = normalize_channel(number)
         if self.room.streamer_type == STREAMER_APPLE:
             return await self.apple_tune(channel)
-        if self.room.streamer_type == STREAMER_ANDROID:
+        if self.room.streamer_type in (STREAMER_ANDROID, STREAMER_INTEGRATED):
             return await self.android_tune(channel)
         raise ValueError(f"Unsupported streamer {self.room.streamer_type}")
 
