@@ -182,7 +182,7 @@ class CharmHousePanel extends HTMLElement {
     } else if (action === "app") {
       this._send("launch_app", { app: value });
     } else if (action === "settings") {
-      window.location.assign("/config/integrations");
+      window.location.assign("/config/integrations/integration/charm");
     } else if (action === "menu") {
       this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
     } else {
@@ -251,7 +251,13 @@ class CharmHousePanel extends HTMLElement {
           color:var(--primary-text-color); background:var(--primary-background-color);
           font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif); }
         * { box-sizing:border-box; }
-        header { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:16px; }
+        header { display:grid; grid-template-columns:minmax(0,1fr) auto;
+          gap:12px; align-items:center; margin-bottom:16px; }
+        .header-brand { min-width:0; }
+        .header-actions { display:flex; justify-content:flex-end; align-items:center; gap:8px; }
+        .header-menu { display:none; align-items:center; justify-content:center; }
+        .manage-rooms { white-space:nowrap; }
+        .manage-short { display:none; }
         header h1 { margin:0; font-size:22px; }
         .muted, .hint { color:var(--secondary-text-color); font-size:13px; }
         .layout { display:grid; grid-template-columns:minmax(160px,230px) minmax(0,1fr);
@@ -306,22 +312,40 @@ class CharmHousePanel extends HTMLElement {
           border-radius:8px; background:var(--primary-background-color); color:inherit; }
         .error { color:var(--error-color,#e53935); margin:10px 0; font-weight:600; }
         .empty { text-align:center; padding:30px; }
-        .menu { display:none; }
         @media(max-width:780px) {
           :host { padding:10px; }
+          header { grid-template-columns:44px minmax(0,1fr) auto; gap:8px;
+            margin-bottom:12px; }
+          header .header-menu { display:flex; width:44px; height:44px;
+            padding:0; font-size:23px; line-height:1; }
+          header .header-brand h1 { font-size:20px; }
+          header .header-subtitle { display:none; }
+          header .manage-rooms { min-height:44px; padding:10px 11px; }
+          header .manage-long { display:none; }
+          header .manage-short { display:inline; }
           .layout { display:block; }
           .sidebar { flex-direction:row; flex-wrap:wrap; margin-bottom:12px; }
           .room { flex:1 1 120px; }
           .cols { grid-template-columns:1fr; }
           .actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
           .transport { grid-template-columns:repeat(3,minmax(0,1fr)); }
-          .menu { display:block; }
         }
       </style>
       <header>
-        <div><h1>CHaRM</h1><div class="muted">Channels Home Automation Remote Manager · alpha</div></div>
-        <div><button type="button" class="control menu" data-action="menu">☰</button>
-          <button type="button" class="control" data-action="settings">Manage rooms ⚙</button></div>
+        <button type="button" class="control header-menu" data-action="menu"
+          aria-label="Open Home Assistant navigation to reach Overview"
+          title="Open Home Assistant menu">☰</button>
+        <div class="header-brand"><h1>CHaRM</h1>
+          <div class="muted header-subtitle">Channels Home Automation Remote Manager · alpha</div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="control manage-rooms" data-action="settings"
+            aria-label="Manage CHaRM rooms" title="Manage CHaRM rooms">
+            <span class="manage-long">Manage rooms</span>
+            <span class="manage-short">Rooms</span>
+            <span aria-hidden="true"> ⚙</span>
+          </button>
+        </div>
       </header>
       <div class="layout">
         <aside class="card sidebar" aria-label="TV rooms">

@@ -209,3 +209,27 @@ room automatically. If the remote silently ignores commands while
 reporting success, it cannot be detected safely; manually enable
 the checkbox instead. ADB and MQTT are not prerequisites for Apple TV.
 See [Android setup](ANDROID_TV_SETUP.md#automatic-adb-navigation-selection).
+
+## iPhone / narrow-screen dashboard navigation
+
+The CHaRM panel now places the **Home Assistant navigation (☰)** button
+at the **top left** on iPhone-sized layouts, beside a compact **CHaRM**
+heading. Tap it to open Home Assistant's sidebar, then choose
+**Overview** or another dashboard. The **Rooms ⚙** button is now
+separate at the **top right**, with a full-sized **Manage rooms** label
+on desktop. The Rooms button opens the CHaRM integration's own
+configuration page rather than the full integrations directory.
+
+The mobile header uses a single, non-wrapping row with accessible
+44-pixel minimum tap targets and hides the long alpha subtitle only
+on narrow layouts. The existing TV room selector, remote controls,
+tuning behavior and Alexa automations are unchanged.
+
+**On-device check:** Open CHaRM from the Home Assistant iOS app in
+portrait and landscape. Verify the ☰ navigation button is left,
+CHaRM title stays centered between controls, Rooms ⚙ is right,
+Overview can be selected from the HA navigation, and Rooms ⚙
+opens CHaRM's configuration entries. Confirm desktop header unchanged.
+If iOS still shows an old header, refresh/reload the app's frontend
+asset after installing the new development branch. Hardware layout
+validation is still pending.
