@@ -287,3 +287,79 @@ def test_optional_adb_remote_launcher_supports_remote_only_entities():
         dom == "androidtv" and action == "adb_command"
         for dom, action, _ in hass.services.calls
     )
+
+
+def test_default_android_tv_navigation_still_uses_android_tv_remote():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    room = CharmRoom(hass, "bar", "bar_test", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.basement_bar",
+        "streamer_remote": "remote.basement_bar_sony_xbr_49x800h",
+        "android_adb_media": "remote.bar_bar_sony_tv",
+        "adb_navigation": False,
+    })
+    asyncio.run(room.async_send_key("up"))
+    asyncio.run(room.async_send_key("select"))
+    commands = [(d, a, v) for d, a, v in hass.services.calls if a == "send_command"]
+    assert ("remote", "send_command", {
+        "entity_id": "remote.basement_bar_sony_xbr_49x800h",
+        "command": "DPAD_UP",
+    }) in commands
+    assert ("remote", "send_command", {
+        "entity_id": "remote.basement_bar_sony_xbr_49x800h",
+        "command": "DPAD_CENTER",
+    }) in commands
+
+
+def test_adb_navigation_option_routes_arrows_and_ok_to_adb_remote():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    room = CharmRoom(hass, "bar", "bar_test", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.basement_bar",
+        "streamer_remote": "remote.basement_bar_sony_xbr_49x800h",
+        "android_adb_media": "remote.bar_bar_sony_tv",
+        "adb_navigation": True,
+    })
+    async def keys():
+        await room.async_send_key("down")
+        await room.async_send_key("select")
+        await room.async_send_key("back")
+        await room.async_send_key("channel_up")
+    asyncio.run(keys())
+    commands = [
+        data for domain, action, data in hass.services.calls
+        if domain == "remote" and action == "send_command"
+    ]
+    assert [data["entity_id"] for data in commands] == [
+        "remote.bar_bar_sony_tv",
+        "remote.bar_bar_sony_tv",
+        "remote.bar_bar_sony_tv",
+        "remote.basement_bar_sony_xbr_49x800h",
+    ]
+    assert [data["command"] for data in commands] == [
+        "DOWN", "CENTER", "BACK", "CHANNEL_UP"
+    ]
+
+
+def test_adb_navigation_option_supports_legacy_adb_media_player():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    room = CharmRoom(hass, "box", "box_test", {
+        "name": "Box",
+        "streamer_type": "android_tv",
+        "streamer_media": "media_player.box",
+        "streamer_remote": "remote.box",
+        "android_adb_media": "media_player.box_adb",
+        "adb_navigation": True,
+    })
+    asyncio.run(room.async_send_key("left"))
+    assert ("androidtv", "adb_command", {
+        "entity_id": "media_player.box_adb",
+        "command": "input keyevent KEYCODE_DPAD_LEFT",
+    }) in hass.services.calls

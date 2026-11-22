@@ -169,3 +169,22 @@ and [Sony Bravia TV](https://www.home-assistant.io/integrations/braviatv/).
 
 Unofficial community software, not affiliated with Home Assistant, Channels,
 Apple, Google, Sony or TiVo.
+
+
+## Current Sony Bar alpha checks (navigation / Guide / keypad)
+
+The experimental build includes three targeted improvements in response
+to real Sony XBR-49X800H reports:
+
+- A new optional, **per-room ADB navigation** checkbox for remotes where
+  the ordinary Android TV Remote arrow/OK key commands don't work.
+- Android Guide first foregrounds Channels (using ADB when configured);
+  the HTTP Guide navigation command alone may act in the background.
+- On Android, the numeric keypad automatically tunes short OTA majors
+  after a 3-second pause, e.g. `32` or `32.` → `32.1`. Exact integer
+  favorites take priority for the no-dot input; longer cable numbers
+  still need explicit Tune LIVE or Enter.
+
+Test the underlying remotes with direct Home Assistant actions before
+enabling ADB navigation. Full commands and caveats are in
+[Android TV setup — Navigation, Guide and keypad](ANDROID_TV_SETUP.md#navigation-guide-and-keypad-alpha-tests).

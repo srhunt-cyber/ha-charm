@@ -14,6 +14,7 @@ from .channels import ChannelsClient
 from .const import (
     CONF_AUDIO_ENTITY,
     CONF_ANDROID_ADB_MEDIA,
+    CONF_ADB_NAVIGATION,
     CONF_CEC_ONLY,
     CONF_DEFAULT_CHANNEL,
     CONF_FAVORITES,
@@ -124,6 +125,7 @@ class CharmRoom:
             "streamer_remote": self.config[CONF_STREAMER_REMOTE],
             "audio_entity": self.config.get(CONF_AUDIO_ENTITY, ""),
             "android_adb_launcher": bool(self.config.get(CONF_ANDROID_ADB_MEDIA)),
+            "adb_navigation": bool(self.config.get(CONF_ADB_NAVIGATION, False)),
             "is_on": self.is_on,
             "power_quality": self.quality,
             "tune_status": self.tune_status,
@@ -223,6 +225,38 @@ class CharmRoom:
                 self.config[CONF_STREAMER_MEDIA],
             )
             return
+        # Some Android TV Remote integrations accept DPAD commands but the
+        # device silently ignores them. An explicitly enabled per-room ADB
+        # navigation path can use the already-authorized ADB launcher remote.
+        # Do not silently switch control protocols for other users/rooms.
+        adb = self.config.get(CONF_ANDROID_ADB_MEDIA)
+        if self.config.get(CONF_ADB_NAVIGATION, False) and adb:
+            adb_keys = {
+                "up": ("UP", "KEYCODE_DPAD_UP"),
+                "down": ("DOWN", "KEYCODE_DPAD_DOWN"),
+                "left": ("LEFT", "KEYCODE_DPAD_LEFT"),
+                "right": ("RIGHT", "KEYCODE_DPAD_RIGHT"),
+                "select": ("CENTER", "KEYCODE_DPAD_CENTER"),
+                "back": ("BACK", "KEYCODE_BACK"),
+                "home": ("HOME", "KEYCODE_HOME"),
+            }
+            if key in adb_keys:
+                adb_remote_key, adb_shell_key = adb_keys[key]
+                if adb.startswith("remote."):
+                    await self.call_required(
+                        "remote", "send_command", adb, command=adb_remote_key
+                    )
+                elif adb.startswith("media_player."):
+                    await self.call_required(
+                        "androidtv", "adb_command", adb,
+                        command=f"input keyevent {adb_shell_key}",
+                    )
+                else:
+                    raise HomeAssistantError(
+                        "ADB navigation needs an Android Debug Bridge remote "
+                        "or media_player entity"
+                    )
+                return
         await self.call_required(
             "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
             command=translate(

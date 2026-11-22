@@ -23,7 +23,8 @@
           "channels_scheme": "Apple TV Channels app variant",
           "apple_post_tune_guard_seconds": "Apple TV HDMI pause watch (seconds)",
           "remote_profile": "Navigation remote command type (not ADB)",
-          "android_adb_media": "Optional ADB app-launch remote (separate integration)"
+          "android_adb_media": "Optional ADB app-launch remote (separate integration)",
+          "adb_navigation": "ADB for navigation arrows and OK (optional)"
         },
         "data_description": {
           "tv_entity": "For built-in Android/Google TV, leave blank; CHaRM uses the selected TV playback media player for power/status. For external streaming devices, you can choose the separate television.",
@@ -38,7 +39,8 @@
           "remote_profile": "Pick the Home Assistant integration that created your navigation remote, not the TV manufacturer. Example: a Sony enrolled under Android TV Remote uses Android TV Remote here; use Sony Bravia only for an entity owned by the Sony Bravia TV integration. This setting does not select the ADB launcher.",
           "streamer_media": "Choose media_player from Apple TV, Android TV Remote, or Sony Bravia TV as appropriate. For a smart TV running Channels itself, choose that TV's media player. Do not choose an ADB-only remote here.",
           "android_adb_media": "Only for Android/Google TV rooms where opening Channels via the normal navigation integration does not work. A Google Play Store app-launch change affects some Sony, Shield, Chromecast/Google TV Streamer, Xiaomi and other devices regardless of age. After setting up HA's separate Android Debug Bridge integration, select its remote (e.g., remote.bar_bar_sony_tv) or ADB media player here. Not needed for Apple TV.",
-          "streamer_remote": "Choose the everyday remote that handles Up/Down/OK/Home. For the Sony Bar example this belongs to Android TV Remote. Do NOT choose the Android Debug Bridge remote in this field."
+          "streamer_remote": "Choose the everyday remote that handles Up/Down/OK/Home. For the Sony Bar example this belongs to Android TV Remote. Do NOT choose the Android Debug Bridge remote in this field.",
+          "adb_navigation": "Enable only if everyday Up/Down/Left/Right/OK/Back/Home buttons fail with the normal Android TV Remote integration but work through the separate Android Debug Bridge entity. Requires the ADB app-launch remote above. Other keys continue using the normal remote."
         }
       }
     },
@@ -49,7 +51,8 @@
       "tv_required": "Observed power requires a TV entity.",
       "invalid_remote": "Match the command type to your navigation integration. Apple TV and external Android streaming boxes use standard keys; Sony Bravia native commands are only for built-in Android TV rooms.",
       "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field.",
-      "adb_android_only": "Android ADB launcher only applies to Android TV rooms."
+      "adb_android_only": "Android ADB launcher only applies to Android TV rooms.",
+      "adb_navigation_needs_launcher": "To use ADB navigation, first select an Android Debug Bridge launcher entity. Not available on Apple TV."
     }
   },
   "options": {
@@ -74,7 +77,8 @@
           "channels_scheme": "Apple TV Channels app variant",
           "apple_post_tune_guard_seconds": "Apple TV HDMI pause watch (seconds)",
           "remote_profile": "Navigation remote command type (not ADB)",
-          "android_adb_media": "Optional ADB app-launch remote (separate integration)"
+          "android_adb_media": "Optional ADB app-launch remote (separate integration)",
+          "adb_navigation": "ADB for navigation arrows and OK (optional)"
         }
       }
     },
@@ -84,7 +88,8 @@
       "already_configured": "Another CHaRM room is already using this streamer.",
       "invalid_remote": "Match the command type to your navigation integration. Apple TV and external Android streaming boxes use standard keys; Sony Bravia native commands are only for built-in Android TV rooms.",
       "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field.",
-      "adb_android_only": "Android ADB launcher only applies to Android TV rooms."
+      "adb_android_only": "Android ADB launcher only applies to Android TV rooms.",
+      "adb_navigation_needs_launcher": "To use ADB navigation, first select an Android Debug Bridge launcher entity. Not available on Apple TV."
     }
   }
 }

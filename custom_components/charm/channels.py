@@ -91,8 +91,12 @@ class ChannelsClient:
                 f"Channels Android API request failed ({method} {endpoint}): {err}"
             ) from err
 
-    async def android_tune(self, channel: str) -> str:
-        """Confirm requested LIVE channel in two consecutive API reads."""
+    async def ensure_android_foreground(self) -> None:
+        """Foreground Channels on Android, verifying app identity when available.
+
+        A successful Channels API response does not prove Channels is visible.
+        This routine is shared by live tune and Guide navigation.
+        """
         # The Android TV Remote integration normally launches package IDs
         # through Google's market://launch mechanism. Recent Play Store
         # versions can reject it and disconnect the remote temporarily.
@@ -126,7 +130,7 @@ class ChannelsClient:
                 raise RuntimeError(
                     "Channels is not the foreground app on this Android TV. "
                     "Open Channels on the TV first, or configure an optional "
-                    "Android Debug Bridge media player in this CHaRM room "
+                    "Android Debug Bridge launcher remote in this CHaRM room "
                     "for reliable automatic app launching."
                 )
             await self.room.async_launch_app("Channels")
@@ -154,6 +158,10 @@ class ChannelsClient:
                         f"foreground app {activity!r}; live tune was not "
                         "sent to a background Channels app."
                     )
+
+    async def android_tune(self, channel: str) -> str:
+        """Confirm requested LIVE channel in two consecutive API reads."""
+        await self.ensure_android_foreground()
         # API preflight is read-only. Never call stop unless we can actually
         # reach a Channels app listener. App startup may take a few seconds.
         last_problem = "Channels client API unavailable"
@@ -298,4 +306,5 @@ class ChannelsClient:
                 media_content_id=f"{self.room.config.get(CONF_CHANNELS_SCHEME, 'channels')}://navigate/Guide",
             )
         else:
+            await self.ensure_android_foreground()
             await self._api("POST", "navigate/Guide")

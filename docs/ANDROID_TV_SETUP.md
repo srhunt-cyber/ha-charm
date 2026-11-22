@@ -305,3 +305,71 @@ hardware testing has been completed.
 **Security:** ADB exposes powerful controls over the television. Keep
 debugging limited to trusted private networks and disable debugging if no
 longer needed. Never publish TCP 5555 publicly.
+
+
+## Navigation, Guide and keypad alpha tests
+
+With the Sony XBR-49X800H or another Android TV using CHaRM:
+
+**Navigation:** The everyday `Android TV Remote` integration should
+accept `DPAD_UP`, `DPAD_DOWN`, `DPAD_LEFT`, `DPAD_RIGHT`, and
+`DPAD_CENTER`. CHaRM already sends these documented commands. If its
+arrows and OK do not work, check that **Navigation remote command type**
+is **Android TV Remote** (not Sony Bravia) and **Navigation remote** is
+owned by the Android TV Remote integration.
+
+Use **Developer Tools → Actions** to distinguish a CHaRM mapping problem
+from Android TV Remote rejecting/ignoring the input. For example:
+
+```yaml
+action: remote.send_command
+target:
+  entity_id: remote.basement_bar_sony_xbr_49x800h
+data:
+  command: DPAD_DOWN
+```
+
+If it does not move selection, test the already-connected separate Android
+Debug Bridge remote instead:
+
+```yaml
+action: remote.send_command
+target:
+  entity_id: remote.bar_bar_sony_tv
+data:
+  command: DOWN
+```
+
+For OK, try `command: DPAD_CENTER` on the Android TV Remote entity versus
+`command: CENTER` on the ADB remote. If ADB navigation works, turn on
+**ADB for navigation arrows and OK (optional)** in CHaRM room Configure,
+and keep both separate remote roles configured. CHaRM will route arrows,
+OK, Back and Home through ADB for that room only; other media and
+channel-up/down commands still use the normal navigation remote. This option
+is disabled by default, to avoid changing controls in other rooms.
+
+**Guide:** The newest alpha now checks the Channels foreground app and,
+when needed, calls the configured ADB app launcher **before** sending the
+Channels app's documented `POST /api/navigate/Guide` request. Guide
+should therefore open from Android TV Home, not only while Channels is
+already open. This needs a real hardware re-test.
+
+**Numeric keypad:** On Android devices, typing a 1- or 2-digit OTA
+major channel (2–69) and waiting **3 seconds** will auto-tune its
+`.1` subchannel: typing `32` or `32.` resolves to `32.1`.
+Pressing Tune LIVE or Enter also resolves the same way. If the exact
+integer channel is configured as an explicit CHaRM favorite, it takes
+priority over automatic `.1` inference when entering just `32`.
+A longer 3–6 digit channel (e.g. `6073`) still requires Tune LIVE or
+Enter; explicit `32.2` remains unchanged. Apple TV numeric entry
+still uses manual Tune LIVE/Enter. The OTA inference is a convenience
+heuristic, not a guarantee the `.1` channel actually exists; Channels
+will report a verification failure if it cannot play it.
+
+**Avoid accidental recording:** CHaRM numeric tune uses the Channels
+client live-channel playback endpoint only, not recording endpoints.
+
+Official references:
+[Android TV Remote key commands](https://www.home-assistant.io/integrations/androidtv_remote/#remote),
+[Android Debug Bridge remote commands](https://www.home-assistant.io/integrations/androidtv/#remote),
+[Channels client HTTP API](https://getchannels.com/docs/apps/automation/channels-api/).

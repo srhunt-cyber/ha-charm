@@ -12,6 +12,7 @@ class CharmHousePanel extends HTMLElement {
     this._loading = false;
     this._error = "";
     this._timer = null;
+    this._keypadTimer = null;
     this._pending = new Set();
     this.shadowRoot.addEventListener("click", (event) => this._click(event));
     this.shadowRoot.addEventListener("change", (event) => this._change(event));
@@ -19,7 +20,7 @@ class CharmHousePanel extends HTMLElement {
     this.shadowRoot.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && event.target?.dataset?.channelInput !== undefined) {
         event.preventDefault();
-        this._send("tune", { channel: this._digits });
+        this._send("tune", { channel: this._resolveKeypadChannel(this._digits) });
       }
     });
   }
@@ -44,6 +45,46 @@ class CharmHousePanel extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._timer);
     this._timer = null;
+    this._clearKeypadTimer();
+  }
+
+  _clearKeypadTimer() {
+    if (this._keypadTimer !== null) clearTimeout(this._keypadTimer);
+    this._keypadTimer = null;
+  }
+
+  _resolveKeypadChannel(raw) {
+    const typed = String(raw ?? "").trim();
+    const room = this._room();
+    // TiVo-like OTA major channel entry. Preserve an explicitly configured
+    // integer favorite, which may represent a cable/IPTV channel.
+    if (!room || room.type === "apple_tv" || !/^[0-9]{1,2}\.?$/.test(typed)) {
+      return typed;
+    }
+    const major = typed.endsWith(".") ? typed.slice(0, -1) : typed;
+    const number = Number(major);
+    if (number < 2 || number > 69) return typed;
+    const exactFavorite = (room.favorites || []).some(fav => fav.number === major);
+    if (exactFavorite && !typed.endsWith(".")) return major;
+    return major + ".1";
+  }
+
+  _scheduleKeypadTune() {
+    this._clearKeypadTimer();
+    const room = this._room();
+    if (!room || room.type === "apple_tv" || !room.android_api_configured) return;
+    const digits = this._digits;
+    if (!/^[0-9]{1,2}\.?$/.test(digits)) return;
+    const n = Number(digits.endsWith(".") ? digits.slice(0, -1) : digits);
+    if (n < 2 || n > 69) return;
+    const roomId = room.id;
+    // Short OTA-style entries auto-tune after no more digits arrive.
+    // Longer cable/IPTV numbers always require Enter or Tune LIVE.
+    this._keypadTimer = setTimeout(() => {
+      this._keypadTimer = null;
+      if (this._selected !== roomId || this._digits !== digits) return;
+      this._send("tune", { channel: this._resolveKeypadChannel(digits) });
+    }, 3000);
   }
 
   _escape(value) {
@@ -87,6 +128,7 @@ class CharmHousePanel extends HTMLElement {
   async _send(action, values = {}) {
     const room = this._room();
     if (!room || this._pending.has(room.id)) return;
+    this._clearKeypadTimer();
     if (action === "tune" && !/^\d{1,6}(\.\d{1,3})?$/.test(String(values.channel || ""))) {
       this._error = "Enter a channel number such as 2.1 or 6073.";
       this._render();
@@ -111,6 +153,7 @@ class CharmHousePanel extends HTMLElement {
     const button = event.target.closest("button");
     if (!button || button.disabled) return;
     if (button.dataset.room) {
+      this._clearKeypadTimer();
       this._selected = button.dataset.room;
       this._digits = "";
       this._error = "";
@@ -122,15 +165,18 @@ class CharmHousePanel extends HTMLElement {
     if (!action) return;
     if (action === "append") {
       if (this._digits.length < 12) this._digits += value;
+      this._scheduleKeypadTune();
       this._render();
     } else if (action === "clear") {
+      this._clearKeypadTimer();
       this._digits = "";
       this._render();
     } else if (action === "backspace") {
       this._digits = this._digits.slice(0, -1);
+      this._scheduleKeypadTune();
       this._render();
     } else if (action === "tune") {
-      this._send("tune", { channel: value || this._digits });
+      this._send("tune", { channel: value || this._resolveKeypadChannel(this._digits) });
     } else if (action === "key") {
       this._send("send_key", { key: value });
     } else if (action === "app") {
@@ -155,6 +201,7 @@ class CharmHousePanel extends HTMLElement {
   _input(event) {
     if (event.target.dataset.channelInput !== undefined) {
       this._digits = event.target.value.trim();
+      this._scheduleKeypadTune();
     }
   }
 
@@ -316,7 +363,7 @@ class CharmHousePanel extends HTMLElement {
                 ${room.type !== "apple_tv"
                   ? '<h2>TV apps</h2>' +
                     this._button("Open Channels", "app", "Channels") +
-                    '<p class="hint">Android TV Remote launches by app package ID (com.getchannels.dvr.app); Sony Bravia native remotes can use the app title. Adjust the app name/activity in room options if needed.</p>'
+                    '<p class="hint">If app launching fails, configure a separate Android Debug Bridge launcher in CHaRM room options.</p>'
                   : sources.length
                     ? '<h2>Apps</h2><select aria-label="Launch app" class="field" data-app-select><option value="">Choose an installed app</option>' + sourceOptions + '</select>'
                     : ""}
@@ -335,8 +382,10 @@ class CharmHousePanel extends HTMLElement {
                   ${this._button("Clear","clear")}
                   ${this._button("Tune LIVE","tune","","primary",busy||isAndroidNoApi)}
                 </div>
-                <div class="hint">Tuning never deliberately starts a recording.
-                  Apple TV confirms app playback but cannot independently verify channel identity.</div>
+                <div class="hint">Android keypad: entering 32 automatically tunes 32.1 after 3 seconds
+                  unless 32 is configured as an exact favorite. Entering 32. also
+                  completes 32.1. Longer channel numbers require Tune LIVE or Enter.
+                  Tuning never deliberately starts a recording.</div>
               </div>
             </div>
           `}

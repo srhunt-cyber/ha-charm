@@ -13,6 +13,7 @@ from homeassistant.util import slugify
 from .const import (
     CONF_AUDIO_ENTITY,
     CONF_ANDROID_ADB_MEDIA,
+    CONF_ADB_NAVIGATION,
     CONF_APPLE_POST_TUNE_GUARD_SECONDS,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
@@ -103,6 +104,7 @@ def _schema(
     optional(CONF_ANDROID_ADB_MEDIA, selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["remote", "media_player"])
     ))
+    required(CONF_ADB_NAVIGATION, bool, False)
     required(CONF_POWER_MODE, vol.In(POWER_MODES), POWER_HYBRID)
     required(CONF_UNAVAILABLE_IS_OFF, bool, False)
     required(
@@ -151,6 +153,10 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
             return {"base": "integrated_hdmi"}
         if mode == STREAMER_APPLE and data.get(CONF_ANDROID_ADB_MEDIA):
             return {"base": "adb_android_only"}
+        if data.get(CONF_ADB_NAVIGATION) and (
+            mode == STREAMER_APPLE or not data.get(CONF_ANDROID_ADB_MEDIA)
+        ):
+            return {"base": "adb_navigation_needs_launcher"}
         if data.get(CONF_CHANNELS_IP):
             normalize_client_ip(data[CONF_CHANNELS_IP])
         if data.get(CONF_DEFAULT_CHANNEL):
