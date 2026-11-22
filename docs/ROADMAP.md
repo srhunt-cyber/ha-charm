@@ -15,6 +15,7 @@
 - [x] Per-room TV/streamer/audio and power-state options
 - [x] Optional per-room cold-start HDMI delay and post-tune late-pause watch
 - [ ] Real hardware validation of delayed Sony/Denon HDMI/CEC audio switching
+- [ ] [Safe observe-only room onboarding and power/CEC regression guard](https://github.com/srhunt-cyber/ha-charm/issues/7) before adding existing production Apple TV rooms
 - [x] One auto-populated sidebar remote interface across all rooms
 - [x] Channels Guide and per-room favorite/channel keypad UI
 - [x] Apple TV Channels deep-link tune (playback confirmation only)
@@ -41,10 +42,41 @@
 
 - [ ] Configurable physical Guide/Home/numeric remote mappings when possible
 - [ ] Optional Channels Android MQTT telemetry/health adapter
-- [ ] Optional Alexa/Echo attribution and router with ambiguity safeguards
+- [ ] Alexa: expose selected per-room CHaRM commands via HA Cloud scripts/Routines, then investigate natural channel requests and Echo-room routing ([issue #6](https://github.com/srhunt-cyber/ha-charm/issues/6))
 - [ ] HA integration-level tests and multi-brand hardware test matrix
 - [ ] Installer / Marketplace distribution and release tooling
 - [ ] A separate-household clean installation without developer intervention
 
 TiVo Stream 4K is only an Android TV test example; no TiVo-specific CHaRM
 platform or required TiVo companion.
+
+## Priority order after Sony Android alpha (November 2026)
+
+The first integrated Sony Android TV has confirmed HA power control, live
+Channels client HTTP tuning, ADB app launching (both Linux CLI and HA's
+ADB remote); **end-to-end CHaRM launch+tune from Android Home still requires
+hardware validation**. Don't broaden provider support until the existing
+working home infrastructure is safe to test.
+
+1. **Prove Sony end-to-end and avoid regressions.** Finish one-click
+   launch/tune and error reporting.
+2. **Safe onboarding/observe-only** ([#7](https://github.com/srhunt-cyber/ha-charm/issues/7))
+   before adding working Apple TV/AVR rooms; preserve external YAML, native
+   HA integrations, Alexa automations, and physical remote HDMI-CEC.
+3. **Alexa voice pilot** ([#6](https://github.com/srhunt-cyber/ha-charm/issues/6))
+   on the Sony via Nabu Casa-exposed per-room scripts, then room-aware
+   voice channel requests and device mapping. Make this an early
+   differentiator, not a deferred post-provider feature.
+4. **Apple TV hardware and multi-room testing** once safe enrollment exists,
+   with source-switch/pause guard from
+   [#2](https://github.com/srhunt-cyber/ha-charm/issues/2).
+5. **Only later:** source-agnostic provider adapters such as YouTube TV,
+   Xfinity and DIRECTV Stream (research
+   [#5](https://github.com/srhunt-cyber/ha-charm/issues/5)). Keep the
+   first release centered on Channels and avoid requiring subscriptions
+   not available to the developer.
+
+The first two steps are release-safety gates; Alexa testing may overlap
+with the Bar Sony validation. Provider expansion is not a dependency of
+voice integration: all invocations should use CHaRM's existing
+`charm.tune`/`charm.watch` service API.
