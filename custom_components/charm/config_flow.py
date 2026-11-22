@@ -64,8 +64,29 @@ def _schema(
 
     if show_name:
         required(CONF_NAME, selector.TextSelector(), "Living Room")
-    required(CONF_STREAMER_TYPE, vol.In(STREAMER_TYPES), STREAMER_APPLE)
-    required(CONF_REMOTE_PROFILE, vol.In(REMOTE_PROFILES), REMOTE_ANDROID)
+    required(
+        CONF_STREAMER_TYPE,
+        selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[
+                {"value": STREAMER_APPLE, "label": "Apple TV + television"},
+                {"value": STREAMER_ANDROID, "label": "Android / Google TV streaming box"},
+                {"value": STREAMER_INTEGRATED, "label": "Smart TV with built-in Android / Google TV"},
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )),
+        STREAMER_APPLE,
+    )
+    required(
+        CONF_REMOTE_PROFILE,
+        selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[
+                {"value": REMOTE_ANDROID, "label": "Android TV Remote (or Apple TV)"},
+                {"value": REMOTE_BRAVIA, "label": "Sony Bravia TV native remote"},
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )),
+        REMOTE_ANDROID,
+    )
     required(CONF_STREAMER_MEDIA, selector.EntitySelector(
         selector.EntitySelectorConfig(domain="media_player")
     ))
