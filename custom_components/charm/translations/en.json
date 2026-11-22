@@ -24,7 +24,7 @@
           "apple_post_tune_guard_seconds": "Apple TV HDMI pause watch (seconds)",
           "remote_profile": "Navigation remote command type (not ADB)",
           "android_adb_media": "Optional ADB app-launch remote (separate integration)",
-          "adb_navigation": "ADB for navigation arrows and OK (optional)"
+          "adb_navigation": "Use ADB for navigation (auto-switches on key errors)"
         },
         "data_description": {
           "tv_entity": "For built-in Android/Google TV, leave blank; CHaRM uses the selected TV playback media player for power/status. For external streaming devices, you can choose the separate television.",
@@ -40,7 +40,7 @@
           "streamer_media": "Choose media_player from Apple TV, Android TV Remote, or Sony Bravia TV as appropriate. For a smart TV running Channels itself, choose that TV's media player. Do not choose an ADB-only remote here.",
           "android_adb_media": "Only for Android/Google TV rooms where opening Channels via the normal navigation integration does not work. A Google Play Store app-launch change affects some Sony, Shield, Chromecast/Google TV Streamer, Xiaomi and other devices regardless of age. After setting up HA's separate Android Debug Bridge integration, select its remote (e.g., remote.bar_bar_sony_tv) or ADB media player here. Not needed for Apple TV.",
           "streamer_remote": "Choose the everyday remote that handles Up/Down/OK/Home. For the Sony Bar example this belongs to Android TV Remote. Do NOT choose the Android Debug Bridge remote in this field.",
-          "adb_navigation": "Enable only if everyday Up/Down/Left/Right/OK/Back/Home buttons fail with the normal Android TV Remote integration but work through the separate Android Debug Bridge entity. Requires the ADB app-launch remote above. Other keys continue using the normal remote."
+          "adb_navigation": "Usually leave off: if the normal Android TV Remote rejects a navigation key and you configured an ADB launcher above, CHaRM retries with ADB and automatically saves this checkbox after the ADB command succeeds. Enable manually only when the normal remote silently ignores arrows/OK. Does not affect Apple TV."
         }
       }
     },
@@ -59,7 +59,7 @@
     "step": {
       "init": {
         "title": "Edit this CHaRM room",
-        "description": "Choose the normal Navigation remote for arrows/OK, and (if app launching fails) a separate Android Debug Bridge remote for opening Channels. Some Android TV/Google TV models and streaming boxes are affected by a Google Play Store launch regression; model age alone does not predict it.",
+        "description": "The normal navigation remote is used first. If it rejects a key and a separate ADB launcher is configured, CHaRM retries through ADB and automatically saves this checkbox. For remotes that ignore keys silently, enable it manually.",
         "data": {
           "streamer_type": "Where does Channels run?",
           "streamer_media": "Playback / power media player",
@@ -78,7 +78,7 @@
           "apple_post_tune_guard_seconds": "Apple TV HDMI pause watch (seconds)",
           "remote_profile": "Navigation remote command type (not ADB)",
           "android_adb_media": "Optional ADB app-launch remote (separate integration)",
-          "adb_navigation": "ADB for navigation arrows and OK (optional)"
+          "adb_navigation": "Use ADB for navigation (auto-switches on key errors)"
         }
       }
     },

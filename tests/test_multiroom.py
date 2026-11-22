@@ -16,6 +16,7 @@ from pathlib import Path
 class DummyServices:
     def __init__(self):
         self.calls = []
+        self.failures = {}
 
     def has_service(self, domain, action):
         return True
@@ -23,6 +24,24 @@ class DummyServices:
     async def async_call(self, domain, action, data, blocking=True):
         self.calls.append((domain, action, data))
         await asyncio.sleep(0)
+        failure = self.failures.get(
+            (domain, action, data.get("entity_id"))
+        )
+        if failure is not None:
+            raise ValueError(failure)
+
+
+class DummyConfigEntries:
+    def __init__(self):
+        self.entries = {}
+        self.updates = []
+
+    def async_get_entry(self, entry_id):
+        return self.entries.get(entry_id)
+
+    def async_update_entry(self, entry, *, options):
+        entry.options = dict(options)
+        self.updates.append((entry.entry_id, dict(options)))
 
 
 class DummyStates:
@@ -34,6 +53,7 @@ class DummyHass:
     def __init__(self):
         self.services = DummyServices()
         self.states = DummyStates()
+        self.config_entries = DummyConfigEntries()
 
 
 def _room_type():
@@ -449,3 +469,139 @@ def test_app_launcher_rejects_wrong_integration_remote():
     assert not any(
         action == "send_command" for _, action, _ in hass.services.calls
     )
+
+
+def test_android_remote_keycode_error_auto_uses_adb_and_updates_checkbox():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    hass.entity_platforms = {
+        "remote.bar_bar_sony_tv": "androidtv",
+        "remote.basement_bar_sony_xbr_49x800h": "androidtv_remote",
+    }
+    hass.services.failures[
+        ("remote", "send_command", "remote.basement_bar_sony_xbr_49x800h")
+    ] = "Enum RemoteKeyCode has no value defined for name 'KEYCODE_DOWN'"
+    entry = types.SimpleNamespace(entry_id="bar_e", options={"default_channel": "2.1"})
+    hass.config_entries.entries["bar_e"] = entry
+
+    room = CharmRoom(hass, "bar", "bar_e", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.basement_bar",
+        "streamer_remote": "remote.basement_bar_sony_xbr_49x800h",
+        "android_adb_media": "remote.bar_bar_sony_tv",
+        "adb_navigation": False,
+    })
+
+    async def run():
+        await room.async_send_key("down")
+        await room.async_send_key("select")
+
+    asyncio.run(run())
+    commands = [
+        (data["entity_id"], data["command"])
+        for domain, action, data in hass.services.calls
+        if domain == "remote" and action == "send_command"
+    ]
+    assert commands == [
+        ("remote.basement_bar_sony_xbr_49x800h", "DPAD_DOWN"),
+        ("remote.bar_bar_sony_tv", "input keyevent 20"),
+        ("remote.bar_bar_sony_tv", "input keyevent 23"),
+    ]
+    assert room.config["adb_navigation"] is True
+    assert entry.options == {
+        "default_channel": "2.1",
+        "adb_navigation": True,
+    }
+    assert hass.config_entries.updates == [
+        ("bar_e", {"default_channel": "2.1", "adb_navigation": True})
+    ]
+
+
+def test_android_remote_success_does_not_auto_switch_to_adb():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    room = CharmRoom(hass, "bar", "bar_e", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.bar",
+        "streamer_remote": "remote.normal",
+        "android_adb_media": "remote.adb",
+        "adb_navigation": False,
+    })
+    asyncio.run(room.async_send_key("down"))
+    assert room.config["adb_navigation"] is False
+    assert hass.config_entries.updates == []
+    assert hass.services.calls == [(
+        "remote", "send_command",
+        {"entity_id": "remote.normal", "command": "DPAD_DOWN"},
+    )]
+
+
+def test_adb_fallback_failure_does_not_save_checkbox():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    hass.entity_platforms = {"remote.adb": "androidtv"}
+    hass.services.failures[("remote", "send_command", "remote.normal")] = (
+        "Enum RemoteKeyCode has no value defined for name 'KEYCODE_DOWN'"
+    )
+    hass.services.failures[("remote", "send_command", "remote.adb")] = (
+        "ADB connection refused"
+    )
+    entry = types.SimpleNamespace(entry_id="bar_e", options={})
+    hass.config_entries.entries["bar_e"] = entry
+    room = CharmRoom(hass, "bar", "bar_e", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.bar",
+        "streamer_remote": "remote.normal",
+        "android_adb_media": "remote.adb",
+        "adb_navigation": False,
+    })
+    with pytest.raises(Exception, match="ADB fallback also failed"):
+        asyncio.run(room.async_send_key("down"))
+    assert room.config["adb_navigation"] is False
+    assert hass.config_entries.updates == []
+
+
+def test_unrelated_remote_error_does_not_autoswitch():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    hass.services.failures[("remote", "send_command", "remote.normal")] = (
+        "connection timed out"
+    )
+    room = CharmRoom(hass, "bar", "bar_e", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.bar",
+        "streamer_remote": "remote.normal",
+        "android_adb_media": "remote.adb",
+        "adb_navigation": False,
+    })
+    with pytest.raises(Exception, match="connection timed out"):
+        asyncio.run(room.async_send_key("down"))
+    assert room.config["adb_navigation"] is False
+    assert hass.config_entries.updates == []
+
+
+def test_apple_room_never_autoswitches_even_with_keycode_error():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    hass.services.failures[("remote", "send_command", "remote.apple")] = (
+        "Enum RemoteKeyCode has no value defined"
+    )
+    room = CharmRoom(hass, "apple", "apple_e", {
+        "name": "Apple",
+        "streamer_type": "apple_tv",
+        "streamer_media": "media_player.apple",
+        "streamer_remote": "remote.apple",
+        "android_adb_media": "remote.adb",
+        "adb_navigation": False,
+    })
+    with pytest.raises(Exception, match="RemoteKeyCode"):
+        asyncio.run(room.async_send_key("down"))
+    assert hass.config_entries.updates == []

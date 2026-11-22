@@ -404,3 +404,41 @@ Up/Down/Left/Right/OK). Existing standard navigation stays on
 Official Home Assistant references:
 [Android TV Remote keys](https://www.home-assistant.io/integrations/androidtv_remote/#sending-key-commands),
 [Android Debug Bridge remote shell](https://www.home-assistant.io/integrations/androidtv/#remote).
+
+## Automatic ADB navigation selection
+
+The **Use ADB for navigation** checkbox is now an override *and* a
+stored auto-detected result. You don't need to preselect it just because
+you configured ADB for launching Channels.
+
+For Android TV / Google TV, CHaRM tries the configured **normal navigation
+remote** first. If it throws a recognized invalid/unsupported-key error
+(such as `Enum RemoteKeyCode has no value defined for name KEYCODE_DOWN`),
+and the room already has a separately configured Android Debug Bridge
+launcher, CHaRM:
+
+1. Retries **that one navigation button** through the ADB integration
+   using the numeric `input keyevent` command (for example `20` for Down).
+2. If Home Assistant accepts the ADB action, immediately routes future
+   supported navigation buttons through ADB.
+3. **Saves `adb_navigation: true` in that room's Home Assistant
+   config-entry options**. The **Use ADB for navigation** checkbox
+   will appear checked when the room is opened in Configure, and the
+   setting survives a Home Assistant restart.
+4. Does not change the normal navigation remote, ADB launcher selection,
+   other room configurations, or the TiVo/MQTT companion.
+
+**Important limitation:** A normal HA remote can return *success* even
+though the TV visibly ignores the input. There is no reliable key
+acknowledgement to distinguish that case from a working remote. If
+navigation is still unresponsive but shows no error, **enable the
+checkbox manually**. CHaRM does not send speculative duplicate arrow/OK
+commands, since two Down/OK events could cause unintended actions.
+
+If no ADB launcher is configured, or the ADB command fails, CHaRM
+does not enable the checkbox. The fallback is restricted to explicit
+Android TV keycode/protocol errors and supported navigation buttons
+(Up/Down/Left/Right/OK/Back/Home), not media, power, Apple TV, or
+unrelated connection failures. Some installations may trigger a
+room-entry reload when options are saved programmatically; repeated
+keystrokes should be tested after auto-selection.

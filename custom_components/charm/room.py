@@ -232,59 +232,127 @@ class CharmRoom:
         self.inferred_on = False
         self.notify()
 
+    @staticmethod
+    def _adb_navigation_keycode(key: str) -> int | None:
+        """The Android keycodes accepted by ADB shell `input keyevent`."""
+        return {
+            "up": 19,       # KEYCODE_DPAD_UP
+            "down": 20,     # KEYCODE_DPAD_DOWN
+            "left": 21,     # KEYCODE_DPAD_LEFT
+            "right": 22,    # KEYCODE_DPAD_RIGHT
+            "select": 23,   # KEYCODE_DPAD_CENTER
+            "back": 4,      # KEYCODE_BACK
+            "home": 3,      # KEYCODE_HOME
+        }.get(key)
+
+    async def _async_send_adb_navigation(self, key: str, adb: str) -> None:
+        """Send a fixed navigation key on an explicitly configured ADB entity."""
+        keycode = self._adb_navigation_keycode(key)
+        if keycode is None:
+            raise HomeAssistantError(f"No ADB navigation key for {key!r}")
+        self.validate_adb_launcher(adb)
+        command = f"input keyevent {keycode}"
+        if adb.startswith("remote."):
+            await self.call_required("remote", "send_command", adb, command=command)
+        elif adb.startswith("media_player."):
+            await self.call_required("androidtv", "adb_command", adb, command=command)
+        else:
+            raise HomeAssistantError(
+                "ADB navigation needs an Android Debug Bridge remote "
+                "or media_player entity"
+            )
+
+    @staticmethod
+    def _is_remote_keycode_error(error: HomeAssistantError) -> bool:
+        """Only fail over on known invalid/unsupported remote key errors.
+
+        An Android TV Remote command can be accepted yet have no effect on
+        screen; HA offers no movement acknowledgement. We cannot infer
+        a silent failure or make an unsolicited second navigation movement.
+        """
+        message = str(error).casefold()
+        return (
+            "remotekeycode" in message
+            or "invalid keycode" in message
+            or "invalid key code" in message
+            or "unknown keycode" in message
+            or "unsupported key" in message
+        )
+
+    def _remember_adb_navigation(self) -> None:
+        """Keep the successful ADB fallback active and save the room checkbox."""
+        if self.config.get(CONF_ADB_NAVIGATION, False):
+            return
+        self.config[CONF_ADB_NAVIGATION] = True
+        self.notify()
+        # Save the setting to HA's persistent per-room options, so the same
+        # choice is visible in Configure and survives restarting Home Assistant.
+        # This room already uses OptionsFlowWithReload for UI option edits.
+        entry = self.hass.config_entries.async_get_entry(self.entry_id)
+        if entry is not None and entry.options.get(CONF_ADB_NAVIGATION) is not True:
+            self.hass.config_entries.async_update_entry(
+                entry, options={**entry.options, CONF_ADB_NAVIGATION: True}
+            )
+        _LOGGER.info(
+            "CHaRM room %s: automatically enabled ADB navigation after "
+            "Android TV Remote rejected a keycode",
+            self.room_id,
+        )
+
     async def async_send_key(self, key: str) -> None:
-        # Apple TV's HA remote offers play and pause separately, but not
-        # necessarily a 'play_pause' command. The media-player toggle is
-        # the documented portable HA action for a user-initiated toggle.
+        # The media-player toggle is portable across TV types.
         if key == "play_pause":
             await self.call_required(
                 "media_player", "media_play_pause",
                 self.config[CONF_STREAMER_MEDIA],
             )
             return
-        # Some Android TV Remote integrations accept DPAD commands but the
-        # device silently ignores them. An explicitly enabled per-room ADB
-        # navigation path can use the already-authorized ADB launcher remote.
-        # Do not silently switch control protocols for other users/rooms.
-        adb = self.config.get(CONF_ANDROID_ADB_MEDIA)
-        if self.config.get(CONF_ADB_NAVIGATION, False) and adb:
-            adb_keys = {
-                "up": 19,     # Android KEYCODE_DPAD_UP
-                "down": 20,   # Android KEYCODE_DPAD_DOWN
-                "left": 21,   # Android KEYCODE_DPAD_LEFT
-                "right": 22,  # Android KEYCODE_DPAD_RIGHT
-                "select": 23, # Android KEYCODE_DPAD_CENTER
-                "back": 4,    # Android KEYCODE_BACK
-                "home": 3,    # Android KEYCODE_HOME
-            }
-            if key in adb_keys:
-                self.validate_adb_launcher(adb)
-                # ADB accepts raw shell commands; send explicit Android
-                # numeric keycodes instead of ambiguous named keys. This
-                # is NOT the separate Android TV Remote DPAD_* protocol.
-                command = f"input keyevent {adb_keys[key]}"
-                if adb.startswith("remote."):
-                    await self.call_required(
-                        "remote", "send_command", adb, command=command
-                    )
-                elif adb.startswith("media_player."):
-                    await self.call_required(
-                        "androidtv", "adb_command", adb, command=command,
-                    )
-                else:
-                    raise HomeAssistantError(
-                        "ADB navigation needs an Android Debug Bridge remote "
-                        "or media_player entity"
-                    )
-                return
-        await self.call_required(
-            "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
-            command=translate(
-                REMOTE_BRAVIA
-                if self.is_integrated and self.remote_profile == REMOTE_BRAVIA
-                else self.streamer_type, key
-            ),
+
+        adb = str(self.config.get(CONF_ANDROID_ADB_MEDIA) or "")
+        is_android = (
+            self.streamer_type != STREAMER_APPLE
+            and self.remote_profile == REMOTE_ANDROID
         )
+        is_adb_key = self._adb_navigation_keycode(key) is not None
+
+        # A remembered or manually enabled ADB navigation setting bypasses
+        # the rejected key protocol from the very next command onward.
+        if is_android and is_adb_key and adb and self.config.get(
+            CONF_ADB_NAVIGATION, False
+        ):
+            await self._async_send_adb_navigation(key, adb)
+            return
+
+        command = translate(
+            REMOTE_BRAVIA
+            if self.is_integrated and self.remote_profile == REMOTE_BRAVIA
+            else self.streamer_type,
+            key,
+        )
+        try:
+            await self.call_required(
+                "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
+                command=command,
+            )
+        except HomeAssistantError as original_error:
+            if not (
+                is_android and is_adb_key and adb
+                and self._is_remote_keycode_error(original_error)
+            ):
+                raise
+
+            # A rejected DPAD command did not reach the TV. Retry this
+            # ONE key on the already-selected ADB launcher. Persist only
+            # after HA accepts the ADB command. Do not change other rooms.
+            try:
+                await self._async_send_adb_navigation(key, adb)
+            except HomeAssistantError as adb_error:
+                raise HomeAssistantError(
+                    f"{self.name}: normal navigation failed "
+                    f"({original_error}); ADB fallback also failed "
+                    f"({adb_error}). Check both CHaRM remote fields."
+                ) from adb_error
+            self._remember_adb_navigation()
 
     async def async_volume(self, operation: str) -> None:
         entity = (

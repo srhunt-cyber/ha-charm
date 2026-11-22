@@ -198,3 +198,14 @@ Remote. Newer CHaRM checks the ADB entity's Home Assistant registry
 platform and sends explicit Android numeric keycodes. Confirm the field
 selection by owning integration; see
 [Android TV setup troubleshooting](ANDROID_TV_SETUP.md#troubleshooting-remotekeycode-keycode_down-from-charmsend_key).
+
+### Auto-selecting ADB navigation when keycodes fail
+
+The latest alpha tries the normal Android TV Remote first. If a known
+remote-keycode error occurs, and the optional separate ADB launcher is
+configured, CHaRM retries through ADB. When Home Assistant accepts
+the retry, it saves the **Use ADB for navigation** checkbox for that
+room automatically. If the remote silently ignores commands while
+reporting success, it cannot be detected safely; manually enable
+the checkbox instead. ADB and MQTT are not prerequisites for Apple TV.
+See [Android setup](ANDROID_TV_SETUP.md#automatic-adb-navigation-selection).
