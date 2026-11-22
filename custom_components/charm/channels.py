@@ -92,32 +92,15 @@ class ChannelsClient:
 
     async def android_tune(self, channel: str) -> str:
         """Confirm requested LIVE channel in two consecutive API reads."""
-        # Bring Channels to the foreground when HA exposes it as an app.
-        # Android API also works in background, but users need to see the TV.
+        # Bring Channels to the foreground through the configured launcher.
+        # A native Sony Bravia remote accepts app label/URI; HA Android TV
+        # Remote accepts the actual package ID. Distinguish those profiles.
         media = self.room.config[CONF_STREAMER_MEDIA]
-        state = self.room.hass.states.get(media)
-        sources = state.attributes.get("source_list", []) if state else []
-        if self.room.is_integrated and self.room.remote_profile == REMOTE_BRAVIA:
-            # Native Bravia API opens installed apps by name or URI. The app
-            # label is configurable in room options; "Channels" is default.
-            # No HDMI source change on an integrated TV.
-            app_title = str(
-                self.room.config.get(CONF_CHANNELS_APP, "") or "Channels"
-            ).strip()
-            await self.room.call_required(
-                "media_player", "play_media", media,
-                media_content_type="app", media_content_id=app_title,
-            )
-        elif isinstance(sources, list) and "Channels" in sources:
-            await self.room.call_optional(
-                "media_player", "select_source", media, source="Channels"
-            )
-        app = str(self.room.config.get(CONF_CHANNELS_APP, "")).strip()
-        if app and self.room.remote_profile != REMOTE_BRAVIA:
-            await self.room.call_optional(
-                "remote", "turn_on", self.room.config[CONF_STREAMER_REMOTE],
-                activity=app,
-            )
+        await self.room.call_required(
+            "media_player", "play_media", media,
+            media_content_type="app",
+            media_content_id=self.room.app_identifier("Channels"),
+        )
         # API preflight is read-only. Never call stop unless we can actually
         # reach a Channels app listener. App startup may take a few seconds.
         last_problem = "Channels client API unavailable"

@@ -190,3 +190,44 @@ def test_external_android_room_remains_separate_from_integrated():
     assert integrated.tv_entity == "media_player.tv"
     assert box.tv_entity is None
     assert integrated._tune_lock is not box._tune_lock
+
+
+def test_android_tv_remote_launches_channels_by_package_id():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    sony = CharmRoom(hass, "bar_android_remote", "bar_e", {
+        "name": "Bar Android TV Remote",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.bar",
+        "streamer_remote": "remote.bar",
+    })
+    asyncio.run(sony.async_launch_app("Channels"))
+    assert any(
+        dom == "media_player"
+        and action == "play_media"
+        and data["media_content_id"] == "com.getchannels.dvr.app"
+        and data["media_content_type"] == "app"
+        for dom, action, data in hass.services.calls
+    )
+
+
+def test_bravia_native_uses_app_title_and_override():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    sony = CharmRoom(hass, "bar_native", "bar_native_e", {
+        "name": "Bar Native",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "sony_bravia",
+        "streamer_media": "media_player.bar",
+        "streamer_remote": "remote.bar",
+    })
+    assert sony.app_identifier("Channels") == "Channels"
+    sony.config["channels_app"] = "Custom Channels App"
+    asyncio.run(sony.async_launch_app("Channels"))
+    assert any(
+        dom == "media_player"
+        and action == "play_media"
+        and data["media_content_id"] == "Custom Channels App"
+        for dom, action, data in hass.services.calls
+    )

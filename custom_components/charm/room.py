@@ -307,22 +307,47 @@ class CharmRoom:
         except Exception as err:
             raise HomeAssistantError(f"{self.name}: cannot open Channels guide: {err}") from err
 
+    def app_identifier(self, name: str) -> str:
+        """Map Channels' display label to the configured app launcher ID.
+
+        Bravia-native media players match app labels/URIs. Android TV Remote
+        media players normally need an installed package ID, not a title.
+        """
+        if name.casefold() != "channels":
+            return name
+        configured = str(self.config.get("channels_app", "") or "").strip()
+        if configured:
+            return configured
+        return (
+            "Channels"
+            if self.is_integrated and self.remote_profile == REMOTE_BRAVIA
+            else "com.getchannels.dvr.app"
+        )
+
     async def async_launch_app(self, name: str) -> None:
-        """Launch an app on the actual video source, not an HDMI input."""
-        if self.is_integrated and self.remote_profile == REMOTE_BRAVIA:
-            await self.async_power_on()
-            await self.call_required(
-                "media_player", "play_media",
-                self.config[CONF_STREAMER_MEDIA],
-                media_content_type="app", media_content_id=name,
-            )
-            return
+        """Open an application on the room's playback device.
+
+        Never switch a physical TV to HDMI for its native Android apps.
+        """
         await self.async_power_on()
         media = self.config[CONF_STREAMER_MEDIA]
-        state = self.hass.states.get(media)
-        choices = state.attributes.get("source_list", []) if state else []
-        if not isinstance(choices, list) or name not in choices:
-            raise HomeAssistantError(
-                f"{self.name}: {name!r} is not in the streamer's available sources"
+        app = self.app_identifier(name)
+
+        if self.streamer_type == STREAMER_APPLE:
+            state = self.hass.states.get(media)
+            choices = state.attributes.get("source_list", []) if state else []
+            if not isinstance(choices, list) or name not in choices:
+                raise HomeAssistantError(
+                    f"{self.name}: {name!r} is not in the Apple TV source list"
+                )
+            await self.call_required(
+                "media_player", "select_source", media, source=name
             )
-        await self.call_required("media_player", "select_source", media, source=name)
+            return
+
+        # Both native Bravia and HA Android TV Remote implement play_media
+        # type 'app'. Bravia resolves label/URI; Android resolves package ID.
+        await self.call_required(
+            "media_player", "play_media", media,
+            media_content_type="app", media_content_id=app,
+        )

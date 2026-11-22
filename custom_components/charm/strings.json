@@ -28,13 +28,13 @@
           "tv_entity": "For a built-in Android TV, leave blank to use the selected TV media player for power and state. External streamers can select a separate TV entity.",
           "channels_ip": "For a built-in Channels app enter the TV's private IP; for an external Android player enter that box's IP, not your DVR server.",
           "favorites": "Example: CBS|2.1 and ESPN|9068 (one per line). Leave blank to start without favorites.",
-          "channels_app": "For native Sony Bravia, use the app name listed in Browse Media → Applications (default Channels). For Android TV Remote, enter the installed app activity if desired.",
+          "channels_app": "For Android TV Remote, enter the package ID (e.g. com.getchannels.dvr.app); for Sony Bravia native, enter the app title (e.g. Channels). Defaults differ by command profile.",
           "tv_source": "Exact HDMI source name from the TV's source_list; leave blank if CEC switches automatically.",
           "hdmi_settle_seconds": "Wait this long after powering on a room before tuning Channels. Use 0 for direct TV connections; try 3–8 seconds for slower AVR/projector/fiber HDMI chains. Does not delay channel changes once already on.",
           "channels_scheme": "Use 'channels' for the App Store version, or 'channels-beta' for the TestFlight version. Android TV ignores this.",
           "apple_post_tune_guard_seconds": "Monitor for a delayed playing→paused transition after Channels starts. Set 15–20 seconds only for rooms where an AVR/HDMI handshake interrupts playback. The feature may resume an intentional pause made during the brief startup window. Other rooms can use 0.",
           "streamer_type": "Apple TV, external Android TV box, or Channels directly on Android/Google TV television.",
-          "remote_profile": "Android TV Remote integration uses DPAD_UP; Sony Bravia integration uses Up/Confirm/Return. Choose Sony Bravia only with that native remote entity.",
+          "remote_profile": "Choose the integration that created the selected remote entity: Android TV Remote uses DPAD_UP and tracks package IDs; Sony Bravia native uses Up/Confirm/Return. Brand alone does not determine this.",
           "streamer_media": "For a built-in Channels app, select the TV's native media player (e.g. Sony Bravia) rather than another HDMI streamer."
         }
       }

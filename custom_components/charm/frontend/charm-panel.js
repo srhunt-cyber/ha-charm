@@ -313,10 +313,10 @@ class CharmHousePanel extends HTMLElement {
                   ${this._button("Mute","mute")}
                   ${this._button("Play/Pause","key","play_pause")}
                 </div>
-                ${room.type === "integrated_android_tv" && room.remote_profile === "sony_bravia"
-                  ? '<h2>Built-in TV apps</h2>' +
+                ${room.type !== "apple_tv"
+                  ? '<h2>TV apps</h2>' +
                     this._button("Open Channels", "app", "Channels") +
-                    '<p class="hint">Sony app launch requires Channels installed on this TV. You can check the exact app name under the TV media player’s Browse Media → Applications.</p>'
+                    '<p class="hint">Android TV Remote launches by app package ID (com.getchannels.dvr.app); Sony Bravia native remotes can use the app title. Adjust the app name/activity in room options if needed.</p>'
                   : sources.length
                     ? '<h2>Apps</h2><select aria-label="Launch app" class="field" data-app-select><option value="">Choose an installed app</option>' + sourceOptions + '</select>'
                     : ""}

@@ -194,3 +194,31 @@ label instead of the default `Channels`. The Sony integration supports
 
 No generic D-pad-based blind channel tuning is added when the Channels API
 is unavailable; it could silently open recordings or the wrong channel.
+
+## Actual Sony Bar app identification (follow-up)
+
+A Home Assistant media-player screenshot reports the Android foreground app
+as `com.getchannels.dvr.app` and the launcher as
+`com.google.android.tvlauncher`, but Browse media → Applications is empty.
+That **does not** establish that Channels isn't installed. These app IDs
+strongly suggest the Android TV Remote media player, which reports foreground
+package IDs; the Sony Bravia native integration does not provide app playback
+details. Confirm each selected entity's Integration in HA before changing
+the room's **Remote control integration** profile.
+
+CHaRM now uses a per-profile app launcher:
+- Android TV Remote profile: `media_player.play_media` with type `app`
+  and default ID `com.getchannels.dvr.app`.
+- Native Sony Bravia profile: `media_player.play_media` with type `app`
+  and default title `Channels`.
+- A configured `Channels app name / activity` overrides either default.
+
+**Do not assume the API is working just because HA reports an app ID.**
+With Channels actually visible on the Sony, test
+`http://192.168.1.229:57000/api/status` from a device on the home LAN.
+An unreachable API remains a separate live-tune blocker.
+
+HA's Android TV Remote documentation notes that app-package launches can
+fail on some Google Play Store versions. If `play_media` doesn't open
+Channels, first test the package ID directly in Developer Tools → Actions;
+the alternate `remote.turn_on` with `activity` may be tested separately.
