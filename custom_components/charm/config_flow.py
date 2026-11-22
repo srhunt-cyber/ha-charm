@@ -12,6 +12,7 @@ from homeassistant.util import slugify
 
 from .const import (
     CONF_AUDIO_ENTITY,
+    CONF_ANDROID_ADB_MEDIA,
     CONF_APPLE_POST_TUNE_GUARD_SECONDS,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
@@ -99,6 +100,9 @@ def _schema(
     optional(CONF_AUDIO_ENTITY, selector.EntitySelector(
         selector.EntitySelectorConfig(domain="media_player")
     ))
+    optional(CONF_ANDROID_ADB_MEDIA, selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="media_player")
+    ))
     required(CONF_POWER_MODE, vol.In(POWER_MODES), POWER_HYBRID)
     required(CONF_UNAVAILABLE_IS_OFF, bool, False)
     required(
@@ -145,6 +149,8 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
         # An integrated TV is the video source: never switch the TV to HDMI.
         if mode == STREAMER_INTEGRATED and data.get(CONF_TV_SOURCE):
             return {"base": "integrated_hdmi"}
+        if mode == STREAMER_APPLE and data.get(CONF_ANDROID_ADB_MEDIA):
+            return {"base": "adb_android_only"}
         if data.get(CONF_CHANNELS_IP):
             normalize_client_ip(data[CONF_CHANNELS_IP])
         if data.get(CONF_DEFAULT_CHANNEL):
@@ -204,7 +210,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
         if user_input is not None:
             merged = {**existing, **user_input}
             for key in (
-                CONF_TV_ENTITY, CONF_AUDIO_ENTITY, CONF_TV_SOURCE,
+                CONF_TV_ENTITY, CONF_AUDIO_ENTITY, CONF_ANDROID_ADB_MEDIA, CONF_TV_SOURCE,
                 CONF_CHANNELS_IP, CONF_CHANNELS_APP, CONF_DEFAULT_CHANNEL,
                 CONF_FAVORITES,
             ):

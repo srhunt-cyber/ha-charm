@@ -17,6 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     CONF_APPLE_POST_TUNE_GUARD_SECONDS,
+    CONF_ANDROID_ADB_MEDIA,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
     CONF_CHANNELS_SCHEME,
@@ -105,6 +106,7 @@ class ChannelsClient:
             str(value) for value in (
                 state_media.attributes.get("app_id") if state_media else None,
                 state_media.attributes.get("app_name") if state_media else None,
+                state_media.attributes.get("source") if state_media else None,
                 state_remote.attributes.get("current_activity") if state_remote else None,
             )
             if value is not None
@@ -115,26 +117,43 @@ class ChannelsClient:
         )
 
         if not channels_foreground:
-            await self.room.call_optional(
-                "media_player", "play_media", media,
-                media_content_type="app",
-                media_content_id=self.room.app_identifier("Channels"),
-            )
-            # HA may report the remote connected even if Play Store rejected
-            # the market://launch request; a service call isn't proof of launch.
-            await asyncio.sleep(1.0)
+            adb_entity = self.room.config.get(CONF_ANDROID_ADB_MEDIA)
+            if not adb_entity:
+                # A successful Channels HTTP response does not imply that
+                # Android has brought Channels to the display foreground.
+                # Do not falsely report "verified live" while another app
+                # could still be showing on the television.
+                raise RuntimeError(
+                    "Channels is not the foreground app on this Android TV. "
+                    "Open Channels on the TV first, or configure an optional "
+                    "Android Debug Bridge media player in this CHaRM room "
+                    "for reliable automatic app launching."
+                )
+            await self.room.async_launch_app("Channels")
+            # Allow Android activity manager and HA state to catch up.
+            await asyncio.sleep(1.25)
             updated = self.room.hass.states.get(remote)
-            activity = (
-                str(updated.attributes.get("current_activity", ""))
+            activity = str(
+                updated.attributes.get("current_activity", "")
                 if updated else ""
             )
             if activity and activity not in CHANNELS_APP_IDS:
-                raise RuntimeError(
-                    "Channels was not opened on this Android TV. The Android "
-                    "TV Remote app launch may be blocked by Google Play Store. "
-                    "Open Channels using the physical TV remote and retry; "
-                    f"foreground app is {activity!r}."
-                )
+                # Some hardware reports launcher briefly during app startup.
+                for _ in range(4):
+                    await asyncio.sleep(0.75)
+                    updated = self.room.hass.states.get(remote)
+                    activity = str(
+                        updated.attributes.get("current_activity", "")
+                        if updated else ""
+                    )
+                    if activity in CHANNELS_APP_IDS:
+                        break
+                if activity and activity not in CHANNELS_APP_IDS:
+                    raise RuntimeError(
+                        "ADB launch requested but the TV still reports "
+                        f"foreground app {activity!r}; live tune was not "
+                        "sent to a background Channels app."
+                    )
         # API preflight is read-only. Never call stop unless we can actually
         # reach a Channels app listener. App startup may take a few seconds.
         last_problem = "Channels client API unavailable"

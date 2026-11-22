@@ -231,3 +231,29 @@ def test_bravia_native_uses_app_title_and_override():
         and data["media_content_id"] == "Custom Channels App"
         for dom, action, data in hass.services.calls
     )
+
+
+def test_optional_adb_launcher_uses_explicit_channels_activity():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    sony = CharmRoom(hass, "bar_adb", "bar_adb_e", {
+        "name": "Bar ADB",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.bar_remote",
+        "streamer_remote": "remote.bar_remote",
+        "android_adb_media": "media_player.bar_adb",
+    })
+    asyncio.run(sony.async_launch_app("Channels"))
+    assert any(
+        dom == "androidtv"
+        and action == "adb_command"
+        and data["entity_id"] == "media_player.bar_adb"
+        and data["command"] ==
+            "am start -n com.getchannels.dvr.app/com.getchannels.android.MainActivity"
+        for dom, action, data in hass.services.calls
+    )
+    assert not any(
+        dom == "media_player" and action == "play_media"
+        for dom, action, _ in hass.services.calls
+    )

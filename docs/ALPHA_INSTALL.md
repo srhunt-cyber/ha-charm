@@ -248,3 +248,36 @@ Google Play Store changes currently prevent package-ID launching for many
 apps; use a supported app deep link if discovered, or optional Android ADB
 control with explicit user consent and correct device setup. Do not disable
 Play Store security/update mechanisms merely for CHaRM.
+
+## Optional automatic Android app launch with ADB
+
+**Verified Bar Sony XBR-49X800H:** Direct Channels HTTP API at
+`192.168.1.229:57000` successfully played CBS 2.1. The JSON reported
+`status: playing`, `channel.number: "2.1"`, and `dvr_ready: true`.
+The same API does **not** guarantee the Channels activity is foreground
+when the app is closed or another app is showing. The Android TV Remote
+`market://launch?id=com.getchannels.dvr.app` path failed.
+
+Optional per-room launch workaround:
+1. On the Android TV enable ADB debugging only if you are comfortable using
+   it and can secure access on your private LAN.
+2. Add Home Assistant's separate **Android Debug Bridge** integration,
+   targeting the TV's own IP, and authorize Home Assistant on the TV.
+3. Test `androidtv.adb_command` on its ADB media player with:
+   `am start -n com.getchannels.dvr.app/com.getchannels.android.MainActivity`.
+   This particular activity name is community-reported and must be
+   confirmed on hardware; other Android versions may use a different name.
+4. In CHaRM → Bar → Configure, choose that **ADB media-player entity** in
+   the new optional **Android Debug Bridge launcher** field. Keep the
+   existing Android TV Remote entities for normal keys, status, and power.
+5. Test **Open Channels** and **Tune** from the TV Home screen.
+
+When Channels is already reported foreground, CHaRM skips launching and
+uses the Channels client API immediately. When Channels is not foreground
+and no optional ADB launcher exists, a tuning action now gives an explicit
+error rather than silently playing a channel in the background. Existing
+Apple TV and unrelated rooms need no ADB.
+
+Home Assistant official guidance:
+https://www.home-assistant.io/integrations/androidtv/
+https://www.home-assistant.io/actions/androidtv.adb_command/

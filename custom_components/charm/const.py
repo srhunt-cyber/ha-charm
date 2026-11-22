@@ -12,6 +12,7 @@ CONF_AUDIO_ENTITY = "audio_entity"
 CONF_POWER_MODE = "power_mode"
 CONF_UNAVAILABLE_IS_OFF = "unavailable_is_off"
 CONF_CHANNELS_IP = "channels_ip"
+CONF_ANDROID_ADB_MEDIA = "android_adb_media"
 CONF_CHANNELS_APP = "channels_app"
 CONF_CHANNELS_SCHEME = "channels_scheme"
 CHANNELS_SCHEMES = ("channels", "channels-beta")

@@ -13,6 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from .channels import ChannelsClient
 from .const import (
     CONF_AUDIO_ENTITY,
+    CONF_ANDROID_ADB_MEDIA,
     CONF_CEC_ONLY,
     CONF_DEFAULT_CHANNEL,
     CONF_FAVORITES,
@@ -122,6 +123,7 @@ class CharmRoom:
             "streamer_media": self.config[CONF_STREAMER_MEDIA],
             "streamer_remote": self.config[CONF_STREAMER_REMOTE],
             "audio_entity": self.config.get(CONF_AUDIO_ENTITY, ""),
+            "android_adb_launcher": bool(self.config.get(CONF_ANDROID_ADB_MEDIA)),
             "is_on": self.is_on,
             "power_quality": self.quality,
             "tune_status": self.tune_status,
@@ -345,8 +347,25 @@ class CharmRoom:
             )
             return
 
-        # Both native Bravia and HA Android TV Remote implement play_media
-        # type 'app'. Bravia resolves label/URI; Android resolves package ID.
+        adb_media = self.config.get(CONF_ANDROID_ADB_MEDIA)
+        if name.casefold() == "channels" and adb_media:
+            # Optional and explicitly selected per room. This calls HA's
+            # Android Debug Bridge integration, NOT the Android TV Remote
+            # market://launch path broken by recent Google Play versions.
+            # Known Channels Android package/activity. No shell strings from
+            # user-controlled app names or channel numbers are interpolated.
+            await self.call_required(
+                "androidtv", "adb_command", adb_media,
+                command=(
+                    "am start -n "
+                    "com.getchannels.dvr.app/com.getchannels.android.MainActivity"
+                ),
+            )
+            return
+
+        # Android TV Remote falls back to package app launching. On affected
+        # Play Store versions it may be silently rejected; tune is stricter
+        # and does not rely on this fallback when foreground cannot be proven.
         await self.call_required(
             "media_player", "play_media", media,
             media_content_type="app", media_content_id=app,
