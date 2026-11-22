@@ -84,6 +84,64 @@ lineup. When the Channels app is closed or backgrounded, its HTTP API may
 remain reachable but **does not necessarily open the Android app visually**.
 That's a separate launcher task.
 
+## Which TVs and streaming devices might need ADB?
+
+**There is no reliable model-year cutoff.** In August 2026, a Google Play
+Store software change disrupted the `market://launch?id=...` app-launch
+path used by Home Assistant's **Android TV Remote** integration and several
+other control systems. An older TV can be affected after a Play Store update;
+a brand-new streaming box can have the same issue. Other device software,
+apps with working **deep links**, and alternate launch methods may still work.
+
+This is a **risk guide, not a definitive compatibility list**:
+
+| TV or streaming-device family | Status for CHaRM's Channels app launch |
+| --- | --- |
+| **Sony Bravia with Android TV / Google TV** (older and newer) | **Confirmed:** Bar XBR-49X800H needed ADB to launch Channels; other Sony Android/Google TV models are reported affected by the package-launch regression |
+| **NVIDIA Shield TV / Shield Pro** | **Reported affected:** HA community users saw package-ID launch failures; test your exact model and software |
+| **Chromecast with Google TV / Google TV Streamer** | **Reported potentially affected** by the August 2026 Play Store change; exact model/software results vary |
+| **Xiaomi Mi Box / TV Stick** | **Reported potentially affected**; app-launch test is necessary |
+| **TCL, Hisense, Philips and other Android TV / Google TV televisions** | **Possible:** they use the same Android TV platform, but we have **not validated specific models** or confirmed universal impact |
+| **TiVo Stream 4K and other Android TV boxes** | **Possible, not verified for CHaRM:** TiVo shares the Android TV ecosystem, but the known household TiVos have **not yet been tested** for CHaRM package launch or ADB fallback |
+| **Apple TV** | **Not applicable:** CHaRM uses tvOS integration and deep links, not Android ADB |
+| **LG webOS, Samsung Tizen and Roku TVs without an Android streamer** | **Not applicable to this Android setup:** they don't run the Channels Android TV client natively |
+
+**The difference is usually launch software, not hardware age.** Home
+Assistant warns that app-package launching is currently unreliable for many
+apps after a Google Play Store change. A vendor report specifically names
+Sony Bravia, NVIDIA Shield, Xiaomi, Google TV Streamer/Chromecast and
+several Android-powered cable boxes; those reports are **not universal
+model-by-model verification**. Apps with supported deep links may be
+unaffected. CHaRM has **not established a working Channels Android deep
+link**; its direct Channels HTTP API controls playback, not foregrounding.
+
+Sources (compatibility may change as Google or app vendors update software):
+
+- [Home Assistant Android TV Remote — launching apps and current limitation](https://www.home-assistant.io/integrations/androidtv_remote/#launching-apps)
+- [AVA report, updated September 2026 — affected device families and August 2026 regression](https://support.ava.com/hc/en-us/articles/38717944348061-Fix-for-Google-TV-Android-TV-App-Launching-Broken-by-Google-s-Play-Store-Update-in-August-2026)
+- [Home Assistant community — NVIDIA Shield launch regression](https://community.home-assistant.io/t/remote-play-no-longer-opens-applications-on-nvidia-shield/1025212)
+
+### How CHaRM users should decide
+
+**Don't enable ADB just because a model appears in the table.** Test:
+
+1. Install Channels on the target Android TV/box and verify its client
+   HTTP API on port **57000**. This confirms live tuning, not app launching.
+2. Put the device on its **Home** screen.
+3. Try launching Channels via the standard Android TV Remote integration
+   (through `media_player.play_media`, type `app`, app package
+   `com.getchannels.dvr.app`), or via a known working app deep link.
+4. **If Channels opens:** no ADB launcher is needed for that room.
+5. **If it fails, especially with `market://launch` errors:** configure
+   **Android Debug Bridge** and test the documented app-launch command.
+6. **If the user wants manual-only operation:** leave ADB unconfigured;
+   CHaRM can tune when Channels is already foregrounded, but cannot
+   guarantee one-click launch + tune from Home.
+
+This distinction applies to **external Android streaming boxes as much
+as televisions with Android/Google TV built in**. It does not require
+the optional Channels Android MQTT companion.
+
 ## 4. Optional: enable Android Debug Bridge to launch Channels
 
 **Only do this if your normal Android TV Remote launch doesn't work**, as

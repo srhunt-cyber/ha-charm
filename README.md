@@ -50,6 +50,10 @@ For Android smart TVs and external Android boxes, read the
 **[Android TV setup and entity-role guide](docs/ANDROID_TV_SETUP.md)** first.
 It explains the distinct Android TV Remote, Sony Bravia TV, and Android
 Debug Bridge integrations, including how to authorize ADB and test app launch.
+A [device-family compatibility guide](docs/ANDROID_TV_SETUP.md#which-tvs-and-streaming-devices-might-need-adb)
+flags Sony Android TV, NVIDIA Shield, Chromecast/Google TV Streamer, Xiaomi,
+and other Android TV models as possible ADB candidates. This depends on
+app-launch software, not simply model age; test before enabling ADB.
 Briefly, copy `custom_components/charm/` into the HA configuration, restart
 HA, add CHaRM once **per room** from Settings → Devices & services, then open
 **CHaRM** in the sidebar. All room controls appear automatically.

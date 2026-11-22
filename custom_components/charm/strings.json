@@ -37,7 +37,7 @@
           "streamer_type": "Select built-in Android/Google TV if Channels is installed directly on the television. Select external Android box or Apple TV for a separate streamer.",
           "remote_profile": "Pick the Home Assistant integration that created your navigation remote, not the TV manufacturer. Example: a Sony enrolled under Android TV Remote uses Android TV Remote here; use Sony Bravia only for an entity owned by the Sony Bravia TV integration. This setting does not select the ADB launcher.",
           "streamer_media": "Choose media_player from Apple TV, Android TV Remote, or Sony Bravia TV as appropriate. For a smart TV running Channels itself, choose that TV's media player. Do not choose an ADB-only remote here.",
-          "android_adb_media": "Optional. Choose a different remote or media_player belonging specifically to Home Assistant's Android Debug Bridge integration, after testing raw shell launch. Example: remote.bar_bar_sony_tv. Keep your normal navigation remote above.",
+          "android_adb_media": "Only for Android/Google TV rooms where opening Channels via the normal navigation integration does not work. A Google Play Store app-launch change affects some Sony, Shield, Chromecast/Google TV Streamer, Xiaomi and other devices regardless of age. After setting up HA's separate Android Debug Bridge integration, select its remote (e.g., remote.bar_bar_sony_tv) or ADB media player here. Not needed for Apple TV.",
           "streamer_remote": "Choose the everyday remote that handles Up/Down/OK/Home. For the Sony Bar example this belongs to Android TV Remote. Do NOT choose the Android Debug Bridge remote in this field."
         }
       }
@@ -56,7 +56,7 @@
     "step": {
       "init": {
         "title": "Edit this CHaRM room",
-        "description": "Edit only this room. Navigation remote = everyday buttons; ADB app-launch remote = optional, separate Android Debug Bridge connection. For Sony TVs using the Android TV Remote integration, select that profile, not Sony Bravia.",
+        "description": "Choose the normal Navigation remote for arrows/OK, and (if app launching fails) a separate Android Debug Bridge remote for opening Channels. Some Android TV/Google TV models and streaming boxes are affected by a Google Play Store launch regression; model age alone does not predict it.",
         "data": {
           "streamer_type": "Where does Channels run?",
           "streamer_media": "Playback / power media player",

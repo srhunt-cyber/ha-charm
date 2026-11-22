@@ -13,6 +13,11 @@
 | External Android TV / Google TV box (including TiVo Stream 4K) | [Android TV and ADB guide](ANDROID_TV_SETUP.md) |
 | **Channels installed directly on an Android/Google smart TV**, including Sony | **[Android TV and ADB guide](ANDROID_TV_SETUP.md)** |
 
+The Android guide also includes a **TV and streaming-device compatibility
+risk table** explaining why ADB may be needed after the August 2026 Google
+Play Store app-launch change; there is no reliable model-year cutoff.
+It explains how to test app launching before enabling ADB.
+
 The Android guide explains how to distinguish **Android TV Remote**
 (everyday navigation), **Android Debug Bridge** (optional app launcher),
 and **Sony Bravia TV** (alternative Sony-native control integration).
