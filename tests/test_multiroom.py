@@ -63,7 +63,7 @@ def _room_type():
             await asyncio.sleep(0.02)
             return (
                 "verified_channel"
-                if self.room.streamer_type == "android_tv"
+                if self.room.streamer_type in ("android_tv", "integrated_android_tv")
                 else "playback_confirmed_channel_unverified"
             )
 
