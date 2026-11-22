@@ -373,3 +373,34 @@ Official references:
 [Android TV Remote key commands](https://www.home-assistant.io/integrations/androidtv_remote/#remote),
 [Android Debug Bridge remote commands](https://www.home-assistant.io/integrations/androidtv/#remote),
 [Channels client HTTP API](https://getchannels.com/docs/apps/automation/channels-api/).
+
+## Troubleshooting: `RemoteKeyCode KEYCODE_DOWN` from `charm.send_key`
+
+If Home Assistant reports:
+`remote.send_command failed: Enum RemoteKeyCode has no value defined
+for name 'KEYCODE_DOWN'`, the `DOWN` command almost certainly reached
+the **Android TV Remote** integration, not the **Android Debug Bridge**
+integration. This may happen if the wrong `remote.*` was selected in
+CHaRM's optional ADB field. Standard Android TV Remote requires
+`DPAD_DOWN`; the separate Android Debug Bridge remote supports raw
+`input keyevent 20`. They are **not interchangeable**.
+
+For the tested Bar Sony, verify:
+- **Navigation remote:** `remote.basement_bar_sony_xbr_49x800h` — owned
+  by Home Assistant **Android TV Remote**.
+- **ADB app-launch remote:** `remote.bar_bar_sony_tv` — owned by Home
+  Assistant **Android Debug Bridge**.
+- **ADB navigation checkbox:** Enable only when desired, *after* verifying
+  both entities by their owning integration.
+
+Newer CHaRM validates an ADB entity's Home Assistant integration registry
+platform before issuing ADB shell commands. If it is actually from
+`androidtv_remote`, CHaRM raises a clear configuration error instead
+of dispatching an invalid key. The ADB navigation path uses explicit
+numeric Android key events (`input keyevent 19/20/21/22/23` for
+Up/Down/Left/Right/OK). Existing standard navigation stays on
+`DPAD_*` commands when the checkbox is off.
+
+Official Home Assistant references:
+[Android TV Remote keys](https://www.home-assistant.io/integrations/androidtv_remote/#sending-key-commands),
+[Android Debug Bridge remote shell](https://www.home-assistant.io/integrations/androidtv/#remote).

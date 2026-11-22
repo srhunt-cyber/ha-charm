@@ -6,6 +6,7 @@ This tests room behavior offline; real HA config entry/runtime testing is separa
 from __future__ import annotations
 
 import asyncio
+import pytest
 import importlib
 import sys
 import types
@@ -52,6 +53,26 @@ def _room_type():
     sys.modules["homeassistant"] = home
     sys.modules["homeassistant.core"] = core
     sys.modules["homeassistant.exceptions"] = errors
+
+    helpers = types.ModuleType("homeassistant.helpers")
+    helpers.__path__ = []
+    reg = types.ModuleType("homeassistant.helpers.entity_registry")
+
+    class DummyEntityRegistry:
+        def __init__(self, hass):
+            self.hass = hass
+
+        def async_get(self, entity_id):
+            platforms = getattr(self.hass, "entity_platforms", {})
+            return (
+                types.SimpleNamespace(platform=platforms[entity_id])
+                if entity_id in platforms else None
+            )
+
+    reg.async_get = DummyEntityRegistry
+    sys.modules["homeassistant.helpers"] = helpers
+    sys.modules["homeassistant.helpers.entity_registry"] = reg
+    helpers.entity_registry = reg
 
     fake_channels = types.ModuleType(package_name + ".channels")
 
@@ -343,7 +364,8 @@ def test_adb_navigation_option_routes_arrows_and_ok_to_adb_remote():
         "remote.basement_bar_sony_xbr_49x800h",
     ]
     assert [data["command"] for data in commands] == [
-        "DOWN", "CENTER", "BACK", "CHANNEL_UP"
+        "input keyevent 20", "input keyevent 23",
+        "input keyevent 4", "CHANNEL_UP"
     ]
 
 
@@ -361,5 +383,69 @@ def test_adb_navigation_option_supports_legacy_adb_media_player():
     asyncio.run(room.async_send_key("left"))
     assert ("androidtv", "adb_command", {
         "entity_id": "media_player.box_adb",
-        "command": "input keyevent KEYCODE_DPAD_LEFT",
+        "command": "input keyevent 21",
     }) in hass.services.calls
+
+
+def test_adb_navigation_rejects_android_tv_remote_entity_with_actionable_error():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    hass.entity_platforms = {
+        "remote.basement_bar_sony_xbr_49x800h": "androidtv_remote",
+        "remote.bar_bar_sony_tv": "androidtv",
+    }
+    sony = CharmRoom(hass, "bar", "bar_e", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.basement_bar",
+        "streamer_remote": "remote.basement_bar_sony_xbr_49x800h",
+        # Incorrectly choosing normal remote as an ADB launcher is
+        # easy because both integrations create remote.* entities.
+        "android_adb_media": "remote.basement_bar_sony_xbr_49x800h",
+        "adb_navigation": True,
+    })
+    with pytest.raises(Exception, match="not Android Debug Bridge"):
+        asyncio.run(sony.async_send_key("down"))
+    assert not hass.services.calls
+
+
+def test_adb_navigation_accepts_correct_registered_adb_remote():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    hass.entity_platforms = {"remote.bar_bar_sony_tv": "androidtv"}
+    sony = CharmRoom(hass, "bar", "bar_e", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.basement_bar",
+        "streamer_remote": "remote.basement_bar_sony_xbr_49x800h",
+        "android_adb_media": "remote.bar_bar_sony_tv",
+        "adb_navigation": True,
+    })
+    asyncio.run(sony.async_send_key("down"))
+    assert ("remote", "send_command", {
+        "entity_id": "remote.bar_bar_sony_tv",
+        "command": "input keyevent 20",
+    }) in hass.services.calls
+
+
+def test_app_launcher_rejects_wrong_integration_remote():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    hass.entity_platforms = {
+        "remote.basement_bar_sony_xbr_49x800h": "androidtv_remote",
+    }
+    sony = CharmRoom(hass, "bar", "bar_e", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.basement_bar",
+        "streamer_remote": "remote.basement_bar_sony_xbr_49x800h",
+        "android_adb_media": "remote.basement_bar_sony_xbr_49x800h",
+    })
+    with pytest.raises(Exception, match="ADB launcher.*not Android Debug Bridge"):
+        asyncio.run(sony.async_launch_app("Channels"))
+    assert not any(
+        action == "send_command" for _, action, _ in hass.services.calls
+    )

@@ -9,6 +9,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
 from .channels import ChannelsClient
 from .const import (
@@ -149,6 +150,22 @@ class CharmRoom:
         for listener in tuple(self._listeners):
             listener()
 
+    def validate_adb_launcher(self, entity: str) -> None:
+        """Reject Android TV Remote entities passed as ADB launchers.
+
+        Both integrations create remote.* entities, but only Android Debug
+        Bridge can execute arbitrary shell input/event commands.
+        """
+        entry = er.async_get(self.hass).async_get(entity)
+        if entry is not None and entry.platform != "androidtv":
+            raise HomeAssistantError(
+                f"CHaRM ADB launcher {entity!r} belongs to integration "
+                f"{entry.platform!r}, not Android Debug Bridge (androidtv). "
+                "In CHaRM room options, select the Android Debug Bridge "
+                "remote in 'ADB app-launch remote' and keep the Android TV "
+                "Remote entity in 'Navigation remote'."
+            )
+
     async def call_required(
         self, domain: str, action: str, entity: str, **data: Any
     ) -> None:
@@ -232,24 +249,27 @@ class CharmRoom:
         adb = self.config.get(CONF_ANDROID_ADB_MEDIA)
         if self.config.get(CONF_ADB_NAVIGATION, False) and adb:
             adb_keys = {
-                "up": ("UP", "KEYCODE_DPAD_UP"),
-                "down": ("DOWN", "KEYCODE_DPAD_DOWN"),
-                "left": ("LEFT", "KEYCODE_DPAD_LEFT"),
-                "right": ("RIGHT", "KEYCODE_DPAD_RIGHT"),
-                "select": ("CENTER", "KEYCODE_DPAD_CENTER"),
-                "back": ("BACK", "KEYCODE_BACK"),
-                "home": ("HOME", "KEYCODE_HOME"),
+                "up": 19,     # Android KEYCODE_DPAD_UP
+                "down": 20,   # Android KEYCODE_DPAD_DOWN
+                "left": 21,   # Android KEYCODE_DPAD_LEFT
+                "right": 22,  # Android KEYCODE_DPAD_RIGHT
+                "select": 23, # Android KEYCODE_DPAD_CENTER
+                "back": 4,    # Android KEYCODE_BACK
+                "home": 3,    # Android KEYCODE_HOME
             }
             if key in adb_keys:
-                adb_remote_key, adb_shell_key = adb_keys[key]
+                self.validate_adb_launcher(adb)
+                # ADB accepts raw shell commands; send explicit Android
+                # numeric keycodes instead of ambiguous named keys. This
+                # is NOT the separate Android TV Remote DPAD_* protocol.
+                command = f"input keyevent {adb_keys[key]}"
                 if adb.startswith("remote."):
                     await self.call_required(
-                        "remote", "send_command", adb, command=adb_remote_key
+                        "remote", "send_command", adb, command=command
                     )
                 elif adb.startswith("media_player."):
                     await self.call_required(
-                        "androidtv", "adb_command", adb,
-                        command=f"input keyevent {adb_shell_key}",
+                        "androidtv", "adb_command", adb, command=command,
                     )
                 else:
                     raise HomeAssistantError(
@@ -383,6 +403,7 @@ class CharmRoom:
 
         adb_media = self.config.get(CONF_ANDROID_ADB_MEDIA)
         if name.casefold() == "channels" and adb_media:
+            self.validate_adb_launcher(adb_media)
             # Optional and explicitly selected per room. This calls HA's
             # Android Debug Bridge integration, NOT the Android TV Remote
             # market://launch path broken by recent Google Play versions.

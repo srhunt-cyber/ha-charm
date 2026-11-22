@@ -188,3 +188,13 @@ to real Sony XBR-49X800H reports:
 Test the underlying remotes with direct Home Assistant actions before
 enabling ADB navigation. Full commands and caveats are in
 [Android TV setup — Navigation, Guide and keypad](ANDROID_TV_SETUP.md#navigation-guide-and-keypad-alpha-tests).
+
+### Config warning: `KEYCODE_DOWN` on navigation
+The normal Android TV Remote and the separate Android Debug Bridge
+integrations both create `remote.*` entities. `Enum RemoteKeyCode
+has no value defined for name KEYCODE_DOWN` usually indicates that the
+ADB navigation action was accidentally sent to the normal Android TV
+Remote. Newer CHaRM checks the ADB entity's Home Assistant registry
+platform and sends explicit Android numeric keycodes. Confirm the field
+selection by owning integration; see
+[Android TV setup troubleshooting](ANDROID_TV_SETUP.md#troubleshooting-remotekeycode-keycode_down-from-charmsend_key).
