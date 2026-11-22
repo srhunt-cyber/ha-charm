@@ -250,7 +250,8 @@ def test_optional_adb_launcher_uses_explicit_channels_activity():
         and action == "adb_command"
         and data["entity_id"] == "media_player.bar_adb"
         and data["command"] ==
-            "am start -n com.getchannels.dvr.app/com.getchannels.android.MainActivity"
+            "monkey -p com.getchannels.dvr.app "
+            "-c android.intent.category.LEANBACK_LAUNCHER 1"
         for dom, action, data in hass.services.calls
     )
     assert not any(

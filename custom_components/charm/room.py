@@ -352,13 +352,14 @@ class CharmRoom:
             # Optional and explicitly selected per room. This calls HA's
             # Android Debug Bridge integration, NOT the Android TV Remote
             # market://launch path broken by recent Google Play versions.
-            # Known Channels Android package/activity. No shell strings from
-            # user-controlled app names or channel numbers are interpolated.
+            # Verified on Sony XBR-49X800H: package launcher via Android's
+            # leanback intent (no assumption about an internal activity name).
+            # Command is fixed: never interpolate user-supplied shell text.
             await self.call_required(
                 "androidtv", "adb_command", adb_media,
                 command=(
-                    "am start -n "
-                    "com.getchannels.dvr.app/com.getchannels.android.MainActivity"
+                    "monkey -p com.getchannels.dvr.app "
+                    "-c android.intent.category.LEANBACK_LAUNCHER 1"
                 ),
             )
             return

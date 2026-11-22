@@ -263,10 +263,12 @@ Optional per-room launch workaround:
    it and can secure access on your private LAN.
 2. Add Home Assistant's separate **Android Debug Bridge** integration,
    targeting the TV's own IP, and authorize Home Assistant on the TV.
-3. Test `androidtv.adb_command` on its ADB media player with:
-   `am start -n com.getchannels.dvr.app/com.getchannels.android.MainActivity`.
-   This particular activity name is community-reported and must be
-   confirmed on hardware; other Android versions may use a different name.
+3. Test `androidtv.adb_command` on its ADB media player with the TV-tested
+   Android launcher:
+   `monkey -p com.getchannels.dvr.app -c android.intent.category.LEANBACK_LAUNCHER 1`.
+   The Sony XBR-49X800H successfully opened Channels from Home using
+   the same command sent from the ADB host. `androidtv.adb_command` uses
+   only the command text — do **not** prefix it with `adb shell`.
 4. In CHaRM → Bar → Configure, choose that **ADB media-player entity** in
    the new optional **Android Debug Bridge launcher** field. Keep the
    existing Android TV Remote entities for normal keys, status, and power.
@@ -281,3 +283,29 @@ Apple TV and unrelated rooms need no ADB.
 Home Assistant official guidance:
 https://www.home-assistant.io/integrations/androidtv/
 https://www.home-assistant.io/actions/androidtv.adb_command/
+
+## Verified live Android Channels launch (Bar Sony)
+
+2026-11-22: ADB on `rtipoll` successfully connected to the Sony
+XBR-49X800H at `192.168.1.229:5555` after the TV's ADB
+authorization dialog was accepted. The working launch command is:
+
+```bash
+adb -s 192.168.1.229:5555 shell input keyevent 3
+adb -s 192.168.1.229:5555 shell monkey -p com.getchannels.dvr.app -c android.intent.category.LEANBACK_LAUNCHER 1
+```
+
+The user **confirmed Channels visibly launched** from the TV Home screen.
+CHaRM now uses the same `monkey` command when an optional Android Debug
+Bridge launcher entity is configured for that room, replacing the previously
+unverified `am start -n ...MainActivity` command.
+
+Home Assistant's independent Android Debug Bridge integration must be
+configured and authorized separately from the already-installed
+`adb` executable on the host. HA's built-in Python ADB connection is
+the documented default, or an existing ADB server can be configured.
+Confirm with a direct `androidtv.adb_command` action before using CHaRM.
+Once verified, select the resulting ADB media-player entity under
+**CHaRM → Bar → Configure → Optional Android Debug Bridge launcher**.
+The original **Android TV Remote** media player and remote remain selected
+for power, status, and navigation, and Channels API port 57000 handles tuning.
