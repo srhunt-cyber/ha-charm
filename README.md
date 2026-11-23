@@ -81,27 +81,19 @@ the client IP and launching Channels at least once.
 No Android monitoring bridge is required. Your local Channels app and native
 HA streamer integrations must already be working.
 
-## Alexa scenes — Phase 1, observe-only
+## Alexa scene catalog and Echo assignment
 
-**Alexa Phase 1 (v0.2.0a2+):** A room can opt in to publishing one **household-wide**
-set of Home Assistant scenes for configured favorite channels plus six TV
-controls (on/off, volume up/down, explicit play/pause intents). This
-is an **observe-only developer pilot**: scene activation emits a diagnostic
-`charm_alexa_intent_observed` event, **not** a TV command. It does not
-change existing Alexa routines, Nabu Casa exposure, Echo routing, or
-production automations. The Bar pilot will only dispatch live TV
-commands after the existing router has an explicitly verified Bar Echo
-mapping and a guarded CHaRM adapter.
+One household-wide set of CHaRM scenes is generated from room favorites
+and TV commands, with stable `CHaRM ...` names for Alexa discovery.
+Scenes are **observe-only by default** and do not affect existing Alexa
+Routines, Cloud exposure, or the legacy voice router.
 
-**Since v0.2.0a3:** Every room's configuration screen has an optional
-multi-select **Alexa: Echo devices assigned to this TV (voice events)**.
-Choose the Echo voice-event entities exposed by Alexa Devices; an Echo
-cannot be assigned to multiple CHaRM rooms. The assignment is persisted. **Voice control is disabled until each room
-explicitly opts into Phase 2**; keep untested rooms observe-only. For the Bar pilot choose
-`event.office_echo_voice_event` (Office Echo), not
-`media_player.office_echo`.
+Assign one or more `event.*_voice_event` entities to a TV room in the GUI.
+One Echo cannot be assigned to multiple CHaRM rooms. A selected mapping
+persists across restart, but alone does **not** enable live control.
 
-See **[Alexa Phase 1: scene inventory, Echo assignment and safe tests](docs/ALEXA_PHASE1.md)**.
+See [Phase 1: scene inventory and Echo assignment](docs/ALEXA_PHASE1.md).
+Phase 2 requires separate per-room live-control opt-in as described below.
 
 ## Alexa Phase 2 — opt-in Bar-only pilot (v0.2.0a4)
 
@@ -112,9 +104,9 @@ script IDs, names, and Cloud exposure remain untouched.
 
 Scenes remain observe-only **until a specific CHaRM room enables**
 **Alexa: Enable live voice control for this TV** in its configuration.
-A room also needs one or more Alexa Devices \`event.*_voice_event\` selections.
+A room also needs one or more Alexa Devices `event.*_voice_event` selections.
 For the initial pilot **only enable Bar**, with
-\`event.office_echo_voice_event\`.
+`event.office_echo_voice_event`.
 
 Live voice scene activation enqueues a background room-attribution request:
 the eight-second deadline, five-second event lookback, serialized queue,
@@ -145,7 +137,7 @@ Keep those existing Alexa Routines and scripts in place.
 - Physical remote button interception and reassignment; built-in Guide and
   number buttons remain dependent on manufacturer/OS/Channels Button Detector.
 - Automatic import of channel lineup/favorites from a Channels DVR server.
-- Active Alexa/Echo room routing, automatic sleep-idle cleanup, persistent last channel,
+- Broad live Alexa migration of existing production Apple TV rooms, automatic sleep-idle cleanup,
   MQTT companion telemetry, wizard-style CEC probing, install via Marketplace.
 - Fully automated integration/hardware tests and a signed public release.
 
