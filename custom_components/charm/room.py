@@ -131,7 +131,10 @@ class CharmRoom:
             "alexa_echo_events": list(
                 self.config.get(CONF_ALEXA_ECHO_EVENTS) or []
             ),
-            "alexa_voice_routing": "observe_only",
+            "alexa_voice_routing": (
+                "pilot_live" if self.config.get("alexa_live_enabled", False)
+                else "observe_only"
+            ),
             "is_on": self.is_on,
             "power_quality": self.quality,
             "tune_status": self.tune_status,
