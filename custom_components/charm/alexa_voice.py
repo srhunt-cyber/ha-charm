@@ -1,0 +1,202 @@
+"""Room-aware Alexa scene dispatcher (opt-in migration of proven YAML router).
+
+Scenes are global; Alexa scenes do not include source Echo IDs. Correlate with
+Alexa Devices' event.*_voice_event state timestamps just as the existing
+whole_house_tv router does. Never call the legacy router from this module.
+
+Legacy 2026-11-21 rules retained: 5s early-event lookback, 8s deadline,
+1s candidate/confirmation settling, queued requests, replay rejection,
+competing-Echo rejection and single dispatch per scene.
+"""
+from __future__ import annotations
+
+import asyncio
+from collections import deque
+from datetime import datetime
+import logging
+import time
+from typing import Any
+
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import CONF_ALEXA_ECHO_EVENTS, DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+DEADLINE = 8.0
+LOOKBACK = 5.0
+SETTLE = 1.0
+MAX_QUEUED = 10
+EVENT = "charm_alexa_route_result"
+STORE_KEY = "charm_alexa_consumed_events"
+
+
+def parse_event_epoch(value: str) -> float | None:
+    """Alexa Devices voice event state is a timestamp, not a routine ID."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed: datetime | None = dt_util.parse_datetime(value)
+        if parsed is None or parsed.tzinfo is None:
+            return None
+        return parsed.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+class AlexaVoiceRouter:
+    """One household-wide serial router, with a per-room live-control gate."""
+
+    def __init__(self, hass: Any) -> None:
+        self.hass = hass
+        self._lock = asyncio.Lock()
+        self._pending = 0
+        self._consumed: deque[str] = deque(maxlen=128)
+        self._store = Store(hass, 1, STORE_KEY)
+
+    async def async_load(self) -> None:
+        saved = await self._store.async_load() or {}
+        self._consumed.extend(
+            item for item in saved.get("consumed", [])[-128:]
+            if isinstance(item, str)
+        )
+
+    def _candidates(self, requested: float, current: float) -> dict[str, str]:
+        """Observe ALL Alexa Devices Echoes, not only mapped/live rooms.
+
+        An unrelated fresh Echo must cause an ambiguity, never be ignored
+        while a different Echo happens to be assigned to this TV.
+        """
+        registry = er.async_get(self.hass)
+        consumed = set(self._consumed)
+        found: dict[str, str] = {}
+        for entity in registry.entities.values():
+            name = entity.entity_id
+            if (entity.platform != "alexa_devices"
+                    or not name.startswith("event.")
+                    or not name.endswith("_voice_event")):
+                continue
+            state = self.hass.states.get(name)
+            if state is None:
+                continue
+            stamp = parse_event_epoch(state.state)
+            if stamp is None or not (requested - LOOKBACK <= stamp <=
+                                      min(current + 1, requested + DEADLINE)):
+                continue
+            signature = f"{name}|{state.state}"
+            if signature not in consumed:
+                found[name] = signature
+        return found
+
+    def _room_for_echo(self, entity_id: str) -> tuple[str, Any] | None:
+        rooms = self.hass.data[DOMAIN]["rooms"]
+        matches = [
+            (room_id, room) for room_id, room in rooms.items()
+            if entity_id in room.config.get(CONF_ALEXA_ECHO_EVENTS, [])
+        ]
+        return matches[0] if len(matches) == 1 else None
+
+    def _result(self, status: str, intent: Any, **details: Any) -> None:
+        data = {
+            "status": status, "intent": intent.name, "key": intent.key,
+            **details,
+        }
+        self.hass.bus.async_fire(EVENT, data)
+        if status == "routed":
+            _LOGGER.info("CHaRM voice %s: %s", status, data)
+        else:
+            _LOGGER.warning("CHaRM voice %s: %s", status, data)
+
+    async def async_route(self, intent: Any, requested: float) -> None:
+        """Run asynchronously after a scene returns to Alexa.
+
+        A late or concurrent voice request fails closed. The legacy router
+        and legacy Alexa scenes/scripts are never invoked.
+        """
+        if self._pending >= MAX_QUEUED:
+            self._result("queue_full", intent)
+            return
+        self._pending += 1
+        try:
+            async with self._lock:
+                if time.time() - requested >= DEADLINE:
+                    self._result("stale_queue", intent)
+                    return
+                matched: dict[str, str] = {}
+                while time.time() - requested < DEADLINE - SETTLE:
+                    await asyncio.sleep(SETTLE)
+                    matched = self._candidates(requested, time.time())
+                    if not matched:
+                        continue
+                    # One settling observation, as in the existing package.
+                    await asyncio.sleep(SETTLE)
+                    matched = self._candidates(requested, time.time())
+                    if len(matched) != 1:
+                        self._result("ambiguous_echo", intent,
+                                     candidates=sorted(matched))
+                        return
+                    break
+
+                if len(matched) != 1:
+                    self._result("no_echo", intent)
+                    return
+                echo, signature = next(iter(matched.items()))
+                selected = self._room_for_echo(echo)
+                if selected is None:
+                    self._result("unmapped_echo", intent, echo=echo)
+                    return
+                room_id, room = selected
+                if not room.config.get("alexa_live_enabled", False):
+                    self._result("room_observe_only", intent, echo=echo,
+                                 room=room_id)
+                    return
+
+                # A favorite can have different live channel numbers in each
+                # room. Never guess a default for a missing room favorite.
+                if intent.kind == "favorite" and room_id not in dict(intent.room_channels):
+                    self._result("favorite_not_in_room", intent, room=room_id)
+                    return
+
+                # Consume before sending the command, so a second invocation
+                # cannot route the same Echo event even if the TV is slow.
+                self._consumed.append(signature)
+                await self._store.async_save({"consumed": list(self._consumed)})
+                self._result("dispatching", intent, room=room_id, echo=echo)
+                try:
+                    await self._dispatch(room, room_id, intent)
+                except Exception as exc:
+                    self._result("command_failed", intent, room=room_id,
+                                 error=str(exc))
+                    return
+                self._result("routed", intent, room=room_id, echo=echo)
+        finally:
+            self._pending -= 1
+
+    @staticmethod
+    async def _dispatch(room: Any, room_id: str, intent: Any) -> None:
+        """One CHaRM action; room.py owns platform-specific HDMI/Channels timing."""
+        action = intent.action
+        if intent.kind == "favorite":
+            await room.async_tune(dict(intent.room_channels)[room_id])
+        elif action == "tv_on":
+            await room.async_watch()  # Historical TV On resumes last live channel.
+        elif action == "tv_off":
+            await room.async_power_off()
+        elif action in ("volume_up", "volume_down", "mute"):
+            await room.async_volume(action)
+        elif action == "guide":
+            await room.async_guide()
+        elif action in ("app_netflix", "app_prime_video"):
+            await room.async_launch_app(
+                "Netflix" if action == "app_netflix" else "Prime Video"
+            )
+        elif action in (
+            "play", "pause", "channel_up", "channel_down", "skip_forward",
+            "skip_backward", "home", "back", "up", "down", "left", "right",
+            "select",
+        ):
+            # Never use play_pause for the explicit Play/Pause voice intents.
+            await room.async_send_key(action)
+        else:
+            raise ValueError(f"Unrecognized CHaRM voice action: {action}")
