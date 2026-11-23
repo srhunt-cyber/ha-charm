@@ -233,3 +233,15 @@ opens CHaRM's configuration entries. Confirm desktop header unchanged.
 If iOS still shows an old header, refresh/reload the app's frontend
 asset after installing the new development branch. Hardware layout
 validation is still pending.
+
+## Alexa Phase 1 publisher (v0.2.0a2)
+
+This build includes an **opt-in, observe-only** scene inventory for one
+global favorite per name plus six TV controls; it does not change
+existing Alexa behavior. To test safely, enable **Create household
+Alexa scenes (observe-only pilot)** on the Bar room only,
+find the created `scene.*` entities, and activate one while
+listening for the `charm_alexa_intent_observed` event. No
+TV should change. Do not replace existing production Alexa Routines.
+See [Alexa Phase 1](ALEXA_PHASE1.md) for full setup, caveats, and
+the required Bar Echo router validation before live voice control.

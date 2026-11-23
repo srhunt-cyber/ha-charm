@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0-alpha.1 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a2 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -81,12 +81,26 @@ the client IP and launching Channels at least once.
 No Android monitoring bridge is required. Your local Channels app and native
 HA streamer integrations must already be working.
 
+## Alexa scenes — Phase 1, observe-only
+
+**New in v0.2.0a2:** A room can opt in to publishing one **household-wide**
+set of Home Assistant scenes for configured favorite channels plus six TV
+controls (on/off, volume up/down, explicit play/pause intents). This
+is an **observe-only developer pilot**: scene activation emits a diagnostic
+`charm_alexa_intent_observed` event, **not** a TV command. It does not
+change existing Alexa routines, Nabu Casa exposure, Echo routing, or
+production automations. The Bar pilot will only dispatch live TV
+commands after the existing router has an explicitly verified Bar Echo
+mapping and a guarded CHaRM adapter.
+
+See **[Alexa Phase 1: scene inventory and safe tests](docs/ALEXA_PHASE1.md)**.
+
 ## Outside the initial alpha
 
 - Physical remote button interception and reassignment; built-in Guide and
   number buttons remain dependent on manufacturer/OS/Channels Button Detector.
 - Automatic import of channel lineup/favorites from a Channels DVR server.
-- Alexa/Echo room routing, automatic sleep-idle cleanup, persistent last channel,
+- Active Alexa/Echo room routing, automatic sleep-idle cleanup, persistent last channel,
   MQTT companion telemetry, wizard-style CEC probing, install via Marketplace.
 - Fully automated integration/hardware tests and a signed public release.
 

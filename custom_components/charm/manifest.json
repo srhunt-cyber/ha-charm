@@ -1,7 +1,7 @@
 {
   "domain": "charm",
   "name": "CHaRM",
-  "version": "0.2.0a1",
+  "version": "0.2.0a2",
   "documentation": "https://github.com/srhunt-cyber/ha-charm",
   "issue_tracker": "https://github.com/srhunt-cyber/ha-charm/issues",
   "codeowners": [
@@ -12,7 +12,8 @@
     "http",
     "frontend",
     "panel_custom",
-    "websocket_api"
+    "websocket_api",
+    "scene"
   ],
   "requirements": [],
   "integration_type": "hub",

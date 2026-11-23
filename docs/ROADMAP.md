@@ -81,3 +81,23 @@ The first two steps are release-safety gates; Alexa testing may overlap
 with the Bar Sony validation. Provider expansion is not a dependency of
 voice integration: all invocations should use CHaRM's existing
 `charm.tune`/`charm.watch` service API.
+
+## Alexa Phase 1 scene inventory (v0.2.0a2, draft branch)
+
+- [x] Build a pure, deterministic **global** favorite catalog with
+  per-room channel hints; exclude ambiguous favorites.
+- [x] Add a single opt-in **scene publisher** per CHaRM household;
+  include six global voice control entities.
+- [x] Activate scenes in **observe-only** mode with no TV action;
+  emit `charm_alexa_intent_observed` for safe manual validation.
+- [x] Document separate Nabu Casa exposure and Alexa Routines;
+  preserve existing production voice scripts and assignments.
+- [ ] Verify scene registration and Alexa discovery on real HA/iPhone.
+- [ ] Read **current live** router YAML and validate Bar Echo source.
+- [ ] Add Bar-only, exactly-one-command router→CHaRM adapter;
+  test routing without changing Family/Media/Walkout.
+- [ ] Add and hardware-test explicit non-toggle CHaRM Play and Pause.
+- [ ] Consider expanding active routing to other rooms after guard tests.
+
+See [Alexa Phase 1](ALEXA_PHASE1.md) and
+[issue #6](https://github.com/srhunt-cyber/ha-charm/issues/6).

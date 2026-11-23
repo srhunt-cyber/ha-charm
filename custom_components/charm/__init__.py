@@ -143,6 +143,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         await _register_panel(hass)
+        # A single opted-in scene publisher exposes global favorites.
+        # Each newly added room can contribute favorites to that catalog.
+        manager = hass.data[DOMAIN].get("alexa_scene_manager")
+        if manager is not None:
+            await manager.async_refresh()
     except Exception:
         rooms.pop(room_id, None)
         raise
@@ -153,5 +158,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload only the selected room; other remotes stay active."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
-        hass.data[DOMAIN]["rooms"].pop(slugify(str(entry.data[CONF_NAME])), None)
+        data = hass.data[DOMAIN]
+        data["rooms"].pop(slugify(str(entry.data[CONF_NAME])), None)
+        manager = data.get("alexa_scene_manager")
+        if manager is not None and manager.entry_id == entry.entry_id:
+            # The scene platform was unloaded with its publishing entry.
+            # A future opted-in publisher can now claim the household scenes.
+            data.pop("alexa_scene_manager", None)
+        elif manager is not None:
+            await manager.async_refresh()
     return unloaded

@@ -14,6 +14,7 @@ from .const import (
     CONF_AUDIO_ENTITY,
     CONF_ANDROID_ADB_MEDIA,
     CONF_ADB_NAVIGATION,
+    CONF_ALEXA_SCENES,
     CONF_APPLE_POST_TUNE_GUARD_SECONDS,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
@@ -105,6 +106,7 @@ def _schema(
         selector.EntitySelectorConfig(domain=["remote", "media_player"])
     ))
     required(CONF_ADB_NAVIGATION, bool, False)
+    required(CONF_ALEXA_SCENES, bool, False)
     required(CONF_POWER_MODE, vol.In(POWER_MODES), POWER_HYBRID)
     required(CONF_UNAVAILABLE_IS_OFF, bool, False)
     required(
@@ -189,6 +191,11 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 for entry in self._async_current_entries()
             ):
                 errors = {"base": "already_configured"}
+            if not errors and user_input.get(CONF_ALEXA_SCENES, False) and any(
+                {**entry.data, **entry.options}.get(CONF_ALEXA_SCENES, False)
+                for entry in self._async_current_entries()
+            ):
+                errors = {"base": "alexa_publisher_exists"}
             if not errors:
                 user_input[CONF_NAME] = name
                 await self.async_set_unique_id(room_id)
@@ -233,6 +240,11 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                     )
                     if bound == merged[CONF_STREAMER_MEDIA]:
                         errors = {"base": "already_configured"}
+                        break
+                    if merged.get(CONF_ALEXA_SCENES, False) and {
+                        **other.data, **other.options
+                    }.get(CONF_ALEXA_SCENES, False):
+                        errors = {"base": "alexa_publisher_exists"}
                         break
             if errors:
                 return self.async_show_form(
