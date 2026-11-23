@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.storage import Store
 from homeassistant.util import slugify
 
 from .const import (
@@ -139,6 +140,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     room = CharmRoom(
         hass, room_id, entry.entry_id, {**entry.data, **entry.options}
     )
+    # Restore a room's last successful LIVE channel across HA restarts.
+    # This replaces legacy input_text.tv_*_last_live_channel helpers without
+    # depending on the user's existing YAML or a fixed room name.
+    store = Store(hass, 1, f"charm_room_{entry.entry_id}_playback")
+    saved = await store.async_load() or {}
+    try:
+        previous = saved.get("last_channel", "")
+        room.last_channel = normalize_channel(previous) if previous else None
+    except (ValueError, TypeError, AttributeError):
+        _LOGGER.warning("CHaRM %s: ignoring invalid restored channel", room_id)
+    room._last_channel_store = store
     rooms[room_id] = room
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
