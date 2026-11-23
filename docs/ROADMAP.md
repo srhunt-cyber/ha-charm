@@ -101,3 +101,18 @@ voice integration: all invocations should use CHaRM's existing
 
 See [Alexa Phase 1](ALEXA_PHASE1.md) and
 [issue #6](https://github.com/srhunt-cyber/ha-charm/issues/6).
+
+## Alexa Phase 1 — Echo-to-room configuration (v0.2.0a3)
+
+- [x] Add per-room, multi-select **Alexa Devices voice-event**
+  source assignment in Home Assistant CHaRM config/options GUI.
+- [x] Verify registered source integration and correct
+  `event.*_voice_event` format, reject duplicate assigned sources
+  across all CHaRM rooms, allow several distinct Echos per TV.
+- [x] Preserve saved mappings when a room reloads; allow GUI removal.
+- [x] Keep the assignment **observe-only** until a tested router adapter
+  can enforce fresh, unique Echo attribution and exactly-once commands.
+- [ ] Validate on the user's actual HA with
+  `event.office_echo_voice_event` → Bar; confirm persistence and UI.
+- [ ] Perform Bar-only active voice routing pilot in a later build,
+  leaving the existing working production Alexa paths intact.

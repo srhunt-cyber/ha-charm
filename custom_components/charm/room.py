@@ -16,6 +16,7 @@ from .const import (
     CONF_AUDIO_ENTITY,
     CONF_ANDROID_ADB_MEDIA,
     CONF_ADB_NAVIGATION,
+    CONF_ALEXA_ECHO_EVENTS,
     CONF_CEC_ONLY,
     CONF_DEFAULT_CHANNEL,
     CONF_FAVORITES,
@@ -127,6 +128,10 @@ class CharmRoom:
             "audio_entity": self.config.get(CONF_AUDIO_ENTITY, ""),
             "android_adb_launcher": bool(self.config.get(CONF_ANDROID_ADB_MEDIA)),
             "adb_navigation": bool(self.config.get(CONF_ADB_NAVIGATION, False)),
+            "alexa_echo_events": list(
+                self.config.get(CONF_ALEXA_ECHO_EVENTS) or []
+            ),
+            "alexa_voice_routing": "observe_only",
             "is_on": self.is_on,
             "power_quality": self.quality,
             "tune_status": self.tune_status,

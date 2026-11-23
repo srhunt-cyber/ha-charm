@@ -7,7 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.helpers import selector
+from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.util import slugify
 
 from .const import (
@@ -15,6 +15,7 @@ from .const import (
     CONF_ANDROID_ADB_MEDIA,
     CONF_ADB_NAVIGATION,
     CONF_ALEXA_SCENES,
+    CONF_ALEXA_ECHO_EVENTS,
     CONF_APPLE_POST_TUNE_GUARD_SECONDS,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
@@ -45,6 +46,7 @@ from .const import (
     STREAMER_TYPES,
 )
 from .favorites import normalize_channel, normalize_client_ip, parse_favorites
+from .alexa_echo_mapping import validate_echo_assignments
 
 
 def _schema(
@@ -107,6 +109,13 @@ def _schema(
     ))
     required(CONF_ADB_NAVIGATION, bool, False)
     required(CONF_ALEXA_SCENES, bool, False)
+    # Select actual Alexa Devices VOICE EVENT entities, not the Echo media
+    # player; multiple source Echos may intentionally target one TV.
+    optional(CONF_ALEXA_ECHO_EVENTS, selector.EntitySelector(
+        selector.EntitySelectorConfig(
+            domain="event", integration="alexa_devices", multiple=True,
+        )
+    ))
     required(CONF_POWER_MODE, vol.In(POWER_MODES), POWER_HYBRID)
     required(CONF_UNAVAILABLE_IS_OFF, bool, False)
     required(
@@ -169,6 +178,36 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
     return {}
 
 
+def _validate_alexa_room_assignments(
+    hass: Any,
+    candidate: dict[str, Any],
+    other_entries: list[Any],
+) -> dict[str, str]:
+    """Reject unregistered/wrong-integration voice events and shared Echos.
+
+    The integration's multiple-entity selector keeps normal user input
+    constrained to Alexa Devices, and the HA registry provides an independent
+    server-side check. No Alexa action is dispatched by this configuration.
+    """
+    selected = candidate.get(CONF_ALEXA_ECHO_EVENTS, [])
+    registry = er.async_get(hass)
+    platforms = {
+        entity_id: (
+            entry.platform if (entry := registry.async_get(entity_id)) else None
+        )
+        for entity_id in selected
+        if isinstance(entity_id, str)
+    } if isinstance(selected, (list, tuple)) else {}
+    other_assignments = [
+        {**entry.data, **entry.options}.get(CONF_ALEXA_ECHO_EVENTS, [])
+        for entry in other_entries
+    ]
+    error = validate_echo_assignments(
+        selected, other_assignments, platforms
+    )
+    return {"base": error} if error is not None else {}
+
+
 class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Add an arbitrary number of rooms; unique room and streamer per entry."""
 
@@ -196,6 +235,10 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 for entry in self._async_current_entries()
             ):
                 errors = {"base": "alexa_publisher_exists"}
+            if not errors:
+                errors = _validate_alexa_room_assignments(
+                    self.hass, user_input, self._async_current_entries()
+                )
             if not errors:
                 user_input[CONF_NAME] = name
                 await self.async_set_unique_id(room_id)
@@ -228,6 +271,11 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                 CONF_FAVORITES,
             ):
                 merged[key] = user_input.get(key, "")
+            # Multiple-entity selectors can omit the key when cleared.
+            # Don't keep a stale Office -> Bar assignment after removing it.
+            merged[CONF_ALEXA_ECHO_EVENTS] = user_input.get(
+                CONF_ALEXA_ECHO_EVENTS, []
+            )
             errors = _validate(merged)
             # An edit must not let two independently configured rooms point
             # at the same streaming media player.
@@ -246,6 +294,14 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                     }.get(CONF_ALEXA_SCENES, False):
                         errors = {"base": "alexa_publisher_exists"}
                         break
+            if not errors:
+                others = [
+                    entry for entry in self.hass.config_entries.async_entries(DOMAIN)
+                    if entry.entry_id != self.config_entry.entry_id
+                ]
+                errors = _validate_alexa_room_assignments(
+                    self.hass, merged, others
+                )
             if errors:
                 return self.async_show_form(
                     step_id="init", data_schema=_schema(merged, show_name=False),

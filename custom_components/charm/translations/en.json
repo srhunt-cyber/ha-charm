@@ -25,7 +25,8 @@
           "remote_profile": "Navigation remote command type (not ADB)",
           "android_adb_media": "Optional ADB app-launch remote (separate integration)",
           "adb_navigation": "Use ADB for navigation (auto-switches on key errors)",
-          "alexa_scenes": "Create household Alexa scenes (observe-only pilot)"
+          "alexa_scenes": "Create household Alexa scenes (observe-only pilot)",
+          "alexa_echo_events": "Alexa: Echo devices assigned to this TV (voice events)"
         },
         "data_description": {
           "tv_entity": "For built-in Android/Google TV, leave blank; CHaRM uses the selected TV playback media player for power/status. For external streaming devices, you can choose the separate television.",
@@ -42,7 +43,8 @@
           "android_adb_media": "Only for Android/Google TV rooms where opening Channels via the normal navigation integration does not work. A Google Play Store app-launch change affects some Sony, Shield, Chromecast/Google TV Streamer, Xiaomi and other devices regardless of age. After setting up HA's separate Android Debug Bridge integration, select its remote (e.g., remote.bar_bar_sony_tv) or ADB media player here. Not needed for Apple TV.",
           "streamer_remote": "Choose the everyday remote that handles Up/Down/OK/Home. For the Sony Bar example this belongs to Android TV Remote. Do NOT choose the Android Debug Bridge remote in this field.",
           "adb_navigation": "Usually leave off: if the normal Android TV Remote rejects a navigation key and you configured an ADB launcher above, CHaRM retries with ADB and automatically saves this checkbox after the ADB command succeeds. Enable manually only when the normal remote silently ignores arrows/OK. Does not affect Apple TV.",
-          "alexa_scenes": "Optional, off by default. Enable in ONE CHaRM room to create one household scene per favorite (across all configured rooms), plus six TV control scenes. These scenes are OBSERVE-ONLY for this build: activating them logs an intent but DOES NOT control a TV or call your Alexa router. CHaRM never exposes them to Alexa automatically."
+          "alexa_scenes": "Optional, off by default. Enable in ONE CHaRM room to create one household scene per favorite (across all configured rooms), plus six TV control scenes. These scenes are OBSERVE-ONLY for this build: activating them logs an intent but DOES NOT control a TV or call your Alexa router. CHaRM never exposes them to Alexa automatically.",
+          "alexa_echo_events": "Choose one or more Echo voice-event entities supplied by the Alexa Devices integration (for example, Office Echo Voice event). Do NOT select the Echo media_player entity. Each Echo can belong to only one CHaRM room. For this build, assignments are SAVED but OBSERVE-ONLY: they do not change your working Alexa routines or trigger TV control."
         }
       }
     },
@@ -55,7 +57,10 @@
       "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field.",
       "adb_android_only": "Android ADB launcher only applies to Android TV rooms.",
       "adb_navigation_needs_launcher": "To use ADB navigation, first select an Android Debug Bridge launcher entity. Not available on Apple TV.",
-      "alexa_publisher_exists": "Another CHaRM room already publishes household Alexa scenes. Enable this in only one room; its scenes include favorites from ALL rooms."
+      "alexa_publisher_exists": "Another CHaRM room already publishes household Alexa scenes. Enable this in only one room; its scenes include favorites from ALL rooms.",
+      "alexa_echo_invalid": "Choose registered Alexa Devices event.*_voice_event entities, not Echo media players. Confirm the Alexa Devices integration is running.",
+      "alexa_echo_already_assigned": "One or more of these Echo devices are already assigned to another CHaRM room. Each Echo can control only one room.",
+      "alexa_echo_duplicate_selection": "The same Echo was selected more than once. Remove the duplicate selection."
     }
   },
   "options": {
@@ -82,7 +87,11 @@
           "remote_profile": "Navigation remote command type (not ADB)",
           "android_adb_media": "Optional ADB app-launch remote (separate integration)",
           "adb_navigation": "Use ADB for navigation (auto-switches on key errors)",
-          "alexa_scenes": "Create household Alexa scenes (observe-only pilot)"
+          "alexa_scenes": "Create household Alexa scenes (observe-only pilot)",
+          "alexa_echo_events": "Alexa: Echo devices assigned to this TV (voice events)"
+        },
+        "data_description": {
+          "alexa_echo_events": "Choose one or more Echo voice-event entities supplied by the Alexa Devices integration (for example, Office Echo Voice event). Do NOT select the Echo media_player entity. Each Echo can belong to only one CHaRM room. For this build, assignments are SAVED but OBSERVE-ONLY: they do not change your working Alexa routines or trigger TV control."
         }
       }
     },
@@ -94,7 +103,10 @@
       "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field.",
       "adb_android_only": "Android ADB launcher only applies to Android TV rooms.",
       "adb_navigation_needs_launcher": "To use ADB navigation, first select an Android Debug Bridge launcher entity. Not available on Apple TV.",
-      "alexa_publisher_exists": "Another CHaRM room already publishes household Alexa scenes. Enable this in only one room; its scenes include favorites from ALL rooms."
+      "alexa_publisher_exists": "Another CHaRM room already publishes household Alexa scenes. Enable this in only one room; its scenes include favorites from ALL rooms.",
+      "alexa_echo_invalid": "Choose registered Alexa Devices event.*_voice_event entities, not Echo media players. Confirm the Alexa Devices integration is running.",
+      "alexa_echo_already_assigned": "One or more of these Echo devices are already assigned to another CHaRM room. Each Echo can control only one room.",
+      "alexa_echo_duplicate_selection": "The same Echo was selected more than once. Remove the duplicate selection."
     }
   }
 }

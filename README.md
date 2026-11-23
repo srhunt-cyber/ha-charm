@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a2 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a3 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -83,7 +83,7 @@ HA streamer integrations must already be working.
 
 ## Alexa scenes — Phase 1, observe-only
 
-**New in v0.2.0a2:** A room can opt in to publishing one **household-wide**
+**Alexa Phase 1 (v0.2.0a2+):** A room can opt in to publishing one **household-wide**
 set of Home Assistant scenes for configured favorite channels plus six TV
 controls (on/off, volume up/down, explicit play/pause intents). This
 is an **observe-only developer pilot**: scene activation emits a diagnostic
@@ -93,7 +93,15 @@ production automations. The Bar pilot will only dispatch live TV
 commands after the existing router has an explicitly verified Bar Echo
 mapping and a guarded CHaRM adapter.
 
-See **[Alexa Phase 1: scene inventory and safe tests](docs/ALEXA_PHASE1.md)**.
+**New in v0.2.0a3:** Every room's configuration screen has an optional
+multi-select **Alexa: Echo devices assigned to this TV (voice events)**.
+Choose the Echo voice-event entities exposed by Alexa Devices; an Echo
+cannot be assigned to multiple CHaRM rooms. The assignment is persisted,
+but **voice commands do not yet control TVs**. For the Bar pilot choose
+`event.office_echo_voice_event` (Office Echo), not
+`media_player.office_echo`.
+
+See **[Alexa Phase 1: scene inventory, Echo assignment and safe tests](docs/ALEXA_PHASE1.md)**.
 
 ## Outside the initial alpha
 

@@ -605,3 +605,26 @@ def test_apple_room_never_autoswitches_even_with_keycode_error():
     with pytest.raises(Exception, match="RemoteKeyCode"):
         asyncio.run(room.async_send_key("down"))
     assert hass.config_entries.updates == []
+
+
+def test_alexa_echo_mapping_is_room_local_and_observe_only():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    bar = CharmRoom(hass, "bar", "bar_e", {
+        "name": "Bar",
+        "streamer_type": "integrated_android_tv",
+        "streamer_media": "media_player.basement_bar",
+        "streamer_remote": "remote.basement_bar_sony_xbr_49x800h",
+        "alexa_echo_events": ["event.office_echo_voice_event"],
+    })
+    other = CharmRoom(hass, "other", "other_e", {
+        "name": "Other",
+        "streamer_type": "android_tv",
+        "streamer_media": "media_player.other",
+        "streamer_remote": "remote.other",
+    })
+    assert bar.as_dict()["alexa_echo_events"] == ["event.office_echo_voice_event"]
+    assert bar.as_dict()["alexa_voice_routing"] == "observe_only"
+    assert other.as_dict()["alexa_echo_events"] == []
+    assert other.as_dict()["alexa_voice_routing"] == "observe_only"
+    assert hass.services.calls == []

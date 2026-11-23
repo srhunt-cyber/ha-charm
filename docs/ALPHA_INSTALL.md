@@ -245,3 +245,17 @@ listening for the `charm_alexa_intent_observed` event. No
 TV should change. Do not replace existing production Alexa Routines.
 See [Alexa Phase 1](ALEXA_PHASE1.md) for full setup, caveats, and
 the required Bar Echo router validation before live voice control.
+
+## Alexa Echo-to-room selection (v0.2.0a3)
+
+The existing CHaRM **Configure** screen now includes
+**Alexa: Echo devices assigned to this TV (voice events)** — a
+multi-select listing Alexa Devices `event.*_voice_event` entities.
+Choose **Office Echo Voice event** in the **Bar** room to save
+`event.office_echo_voice_event`. One Echo can be assigned to
+one room only; multiple distinct Echos may point to one room.
+The persisted mapping is **observe-only** in this alpha:
+it does not invoke TV actions or replace the production Alexa router.
+The global **Create household Alexa scenes (observe-only pilot)**
+checkbox is an independent setting and remains off by default.
+See [Alexa Phase 1](ALEXA_PHASE1.md#assign-echo-sources-in-the-charm-gui-v020a3).

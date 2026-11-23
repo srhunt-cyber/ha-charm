@@ -15,6 +15,7 @@ CONF_CHANNELS_IP = "channels_ip"
 CONF_ANDROID_ADB_MEDIA = "android_adb_media"
 CONF_ADB_NAVIGATION = "adb_navigation"
 CONF_ALEXA_SCENES = "alexa_scenes"
+CONF_ALEXA_ECHO_EVENTS = "alexa_echo_events"
 CONF_CHANNELS_APP = "channels_app"
 CONF_CHANNELS_SCHEME = "channels_scheme"
 CHANNELS_SCHEMES = ("channels", "channels-beta")
