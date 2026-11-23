@@ -17,15 +17,17 @@ def room(favorites):
     return SimpleNamespace(favorites=favorites)
 
 
-def test_six_control_scenes_with_no_rooms():
+def test_legacy_parity_control_scenes_with_no_rooms():
     entries, conflicts = module.build_voice_catalog({})
     assert conflicts == ()
-    assert len(entries) == 6
-    assert [entry.name for entry in entries] == [
+    assert len(entries) == 21
+    assert [entry.name for entry in entries[:6]] == [
         "CHaRM TV On", "CHaRM TV Off",
         "CHaRM Volume Up", "CHaRM Volume Down",
         "CHaRM Pause TV", "CHaRM Play TV",
     ]
+    assert "CHaRM Channels Guide" in [entry.name for entry in entries]
+    assert "CHaRM Channel Up" in [entry.name for entry in entries]
 
 
 def test_one_global_favorite_per_name_across_rooms_with_distinct_numbers():
@@ -36,11 +38,11 @@ def test_one_global_favorite_per_name_across_rooms_with_distinct_numbers():
     }
     entries, conflicts = module.build_voice_catalog(rooms)
     assert conflicts == ()
-    assert len(entries) == 8
+    assert len(entries) == 23
     nbc = next(entry for entry in entries if entry.name == "CHaRM Watch NBC 5")
     assert nbc.room_channels == (("bar", "5.1"), ("kitchen", "505"))
     assert nbc.action == "tune"
-    assert all(entry.kind == "control" for entry in entries[-6:])
+    assert all(entry.kind == "control" for entry in entries[-21:])
 
 
 def test_stable_identity_when_rooms_reordered_or_favorite_label_case_changes():
