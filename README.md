@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a3 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a4 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -93,15 +93,52 @@ production automations. The Bar pilot will only dispatch live TV
 commands after the existing router has an explicitly verified Bar Echo
 mapping and a guarded CHaRM adapter.
 
-**New in v0.2.0a3:** Every room's configuration screen has an optional
+**Since v0.2.0a3:** Every room's configuration screen has an optional
 multi-select **Alexa: Echo devices assigned to this TV (voice events)**.
 Choose the Echo voice-event entities exposed by Alexa Devices; an Echo
-cannot be assigned to multiple CHaRM rooms. The assignment is persisted,
-but **voice commands do not yet control TVs**. For the Bar pilot choose
+cannot be assigned to multiple CHaRM rooms. The assignment is persisted. **Voice control is disabled until each room
+explicitly opts into Phase 2**; keep untested rooms observe-only. For the Bar pilot choose
 `event.office_echo_voice_event` (Office Echo), not
 `media_player.office_echo`.
 
 See **[Alexa Phase 1: scene inventory, Echo assignment and safe tests](docs/ALEXA_PHASE1.md)**.
+
+## Alexa Phase 2 — opt-in Bar-only pilot (v0.2.0a4)
+
+CHaRM now publishes **21 global control scenes** (including the six stable
+original scene identities) and **one global scene per configured favorite**.
+No hand-written scene YAML is needed. Existing Alexa Routines, legacy
+script IDs, names, and Cloud exposure remain untouched.
+
+Scenes remain observe-only **until a specific CHaRM room enables**
+**Alexa: Enable live voice control for this TV** in its configuration.
+A room also needs one or more Alexa Devices \`event.*_voice_event\` selections.
+For the initial pilot **only enable Bar**, with
+\`event.office_echo_voice_event\`.
+
+Live voice scene activation enqueues a background room-attribution request:
+the eight-second deadline, five-second event lookback, serialized queue,
+duplicate consumption, and competing-Echo rejection follow the November 21
+working YAML router. Events are correlated from the Alexa Devices integration;
+Alexa scenes do not supply the spoken Echo identity on their own. A successful
+match dispatches **one** room-specific CHaRM action, not the legacy script
+router. CHaRM-owned consumed signatures are persisted independently, so
+they do not modify the production Alexa router helper.
+
+Voice **TV On** resumes the last successfully tuned live channel (now
+persisted across HA restarts) or the room's configured default. Explicit
+Play/Pause are **not toggles**. Channels streaming/HDMI retry behavior is
+owned by the existing CHaRM room/channel adapter, not replicated in a new
+Alexa script.
+
+Additional scenes for Guide, mute, channels, transport, navigation, Netflix,
+and Prime Video are also generated. Hardware support for individual actions
+varies by room/provider.
+
+For setup and diagnostic events, see
+**[Alexa Phase 2 pilot guide](docs/ALEXA_PHASE2.md)**. This is a development
+pilot, not a verified replacement for production Family/Media/Walkout scripts.
+Keep those existing Alexa Routines and scripts in place.
 
 ## Outside the initial alpha
 
