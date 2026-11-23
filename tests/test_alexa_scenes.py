@@ -32,6 +32,12 @@ class DummyHass:
         self.data = {"charm": {"rooms": rooms or {}}}
         self.bus = DummyBus()
         self.service_calls = []
+        self.tasks = []
+
+    def async_create_task(self, coro, name=None):
+        task = asyncio.create_task(coro, name=name)
+        self.tasks.append(task)
+        return task
 
 
 def _load_scene():
@@ -234,6 +240,9 @@ def test_bar_voice_pilot_routes_only_bar_with_replay_guard():
         router = voice.AlexaVoiceRouter(hass)
         await router.async_load()
         await router.async_route(intent, time.time())
+        # Voice attribution must be released before slow TV/HDMI work.
+        assert not router._lock.locked()
+        await asyncio.gather(*hass.tasks)
         assert bar.calls == [("tune", "2.1")]
         assert family.calls == []
         assert hass.bus.events[-1][1]["status"] == "routed"
