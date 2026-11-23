@@ -171,3 +171,102 @@ def test_second_publisher_is_ignored_and_refresh_tracks_room_changes():
         cbs = next(entity for entity in added if entity._attr_name == "CHaRM Watch CBS 2")
         assert cbs.removed
     asyncio.run(run())
+
+
+
+def test_all_existing_voice_actions_have_stable_global_scene_names():
+    scene = _load_scene()
+    from importlib import import_module
+    catalog = import_module("charm_offline_voice_scenes.alexa_catalog")
+    intents, _ = catalog.build_voice_catalog({"bar": _room(("CBS 2", "2.1"))})
+    named = {intent.name: intent.action for intent in intents}
+    assert named["CHaRM Watch CBS 2"] == "tune"
+    assert named["CHaRM TV On"] == "tv_on"
+    assert named["CHaRM Pause TV"] == "pause"
+    assert named["CHaRM Play TV"] == "play"
+    assert named["CHaRM Channels Guide"] == "guide"
+    assert named["CHaRM Netflix"] == "app_netflix"
+    assert named["CHaRM Channel Up"] == "channel_up"
+    assert named["CHaRM Toggle Mute"] == "mute"
+    assert len({intent.key for intent in intents}) == len(intents)
+
+
+def test_bar_voice_pilot_routes_only_bar_with_replay_guard():
+    scene = _load_scene()
+    voice = importlib.import_module("charm_offline_voice_scenes.alexa_voice")
+    from datetime import datetime, timezone
+    import time
+
+    class BarRoom:
+        def __init__(self, live, event):
+            self.config = {
+                "alexa_live_enabled": live,
+                "alexa_echo_events": [event],
+            }
+            self.calls = []
+        async def async_tune(self, number):
+            self.calls.append(("tune", number))
+        async def async_send_key(self, key):
+            self.calls.append(("key", key))
+        async def async_watch(self):
+            self.calls.append(("watch",))
+        async def async_volume(self, action):
+            self.calls.append(("volume", action))
+
+    bar = BarRoom(True, "event.office_echo_voice_event")
+    family = BarRoom(False, "event.alexa_family_room_voice_event")
+    hass = DummyHass({"bar": bar, "family": family})
+    stamp = datetime.now(timezone.utc).isoformat()
+    event_state = types.SimpleNamespace(state=stamp)
+    hass.states = types.SimpleNamespace(get=lambda e: event_state if e == "event.office_echo_voice_event" else None)
+    hass.registry = {"a": types.SimpleNamespace(
+        entity_id="event.office_echo_voice_event", platform="alexa_devices"
+    )}
+    registry = sys.modules["homeassistant.helpers.entity_registry"]
+    registry.async_get = lambda h: types.SimpleNamespace(entities=h.registry)
+    intent = scene.VoiceIntent(
+        "favorite_abc", "CHaRM Watch CBS 2", "favorite", "tune",
+        (("bar", "2.1"), ("family", "2.1")),
+    )
+
+    async def run():
+        router = voice.AlexaVoiceRouter(hass)
+        await router.async_load()
+        await router.async_route(intent, time.time())
+        assert bar.calls == [("tune", "2.1")]
+        assert family.calls == []
+        assert hass.bus.events[-1][1]["status"] == "routed"
+        # Same voice event may not trigger an additional action.
+        assert router._candidates(time.time(), time.time()) == {}
+        assert list(router._consumed) == [f"event.office_echo_voice_event|{stamp}"]
+    asyncio.run(run())
+
+
+def test_voice_intents_use_non_toggle_commands_and_room_backend():
+    scene = _load_scene()
+    voice = importlib.import_module("charm_offline_voice_scenes.alexa_voice")
+    room = types.SimpleNamespace(calls=[])
+    async def key(value): room.calls.append(("key", value))
+    async def app(value): room.calls.append(("app", value))
+    async def vol(value): room.calls.append(("volume", value))
+    async def watch(): room.calls.append(("watch",))
+    room.async_send_key, room.async_launch_app = key, app
+    room.async_volume, room.async_watch = vol, watch
+
+    async def run():
+        for action in ("play", "pause", "channel_down", "select"):
+            await voice.AlexaVoiceRouter._dispatch(
+                room, "bar", scene.VoiceIntent(action, action, "control", action)
+            )
+        await voice.AlexaVoiceRouter._dispatch(
+            room, "bar", scene.VoiceIntent("tv_on", "TV On", "control", "tv_on")
+        )
+        await voice.AlexaVoiceRouter._dispatch(
+            room, "bar", scene.VoiceIntent("app_netflix", "Netflix", "control", "app_netflix")
+        )
+    asyncio.run(run())
+    assert room.calls == [
+        ("key", "play"), ("key", "pause"), ("key", "channel_down"),
+        ("key", "select"), ("watch",), ("app", "Netflix"),
+    ]
+    assert ("key", "play_pause") not in room.calls
