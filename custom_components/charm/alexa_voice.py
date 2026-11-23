@@ -21,7 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_ALEXA_ECHO_EVENTS, DOMAIN
+from .const import CONF_ALEXA_ECHO_EVENTS, CONF_ALEXA_LIVE_ENABLED, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 DEADLINE = 8.0
@@ -147,7 +147,7 @@ class AlexaVoiceRouter:
                     self._result("unmapped_echo", intent, echo=echo)
                     return
                 room_id, room = selected
-                if not room.config.get("alexa_live_enabled", False):
+                if not room.config.get(CONF_ALEXA_LIVE_ENABLED, False):
                     self._result("room_observe_only", intent, echo=echo,
                                  room=room_id)
                     return
