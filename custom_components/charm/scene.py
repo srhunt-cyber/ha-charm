@@ -1,9 +1,9 @@
 """Household Alexa scene publisher, safely disabled by default.
 
 Alexa does not provide the originating Echo to a Home Assistant scene.
-These scenes are OBSERVE-ONLY in Phase 1. They never call a TV or the
-existing production Alexa room router; that adapter needs a later tested
-opt-in change to the source-room router.
+Scenes are observe-only by default. An explicitly live-enabled room opts
+into CHaRM's own serial Echo attribution/router; existing Alexa TV scripts,
+Routines, entity IDs, and cloud exposure remain unchanged.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .alexa_catalog import VoiceIntent, build_voice_catalog
 from .const import CONF_ALEXA_SCENES, DOMAIN
+from .alexa_voice import AlexaVoiceRouter
+import time
 
 _LOGGER = logging.getLogger(__name__)
 OBSERVED_EVENT = "charm_alexa_intent_observed"
@@ -42,7 +44,12 @@ class CharmAlexaScene(Scene):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
-            "charm_voice_phase": "observe_only",
+            "charm_voice_phase": (
+                "pilot_live" if self.hass is not None and any(
+                    room.config.get("alexa_live_enabled", False)
+                    for room in self.hass.data[DOMAIN]["rooms"].values()
+                ) else "observe_only"
+            ),
             "charm_intent": self.intent.action,
             "charm_kind": self.intent.kind,
             "charm_room_channels": dict(self.intent.room_channels),
@@ -55,8 +62,18 @@ class CharmAlexaScene(Scene):
             self.async_write_ha_state()
 
     async def async_activate(self, **kwargs: Any) -> None:
-        """Publish a diagnostic event only; never control any device."""
+        """One Alexa activation creates one attribution request, never a fixed-room tune.
+
+        With no live-enabled rooms this remains the original safe diagnostic
+        scene. When a room opts in, the serialized router takes ownership of
+        attribution in the background and reports result events.
+        """
         intent = self.intent
+        rooms = self.hass.data[DOMAIN]["rooms"]
+        enabled = any(
+            room.config.get("alexa_live_enabled", False)
+            for room in rooms.values()
+        )
         self.hass.bus.async_fire(
             OBSERVED_EVENT,
             {
@@ -64,15 +81,25 @@ class CharmAlexaScene(Scene):
                 "name": intent.name,
                 "kind": intent.kind,
                 "action": intent.action,
-                # Hints only. The future Echo router must confirm the
-                # correct source room before selecting one of these numbers.
                 "room_channels": dict(intent.room_channels),
-                "routing": "observe_only",
+                "routing": "queued_for_attribution" if enabled else "observe_only",
             },
         )
-        _LOGGER.info(
-            "CHaRM Alexa observe-only scene activated: %s (no TV action)",
-            intent.name,
+        if not enabled:
+            _LOGGER.info(
+                "CHaRM Alexa observe-only scene activated: %s (no TV action)",
+                intent.name,
+            )
+            return
+        router = self.hass.data[DOMAIN].get("alexa_voice_router")
+        if router is None:
+            _LOGGER.error("CHaRM Alexa voice router not initialized; ignored %s", intent.name)
+            return
+        # HA scene activation returns without waiting for Echo correlation
+        # or any cold-start tuning/HDMI delays.
+        self.hass.async_create_task(
+            router.async_route(intent, time.time()),
+            f"CHaRM Alexa: {intent.key}",
         )
 
 
@@ -141,6 +168,11 @@ async def async_setup_entry(
                 entry.entry_id,
             )
         return
+
+    if "alexa_voice_router" not in data:
+        router = AlexaVoiceRouter(hass)
+        await router.async_load()
+        data["alexa_voice_router"] = router
 
     manager = AlexaSceneManager(hass, entry.entry_id, async_add_entities)
     data["alexa_scene_manager"] = manager
