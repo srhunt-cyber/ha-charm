@@ -222,8 +222,9 @@ def test_bar_voice_pilot_routes_only_bar_with_replay_guard():
     hass.registry = {"a": types.SimpleNamespace(
         entity_id="event.office_echo_voice_event", platform="alexa_devices"
     )}
-    registry = sys.modules["homeassistant.helpers.entity_registry"]
-    registry.async_get = lambda h: types.SimpleNamespace(entities=h.registry)
+    # _load_scene re-registers HA stubs between tests; use the actual
+    # registry module referenced by the cached voice module.
+    voice.er.async_get = lambda h: types.SimpleNamespace(entities=h.registry)
     intent = scene.VoiceIntent(
         "favorite_abc", "CHaRM Watch CBS 2", "favorite", "tune",
         (("bar", "2.1"), ("family", "2.1")),
