@@ -16,6 +16,7 @@ from .const import (
     CONF_ADB_NAVIGATION,
     CONF_ALEXA_SCENES,
     CONF_ALEXA_ECHO_EVENTS,
+    CONF_ALEXA_LIVE_ENABLED,
     CONF_APPLE_POST_TUNE_GUARD_SECONDS,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
@@ -109,6 +110,7 @@ def _schema(
     ))
     required(CONF_ADB_NAVIGATION, bool, False)
     required(CONF_ALEXA_SCENES, bool, False)
+    required(CONF_ALEXA_LIVE_ENABLED, bool, False)
     # Select actual Alexa Devices VOICE EVENT entities, not the Echo media
     # player; multiple source Echos may intentionally target one TV.
     optional(CONF_ALEXA_ECHO_EVENTS, selector.EntitySelector(
@@ -147,6 +149,8 @@ def _schema(
 
 def _validate(data: dict[str, Any]) -> dict[str, str]:
     """Validation is per room and does not require other rooms online."""
+    if data.get(CONF_ALEXA_LIVE_ENABLED) and not data.get(CONF_ALEXA_ECHO_EVENTS):
+        return {"base": "alexa_live_needs_echo"}
     try:
         mode = data.get(CONF_STREAMER_TYPE)
         remote_type = data.get(CONF_REMOTE_PROFILE, REMOTE_ANDROID)
