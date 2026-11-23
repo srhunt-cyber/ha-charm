@@ -414,6 +414,17 @@ class CharmRoom:
                 self.notify()
                 raise HomeAssistantError(f"{self.name}: {err}") from err
             self.last_channel = number
+            # Failed disk persistence must not turn a successful live tune
+            # into a false command failure. The in-memory channel still works.
+            store = getattr(self, "_last_channel_store", None)
+            if store is not None:
+                try:
+                    await store.async_save({"last_channel": number})
+                except Exception:
+                    _LOGGER.exception(
+                        "CHaRM %s: could not persist last live channel",
+                        self.room_id,
+                    )
             self.tune_status = result
             self.tune_detail = (
                 f"Channel {number} verified live" if result == "verified_channel"
