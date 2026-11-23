@@ -21,14 +21,30 @@ class VoiceIntent:
 
 
 CONTROL_ACTIONS: tuple[tuple[str, str], ...] = (
+    # Keep these six existing scene keys/names stable for Alexa discovery.
     ("tv_on", "TV On"),
     ("tv_off", "TV Off"),
     ("volume_up", "Volume Up"),
     ("volume_down", "Volume Down"),
     ("pause", "Pause TV"),
     ("play", "Play TV"),
+    # Parity with the existing 32 exposed TV command scripts.
+    ("mute", "Toggle Mute"),
+    ("guide", "Channels Guide"),
+    ("channel_up", "Channel Up"),
+    ("channel_down", "Channel Down"),
+    ("skip_backward", "Skip Back"),
+    ("skip_forward", "Skip Forward"),
+    ("home", "Home"),
+    ("back", "Back"),
+    ("up", "Up Arrow"),
+    ("down", "Down Arrow"),
+    ("left", "Left Arrow"),
+    ("right", "Right Arrow"),
+    ("select", "Select"),
+    ("app_netflix", "Netflix"),
+    ("app_prime_video", "Prime Video"),
 )
-
 
 def _name_key(name: str) -> str:
     """Collapse case and whitespace so one favorite creates one scene."""
