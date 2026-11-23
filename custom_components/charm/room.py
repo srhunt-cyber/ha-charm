@@ -396,7 +396,10 @@ class CharmRoom:
                 # already-on room remain fast. The setting is per room, so
                 # an AVR/projector/fiber HDMI chain doesn't slow other TVs.
                 already_on = self.is_on is True
-                await self.async_power_on()
+                # Do not re-wake an already-on TV/AVR, especially when
+                # Alexa is changing channels on an Apple TV/CEC room.
+                if not already_on:
+                    await self.async_power_on()
                 delay = float(self.config.get(CONF_HDMI_SETTLE_SECONDS, 0))
                 if not already_on and delay > 0:
                     self.tune_detail = (
