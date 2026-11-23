@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any
 
 from homeassistant.components.scene import Scene
@@ -18,9 +19,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .alexa_catalog import VoiceIntent, build_voice_catalog
-from .const import CONF_ALEXA_SCENES, DOMAIN
+from .const import CONF_ALEXA_LIVE_ENABLED, CONF_ALEXA_SCENES, DOMAIN
 from .alexa_voice import AlexaVoiceRouter
-import time
 
 _LOGGER = logging.getLogger(__name__)
 OBSERVED_EVENT = "charm_alexa_intent_observed"
@@ -46,7 +46,7 @@ class CharmAlexaScene(Scene):
         return {
             "charm_voice_phase": (
                 "pilot_live" if self.hass is not None and any(
-                    room.config.get("alexa_live_enabled", False)
+                    room.config.get(CONF_ALEXA_LIVE_ENABLED, False)
                     for room in self.hass.data[DOMAIN]["rooms"].values()
                 ) else "observe_only"
             ),
