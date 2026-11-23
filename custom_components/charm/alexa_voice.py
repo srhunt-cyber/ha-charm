@@ -163,15 +163,34 @@ class AlexaVoiceRouter:
                 self._consumed.append(signature)
                 await self._store.async_save({"consumed": list(self._consumed)})
                 self._result("dispatching", intent, room=room_id, echo=echo)
-                try:
-                    await self._dispatch(room, room_id, intent)
-                except Exception as exc:
-                    self._result("command_failed", intent, room=room_id,
-                                 error=str(exc))
-                    return
-                self._result("routed", intent, room=room_id, echo=echo)
+                # Match the proven YAML script.turn_on handoff: release the
+                # *voice* serialization lock immediately. A Channels tune or
+                # cold AVR/HDMI sequence may take many seconds. Waiting for
+                # device completion here would make the next Alexa command
+                # expire before its Echo could be attributed.
+                self.hass.async_create_task(
+                    self._execute(room, room_id, intent, echo),
+                    f"CHaRM voice device action: {intent.key} → {room_id}",
+                )
         finally:
             self._pending -= 1
+
+    async def _execute(
+        self, room: Any, room_id: str, intent: Any, echo: str
+    ) -> None:
+        """Run the single room command outside the Echo-correlation queue."""
+        # Recheck opt-in: an in-flight command must not wake a room that the
+        # user disabled after attribution but before this background task ran.
+        if not room.config.get(CONF_ALEXA_LIVE_ENABLED, False):
+            self._result("room_observe_only", intent, room=room_id, echo=echo)
+            return
+        try:
+            await self._dispatch(room, room_id, intent)
+        except Exception as exc:
+            self._result("command_failed", intent, room=room_id, echo=echo,
+                         error=str(exc))
+        else:
+            self._result("routed", intent, room=room_id, echo=echo)
 
     @staticmethod
     async def _dispatch(room: Any, room_id: str, intent: Any) -> None:
