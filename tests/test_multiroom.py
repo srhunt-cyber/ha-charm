@@ -197,8 +197,8 @@ def test_integrated_sony_has_one_power_device_and_native_keys():
         if domain == "media_player"
     ]
     assert [action for action, data in media_calls if action == "turn_on"] == [
-        "turn_on", "turn_on", "turn_on"
-    ]  # explicit on, launch_app, then tune; one per operation
+        "turn_on", "turn_on"
+    ]  # explicit on and launch_app; tuning skips redundant wake on already-on TV
     assert sum(action == "turn_off" for action, _ in media_calls) == 1
     assert any(
         action == "play_media" and data.get("media_content_id") == "Channels"
