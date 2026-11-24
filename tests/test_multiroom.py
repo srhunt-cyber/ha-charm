@@ -109,6 +109,10 @@ def _room_type():
             )
 
     fake_channels.ChannelsClient = FakeChannelsClient
+    fake_channels.CHANNELS_APP_IDS = frozenset({
+        "com.getchannels.dvr", "com.getchannels.dvr.app",
+        "com.getchannels.dvr.app.beta",
+    })
     sys.modules[package_name + ".channels"] = fake_channels
     return importlib.import_module(package_name + ".room").CharmRoom
 
@@ -250,6 +254,53 @@ def test_android_tv_remote_launches_channels_by_package_id():
         and data["media_content_id"] == "com.getchannels.dvr.app"
         and data["media_content_type"] == "app"
         for dom, action, data in hass.services.calls
+    )
+
+
+def test_external_tivo_launches_channels_beta_by_activity():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    tivo = CharmRoom(hass, "master", "master_tivo", {
+        "name": "Master",
+        "streamer_type": "android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.mbr4k_tivo",
+        "streamer_remote": "remote.mbr4k_tivo",
+        "channels_app": "com.getchannels.dvr.app.beta",
+    })
+    asyncio.run(tivo.async_launch_app("Channels"))
+    assert any(
+        d == "remote" and a == "turn_on"
+        and data["entity_id"] == "remote.mbr4k_tivo"
+        and data.get("activity") == "com.getchannels.dvr.app.beta"
+        for d, a, data in hass.services.calls
+    )
+    assert not any(
+        d == "media_player" and a == "play_media"
+        for d, a, _ in hass.services.calls
+    )
+
+
+def test_tivo_adb_uses_beta_package_not_stable_package():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    tivo = CharmRoom(hass, "master", "master_tivo_adb", {
+        "name": "Master",
+        "streamer_type": "android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.mbr4k_tivo",
+        "streamer_remote": "remote.mbr4k_tivo",
+        "channels_app": "com.getchannels.dvr.app.beta",
+        "android_adb_media": "remote.master_adb",
+    })
+    asyncio.run(tivo.async_launch_app("Channels"))
+    assert any(
+        d == "remote" and a == "send_command"
+        and data["entity_id"] == "remote.master_adb"
+        and data.get("command") ==
+        "monkey -p com.getchannels.dvr.app.beta "
+        "-c android.intent.category.LEANBACK_LAUNCHER 1"
+        for d, a, data in hass.services.calls
     )
 
 
