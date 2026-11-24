@@ -142,6 +142,26 @@ This distinction applies to **external Android streaming boxes as much
 as televisions with Android/Google TV built in**. It does not require
 the optional Channels Android MQTT companion.
 
+### TiVo Stream 4K with Channels Beta (v0.2.0a8)
+
+For external TiVo Stream 4K boxes running the **Channels Beta** app,
+set **Where does Channels run?** to external Android streaming box and
+**Optional Channels app ID or title** to:
+`com.getchannels.dvr.app.beta`.
+
+When Channels is not in the foreground, CHaRM first uses the existing
+Android TV Remote's supported `remote.turn_on` activity launcher with
+that package. It then checks that the reported foreground activity is
+a known Channels app before issuing any live-channel requests. This
+matches the household's historical TiVo script and does not require ADB
+if activity launch succeeds. If it is rejected or does not foreground the
+app, CHaRM fails closed; configure a tested ADB launcher instead.
+
+The ADB launcher, if configured, now respects
+`com.getchannels.dvr.app.beta` instead of accidentally launching the
+stable Channels app. Built-in Sony Bar behavior is unchanged.
+The TiVo fallback has offline tests but still needs live verification.
+
 ## 4. Optional: enable Android Debug Bridge to launch Channels
 
 **Only do this if your normal Android TV Remote launch doesn't work**, as
