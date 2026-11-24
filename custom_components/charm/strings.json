@@ -25,7 +25,7 @@
           "remote_profile": "Navigation remote command type (not ADB)",
           "android_adb_media": "Optional ADB app-launch remote (separate integration)",
           "adb_navigation": "Use ADB for navigation (auto-switches on key errors)",
-          "alexa_scenes": "Create household Alexa scenes (observe-only pilot)",
+          "alexa_scenes": "Create household Alexa scenes (one publisher per home)",
           "alexa_echo_events": "Alexa: Echo devices assigned to this TV (voice events)",
           "alexa_live_enabled": "Alexa: Enable live voice control for this TV (pilot; requires Echo mapping)"
         },
@@ -89,7 +89,7 @@
           "remote_profile": "Navigation remote command type (not ADB)",
           "android_adb_media": "Optional ADB app-launch remote (separate integration)",
           "adb_navigation": "Use ADB for navigation (auto-switches on key errors)",
-          "alexa_scenes": "Create household Alexa scenes (observe-only pilot)",
+          "alexa_scenes": "Create household Alexa scenes (one publisher per home)",
           "alexa_echo_events": "Alexa: Echo devices assigned to this TV (voice events)",
           "alexa_live_enabled": "Alexa: Enable live voice control for this TV (pilot; requires Echo mapping)"
         },
