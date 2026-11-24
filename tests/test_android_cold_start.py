@@ -1,0 +1,163 @@
+"""Android Channels slow-first-launch tests, completely offline.
+
+Channels can accept HTTP /status before its guide and playback commands
+are initialized. Verify patient retries on cold starts, without extending
+the normal warm path, and never accept merely an empty guide/API response.
+"""
+from __future__ import annotations
+
+import asyncio
+import importlib
+import sys
+import types
+from pathlib import Path
+import pytest
+
+
+def _module():
+    root = Path(__file__).resolve().parents[1] / "custom_components" / "charm"
+    name = "charm_offline_cold_start"
+    pkg = types.ModuleType(name)
+    pkg.__path__ = [str(root)]
+    sys.modules[name] = pkg
+
+    # CI does not install Home Assistant.
+    hass = types.ModuleType("homeassistant")
+    hass.__path__ = []
+    helpers = types.ModuleType("homeassistant.helpers")
+    helpers.__path__ = []
+    client = types.ModuleType("homeassistant.helpers.aiohttp_client")
+    client.async_get_clientsession = lambda hass: None
+    for mod in (hass, helpers, client):
+        sys.modules[mod.__name__] = mod
+
+    # aiohttp is optional for these offline adapter tests.
+    if "aiohttp" not in sys.modules:
+        aiohttp = types.ModuleType("aiohttp")
+        aiohttp.ClientConnectorError = type("ClientConnectorError", (Exception,), {})
+        aiohttp.ClientError = type("ClientError", (Exception,), {})
+        aiohttp.ClientTimeout = type(
+            "ClientTimeout", (), {"__init__": lambda self, total=None: None}
+        )
+        sys.modules["aiohttp"] = aiohttp
+
+    return importlib.import_module(name + ".channels")
+
+
+class FakeRoom:
+    def __init__(self):
+        self.room_id = "bar"
+        self.tune_detail = ""
+        self.notified = 0
+
+    def notify(self):
+        self.notified += 1
+
+
+def test_cold_retries_after_guide_initializes_while_warm_fails_fast(monkeypatch):
+    channels = _module()
+
+    async def skip_wait(_delay):
+        return
+
+    # We are testing retry count/verification logic, not wall-clock timing.
+    monkeypatch.setattr(channels.asyncio, "sleep", skip_wait)
+
+    async def scenario(cold: bool):
+        room = FakeRoom()
+        adapter = channels.ChannelsClient(room)
+        adapter.cold_start = cold
+
+        async def foreground():
+            return False
+        adapter.ensure_android_foreground = foreground
+
+        count = {"stops": 0, "plays": 0, "reads": 0}
+        async def api(method, endpoint):
+            if endpoint == "stop":
+                count["stops"] += 1
+                return {}
+            if endpoint.startswith("play/channel/"):
+                count["plays"] += 1
+                return {}
+            if endpoint == "status":
+                count["reads"] += 1
+                # The app's API is up but it ignores both early play
+                # requests while building the guide. The third works.
+                if count["plays"] >= 3:
+                    return {"status": "playing", "channel": {"number": "2.1"}}
+                return {"status": "stopped", "channel": {}}
+            raise AssertionError(endpoint)
+        adapter._api = api
+        if cold:
+            assert await adapter.android_tune("2.1") == "verified_channel"
+            assert count["plays"] == 3
+            assert count["reads"] >= 3
+            assert "cold-start attempt" in room.tune_detail
+            assert room.notified > 0
+        else:
+            with pytest.raises(RuntimeError, match="warm-tune attempts"):
+                await adapter.android_tune("2.1")
+            assert count["plays"] == 2
+            assert room.notified == 0
+
+    asyncio.run(scenario(True))
+    asyncio.run(scenario(False))
+
+
+def test_cold_api_preflight_waits_beyond_warm_limit(monkeypatch):
+    channels = _module()
+    async def skip_wait(_delay):
+        return
+    monkeypatch.setattr(channels.asyncio, "sleep", skip_wait)
+
+    async def scenario(cold):
+        adapter = channels.ChannelsClient(FakeRoom())
+        adapter.cold_start = cold
+        async def foreground():
+            return False
+        adapter.ensure_android_foreground = foreground
+        count = {"probes": 0}
+        async def api(method, endpoint):
+            if endpoint == "status":
+                count["probes"] += 1
+                if count["probes"] <= 7:
+                    raise RuntimeError("Channels app still starting")
+                return {"status": "playing", "channel": {"number": "2.1"}}
+            return {}
+        adapter._api = api
+        if cold:
+            assert await adapter.android_tune("2.1") == "verified_channel"
+            assert count["probes"] >= 9  # readiness + confirm
+        else:
+            with pytest.raises(RuntimeError, match="readiness timed out"):
+                await adapter.android_tune("2.1")
+            assert count["probes"] == 5
+
+    asyncio.run(scenario(True))
+    asyncio.run(scenario(False))
+
+
+def test_foreground_launch_alone_is_a_cold_start(monkeypatch):
+    channels = _module()
+    async def skip_wait(_delay):
+        return
+    monkeypatch.setattr(channels.asyncio, "sleep", skip_wait)
+    adapter = channels.ChannelsClient(FakeRoom())
+    adapter.cold_start = False
+    async def foreground():
+        return True
+    adapter.ensure_android_foreground = foreground
+    count = {"plays": 0}
+    async def api(method, endpoint):
+        if endpoint.startswith("play/channel/"):
+            count["plays"] += 1
+            return {}
+        if endpoint == "status":
+            if count["plays"] >= 3:
+                return {"status": "playing", "channel": {"number": "2.1"}}
+            return {"status": "stopped"}
+        return {}
+    adapter._api = api
+    assert asyncio.run(adapter.android_tune("2.1")) == "verified_channel"
+    assert count["plays"] == 3
