@@ -128,42 +128,57 @@ class ChannelsClient:
 
         if not channels_foreground:
             adb_entity = self.room.config.get(CONF_ANDROID_ADB_MEDIA)
-            if not adb_entity:
-                # A successful Channels HTTP response does not imply that
-                # Android has brought Channels to the display foreground.
-                # Do not falsely report "verified live" while another app
-                # could still be showing on the television.
+            package = str(self.room.config.get(CONF_CHANNELS_APP, "")).strip()
+            tivo_activity_launch = (
+                self.room.streamer_type == STREAMER_ANDROID
+                and package in CHANNELS_APP_IDS
+            )
+            if not adb_entity and not tivo_activity_launch:
+                # A successful Channels HTTP response does not prove that
+                # Channels is on screen. External Android boxes such as
+                # TiVo can launch an explicitly configured Channels package
+                # using the normal remote's activity argument. For other
+                # devices, require the independently configured ADB launcher.
                 raise RuntimeError(
-                    "Channels is not the foreground app on this Android TV. "
-                    "Open Channels on the TV first, or configure an optional "
-                    "Android Debug Bridge launcher remote in this CHaRM room "
-                    "for reliable automatic app launching."
+                    "Channels is not the foreground app. Configure a "
+                    "verified Channels package ID for external Android "
+                    "streamers such as TiVo, or configure an Android Debug "
+                    "Bridge launcher; otherwise open Channels manually."
                 )
             await self.room.async_launch_app("Channels")
             # Allow Android activity manager and HA state to catch up.
             await asyncio.sleep(1.25)
-            updated = self.room.hass.states.get(remote)
-            activity = str(
-                updated.attributes.get("current_activity", "")
-                if updated else ""
-            )
-            if activity and activity not in CHANNELS_APP_IDS:
-                # Some hardware reports launcher briefly during app startup.
-                for _ in range(4):
+            # ADB launch and TiVo remote activity launch both require an
+            # observed foreground match before any API play command is sent.
+            # If the remote has no current_activity, inspect the media
+            # player for an app ID/name rather than assuming success.
+            for attempt in range(5):
+                updated = self.room.hass.states.get(remote)
+                current = str(
+                    updated.attributes.get("current_activity", "")
+                    if updated else ""
+                )
+                observed = [current]
+                if not current:
+                    updated_media = self.room.hass.states.get(media)
+                    if updated_media:
+                        observed.extend(str(v) for v in (
+                            updated_media.attributes.get("app_id"),
+                            updated_media.attributes.get("app_name"),
+                            updated_media.attributes.get("source"),
+                        ) if v is not None)
+                if any(v in CHANNELS_APP_IDS
+                       or v.casefold() in ("channels", "channels beta")
+                       for v in observed):
+                    break
+                if attempt < 4:
                     await asyncio.sleep(0.75)
-                    updated = self.room.hass.states.get(remote)
-                    activity = str(
-                        updated.attributes.get("current_activity", "")
-                        if updated else ""
-                    )
-                    if activity in CHANNELS_APP_IDS:
-                        break
-                if activity and activity not in CHANNELS_APP_IDS:
-                    raise RuntimeError(
-                        "ADB launch requested but the TV still reports "
-                        f"foreground app {activity!r}; live tune was not "
-                        "sent to a background Channels app."
-                    )
+            else:
+                raise RuntimeError(
+                    "Channels launch requested but foreground app could "
+                    f"not be verified (observed={observed!r}); no "
+                    "background live tune attempted."
+                )
         # Inform the caller that Channels had to be launched. A newly
         # foregrounded Android app is still initializing even if its API
         # is already reachable.
