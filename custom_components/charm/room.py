@@ -60,6 +60,9 @@ class CharmRoom:
         self.tune_status = "idle"
         self.tune_detail = ""
         self.last_channel: str | None = None
+        # A Channels app left idle overnight can reinitialize its guide on
+        # the next tune even when Android reports the TV is powered on.
+        self._last_android_verified_time: float | None = None
 
     @property
     def name(self) -> str:
@@ -410,7 +413,22 @@ class CharmRoom:
                     )
                     self.notify()
                     await asyncio.sleep(delay)
-                result = await ChannelsClient(self).tune(number)
+                client = ChannelsClient(self)
+                if self.streamer_type != STREAMER_APPLE:
+                    loop = asyncio.get_running_loop()
+                    last = self._last_android_verified_time
+                    # Cold = TV was off, first tune since HA started, or idle
+                    # >=3 hours. This changes retries only, not initial latency
+                    # when the client is already responsive.
+                    client.cold_start = (
+                        not already_on or last is None
+                        or loop.time() - last >= 3 * 60 * 60
+                    )
+                result = await client.tune(number)
+                if self.streamer_type != STREAMER_APPLE:
+                    self._last_android_verified_time = (
+                        asyncio.get_running_loop().time()
+                    )
             except Exception as err:
                 self.tune_status = "error"
                 self.tune_detail = str(err)
