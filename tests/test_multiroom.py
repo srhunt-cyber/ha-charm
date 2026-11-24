@@ -281,6 +281,36 @@ def test_external_tivo_launches_channels_beta_by_activity():
     )
 
 
+def test_tivo_launch_after_power_on_does_not_repeat_tv_power():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    tivo = CharmRoom(hass, "kitchen", "kitchen_id", {
+        "name": "Kitchen",
+        "streamer_type": "android_tv",
+        "remote_profile": "android_tv",
+        "streamer_media": "media_player.kitchen4k_tivo",
+        "streamer_remote": "remote.kitchen4k_tivo",
+        "tv_entity": "media_player.lg_webos_tv_43un7300aud",
+        "channels_app": "com.getchannels.dvr.app.beta",
+    })
+
+    async def run():
+        await tivo.async_power_on()
+        await tivo.async_launch_app("Channels")
+    asyncio.run(run())
+
+    assert sum(
+        d == "media_player" and a == "turn_on"
+        and call["entity_id"] == "media_player.lg_webos_tv_43un7300aud"
+        for d, a, call in hass.services.calls
+    ) == 1
+    assert sum(
+        d == "remote" and a == "turn_on"
+        and call.get("activity") == "com.getchannels.dvr.app.beta"
+        for d, a, call in hass.services.calls
+    ) == 1
+
+
 def test_tivo_adb_uses_beta_package_not_stable_package():
     CharmRoom = _room_type()
     hass = DummyHass()
