@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ from .const import (
     SERVICE_VOLUME_DOWN,
     SERVICE_VOLUME_UP,
 )
+from .alexa_compat import ALLOWED_ACTIONS, legacy_voice_intent
 from .favorites import normalize_channel
 from .keymaps import KEYS
 from .room import CharmRoom
@@ -53,6 +55,11 @@ SCHEMA_TUNE = vol.Schema({
 SCHEMA_APP = vol.Schema({
     vol.Required(ATTR_ROOM): cv.string,
     vol.Required(ATTR_APP): cv.string,
+})
+SCHEMA_LEGACY_VOICE = vol.Schema({
+    vol.Required("command"): vol.In(sorted(ALLOWED_ACTIONS)),
+    vol.Optional("channel", default=""): cv.string,
+    vol.Optional("favorite", default=""): cv.string,
 })
 
 
@@ -106,6 +113,40 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             await _dispatch(call, service)
 
         hass.services.async_register(DOMAIN, action, handler, schema=schema)
+
+    async def legacy_voice_handler(call: ServiceCall) -> None:
+        """Forward old Alexa Routine scripts to the current CHaRM voice router.
+
+        Scripts can retain their existing entity IDs and Nabu Casa exposure.
+        The router still requires an Echo assignment and live room opt-in.
+        """
+        from .alexa_voice import AlexaVoiceRouter
+
+        try:
+            intent = legacy_voice_intent(
+                call.data["command"],
+                call.data.get("channel", ""),
+                call.data.get("favorite", ""),
+                hass.data[DOMAIN]["rooms"],
+            )
+        except (ValueError, KeyError, TypeError) as err:
+            raise HomeAssistantError(f"CHaRM legacy Alexa intent invalid: {err}") from err
+        router = hass.data[DOMAIN].get("alexa_voice_router")
+        if router is None:
+            router = AlexaVoiceRouter(hass)
+            await router.async_load()
+            hass.data[DOMAIN]["alexa_voice_router"] = router
+        # Retain the proven asynchronous legacy script handoff. Source Echo
+        # attribution and room opt-in use the exact same path as a CHaRM scene.
+        hass.async_create_task(
+            router.async_route(intent, time.time()),
+            f"CHaRM migrated Alexa script: {intent.key}",
+        )
+
+    hass.services.async_register(
+        DOMAIN, "legacy_voice", legacy_voice_handler,
+        schema=SCHEMA_LEGACY_VOICE,
+    )
     return True
 
 
