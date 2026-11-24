@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a5 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a6 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -80,6 +80,18 @@ the client IP and launching Channels at least once.
 
 No Android monitoring bridge is required. Your local Channels app and native
 HA streamer integrations must already be working.
+
+## Alexa source Echo diagnostic (v0.2.0a6)
+
+When a voice Routine activates a CHaRM scene but the router logs
+`no_echo`, CHaRM now logs an `observed_echo_states` snapshot with
+the configured Echo's timestamp relative to scene activation and a
+reason (missing event, outside the five-second lookback, missing from the
+Alexa Devices registry, or already consumed). No speech text is logged.
+The normal eight-second correlation deadline and all fail-closed routing
+safeguards remain unchanged. An Alexa app manual Routine run is not
+equivalent to a spoken Echo command. The first live Bar pilot should be
+spoken into the Office Echo.
 
 ## Android Channels cold-start recovery (v0.2.0a5)
 
