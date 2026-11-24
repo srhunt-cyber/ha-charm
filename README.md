@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a4 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a5 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -80,6 +80,17 @@ the client IP and launching Channels at least once.
 
 No Android monitoring bridge is required. Your local Channels app and native
 HA streamer integrations must already be working.
+
+## Android Channels cold-start recovery (v0.2.0a5)
+
+After a long idle period, the Android/Fire TV Channels app can show an
+incompletely populated guide while the client is still initializing.
+Its local HTTP API may already answer status requests without being ready
+to honor the first live-channel request. CHaRM now detects a cold/long-idle
+Android session and allows up to **95 seconds**, with at most **six** spaced,
+verified live-tune attempts. CHaRM reports cold-start progress in the room
+status. A responsive app tunes immediately; recently active Android clients
+retain the original **two-attempt** fast path. Apple TV behavior is unchanged.
 
 ## Alexa scene catalog and Echo assignment
 
