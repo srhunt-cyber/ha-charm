@@ -442,3 +442,25 @@ Android TV keycode/protocol errors and supported navigation buttons
 unrelated connection failures. Some installations may trigger a
 room-entry reload when options are saved programmatically; repeated
 keystrokes should be tested after auto-selection.
+
+## Slow Channels launch after overnight idle (v0.2.0a5)
+
+On Android TV / Fire TV, the Channels app may display only an edge of its
+Guide or show empty program data before the app finishes initializing.
+The local port-57000 API can already answer GET /api/status, yet initial
+POST /api/play/channel/<number> requests may not result in playback.
+
+CHaRM now treats a TV wake, a foreground app launch, a first tune since
+Home Assistant restarted, or three hours without a verified CHaRM tune
+as a **cold-start**. It allows a 95-second total Android API startup/tune
+window and up to six verified, spaced play attempts. This does not force
+a 95-second wait: it finishes as soon as two consecutive status responses
+show the **requested live channel playing**. Warm client changes continue
+to use the original short, two-attempt tuning path.
+
+This is a client-initialization workaround, not a claim that Channels
+offers a guide-ready API. When the issue persists after roughly 95 seconds,
+look for connectivity problems from the TV to the Channels DVR server,
+check the Channels client **Settings → Support → Test Speed to DVR Server**,
+and submit a Channels diagnostic log. Do not clear the application's
+stored data as a first step (that can remove device-specific settings).
