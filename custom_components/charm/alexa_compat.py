@@ -46,7 +46,12 @@ def legacy_voice_intent(
             kind="control",
             action=command,
         )
-    number = normalize_channel(channel)
+    # Some Cloud exposures outlive their original YAML script definition.
+    # With no historical numeric channel, resolve ONLY a matching CHaRM
+    # room favorite. Never invent a number for such migrated routines.
+    number = normalize_channel(channel) if channel else ""
+    if not number and not favorite.strip():
+        raise ValueError("Legacy tune needs a channel or CHaRM favorite name")
     label = " ".join(favorite.split()).casefold()
     selections = []
     for room_id, room in sorted(rooms.items()):
@@ -62,7 +67,13 @@ def legacy_voice_intent(
                 continue
             if matches:
                 room_number = next(iter(matches))
-        selections.append((room_id, room_number))
+        if room_number:
+            selections.append((room_id, room_number))
+    if not selections:
+        raise ValueError(
+            f"No CHaRM room can resolve favorite {favorite!r}; "
+            "configure that favorite in a CHaRM room before using this routine"
+        )
     key = sha256(f"{label}|{number}".encode("utf-8")).hexdigest()[:16]
     return VoiceIntent(
         key=f"legacy_tune_{key}",
