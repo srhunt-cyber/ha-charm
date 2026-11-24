@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from .channels import ChannelsClient
+from .channels import CHANNELS_APP_IDS, ChannelsClient
 from .const import (
     CONF_AUDIO_ENTITY,
     CONF_ANDROID_ADB_MEDIA,
@@ -35,6 +35,7 @@ from .const import (
     CONF_UNAVAILABLE_IS_OFF,
     POWER_HYBRID,
     STREAMER_APPLE,
+    STREAMER_ANDROID,
 )
 from .favorites import normalize_channel, parse_favorites
 from .keymaps import translate
@@ -518,8 +519,9 @@ class CharmRoom:
             # Verified on Sony XBR-49X800H: package launcher via Android's
             # leanback intent (no assumption about an internal activity name).
             # Command is fixed: never interpolate user-supplied shell text.
+            package = app if app in CHANNELS_APP_IDS else "com.getchannels.dvr.app"
             command = (
-                "monkey -p com.getchannels.dvr.app "
+                f"monkey -p {package} "
                 "-c android.intent.category.LEANBACK_LAUNCHER 1"
             )
             if adb_media.startswith("remote."):
@@ -541,9 +543,23 @@ class CharmRoom:
                 )
             return
 
-        # Android TV Remote falls back to package app launching. On affected
-        # Play Store versions it may be silently rejected; tune is stricter
-        # and does not rely on this fallback when foreground cannot be proven.
+        if (name.casefold() == "channels"
+                and self.streamer_type == STREAMER_ANDROID
+                and app in CHANNELS_APP_IDS):
+            # TiVo Stream 4K's Android TV Remote supports activity-based
+            # remote.turn_on, as used by the household's proven TiVo scripts.
+            # This bypasses the Android TV Remote market://launch method,
+            # which can fail after Google Play Store updates. The caller
+            # verifies the foreground app BEFORE sending live tune/Guide.
+            await self.call_required(
+                "remote", "turn_on",
+                self.config[CONF_STREAMER_REMOTE], activity=app,
+            )
+            return
+
+        # Other Android devices may use the standard package app launcher.
+        # Some Play Store versions silently reject it; tune will verify
+        # actual foreground identity and fail closed if launch did not work.
         await self.call_required(
             "media_player", "play_media", media,
             media_content_type="app", media_content_id=app,
