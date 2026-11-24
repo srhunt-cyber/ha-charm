@@ -72,3 +72,17 @@ def test_invalid_channel_and_ambiguous_room_favorite_fail_closed():
 def test_voice_action_with_channel_is_rejected():
     with pytest.raises(ValueError, match="only valid for tune"):
         compat.legacy_voice_intent("pause", "2.1", "", {})
+
+
+
+def test_exposed_food_network_script_requires_actual_charm_favorite():
+    intent = compat.legacy_voice_intent(
+        "tune", "", "Food Network",
+        {"bar": _room(("CBS", "2.1")),
+         "kitchen": _room(("Food Network", "6105"))},
+    )
+    assert dict(intent.room_channels) == {"kitchen": "6105"}
+    with pytest.raises(ValueError, match="No CHaRM room can resolve favorite"):
+        compat.legacy_voice_intent("tune", "", "Food Network", {
+            "bar": _room(("CBS", "2.1")),
+        })
