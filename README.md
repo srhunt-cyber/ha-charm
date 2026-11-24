@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a7 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a8 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -81,7 +81,7 @@ the client IP and launching Channels at least once.
 No Android monitoring bridge is required. Your local Channels app and native
 HA streamer integrations must already be working.
 
-## No-Routine-edit Alexa migration bridge (v0.2.0a7)
+## No-Routine-edit Alexa migration bridge (v0.2.0a8)
 
 CHaRM registers the `charm.legacy_voice` action. Temporary YAML wrappers
 can preserve all existing `script.alexa_tv_*` entity IDs and Nabu Casa
@@ -110,6 +110,24 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## TiVo Channels Beta activity launching (v0.2.0a8)
+
+On an external Android TV streaming box such as **TiVo Stream 4K**,
+configure the per-room Channels app ID as `com.getchannels.dvr.app.beta`
+when using Channels Beta. CHaRM can launch that app through the existing
+Android TV Remote `remote.turn_on(activity=...)` mechanism used by the
+previous working TiVo scripts. It verifies the reported foreground app
+before using the Channels client HTTP live-play endpoint or Guide.
+The optional ADB launcher also honors the configured safe Channels package
+ID rather than always launching the stable app. No ADB integration is
+required *if the TiVo remote's activity launcher works*. This is
+mock-tested but must be verified on the actual Kitchen, Master and Florence
+devices after installation.
+
+For a full retirement of legacy TV packages, use the
+[CHaRM-only cutover procedure](docs/ALEXA_MIGRATION.md#permanent-charm-only-cutover).
+The old dashboard and its scripts are *not* dependencies of CHaRM.
 
 ## Android Channels cold-start recovery (v0.2.0a5)
 
