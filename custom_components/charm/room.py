@@ -494,7 +494,11 @@ class CharmRoom:
 
         Never switch a physical TV to HDMI for its native Android apps.
         """
-        await self.async_power_on()
+        # An external Android room may already have been powered on by
+        # async_tune before the Channels foreground launcher runs. Avoid
+        # resending TV/CEC power and HDMI source changes unnecessarily.
+        if self.streamer_type != STREAMER_ANDROID or self.is_on is not True:
+            await self.async_power_on()
         media = self.config[CONF_STREAMER_MEDIA]
         app = self.app_identifier(name)
 
