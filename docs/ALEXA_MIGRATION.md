@@ -73,9 +73,7 @@ to `/config/packages/`. It defines the 32 unchanged
 `script.alexa_tv_*` names from the old package and the separately exposed
 Food Network script; each simply calls `charm.legacy_voice`.
 
-**Do not install `charm_legacy_nonvoice_support.yaml`.** If previously
-installed, archive it too: `mv charm_legacy_nonvoice_support.yaml
-charm_legacy_nonvoice_support.bak112326`.
+**Do not install `charm_legacy_nonvoice_support.yaml`.** If previously installed, archive it too with the same backup suffix.
 
 Leave these active and unchanged:
 - `tivo_idle_cleanup.yaml`: independent one-hour Channels Stop after
@@ -163,19 +161,11 @@ Nov 21 whole-house package, plus a Food Network script ID found in
 channel number was found, so this script requires a **Food Network**
 favorite configured per CHaRM room. We do not invent a numeric channel.
 
-## Rollback
-
-1. Rename the new `charm_alexa_compat.yaml` and optional
-   `charm_legacy_nonvoice_support.yaml` to extensions without `.yaml`.
-2. Rename each backed-up `*.yaml.bak112326` to its original
-   `*.yaml` name.
-3. Check configuration and restart HA. The previous script IDs,
-   aliases, and legacy TV router become active again.
-4. CHaRM itself can stay installed. Disable **Alexa live voice control**
-   on its rooms if you don't want separate CHaRM scene Routines active.
-
 ## Guardrails
 
+- The only required Alexa compatibility YAML is
+  `charm_alexa_compat.yaml`. Everything else in CHaRM is configured
+  through its native integration entries.
 - Do not enable both the old TV package and the new compatibility package.
   They use the same Home Assistant script IDs, and config may collide.
 - Do not delete unrelated packages. This bridge replaces *Alexa voice
