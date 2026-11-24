@@ -161,3 +161,95 @@ def test_foreground_launch_alone_is_a_cold_start(monkeypatch):
     adapter._api = api
     assert asyncio.run(adapter.android_tune("2.1")) == "verified_channel"
     assert count["plays"] == 3
+
+
+def test_tivo_channels_beta_can_launch_without_adb_and_verifies_foreground(monkeypatch):
+    channels = _module()
+    async def skip_wait(_delay):
+        return
+    monkeypatch.setattr(channels.asyncio, "sleep", skip_wait)
+
+    class States:
+        activity = "com.android.tv.launcher"
+        def get(self, entity):
+            if entity == "remote.mbr4k_tivo":
+                return types.SimpleNamespace(attributes={"current_activity": self.activity})
+            return types.SimpleNamespace(attributes={})
+
+    async def scenario():
+        states = States()
+        room = FakeRoom()
+        room.streamer_type = "android_tv"
+        room.config = {
+            "streamer_media": "media_player.mbr4k_tivo",
+            "streamer_remote": "remote.mbr4k_tivo",
+            "channels_app": "com.getchannels.dvr.app.beta",
+        }
+        room.hass = types.SimpleNamespace(states=states)
+        calls = []
+        async def launch(name):
+            calls.append(name)
+            states.activity = "com.getchannels.dvr.app.beta"
+        room.async_launch_app = launch
+        adapter = channels.ChannelsClient(room)
+        assert await adapter.ensure_android_foreground() is True
+        assert calls == ["Channels"]
+
+    asyncio.run(scenario())
+
+
+def test_android_foreground_fails_closed_without_launch_method(monkeypatch):
+    channels = _module()
+    async def skip_wait(_delay):
+        return
+    monkeypatch.setattr(channels.asyncio, "sleep", skip_wait)
+
+    async def scenario(package, streamer_type):
+        room = FakeRoom()
+        room.streamer_type = streamer_type
+        room.config = {
+            "streamer_media": "media_player.box",
+            "streamer_remote": "remote.box",
+            "channels_app": package,
+        }
+        room.hass = types.SimpleNamespace(states=types.SimpleNamespace(
+            get=lambda entity: types.SimpleNamespace(attributes={
+                "current_activity": "com.android.tv.launcher"
+            })
+        ))
+        async def must_not_launch(_):
+            raise AssertionError("no launch permitted")
+        room.async_launch_app = must_not_launch
+        with pytest.raises(RuntimeError, match="not the foreground"):
+            await channels.ChannelsClient(room).ensure_android_foreground()
+
+    asyncio.run(scenario("", "android_tv"))
+    asyncio.run(scenario("com.getchannels.dvr.app.beta", "integrated_android_tv"))
+
+
+def test_tivo_launch_does_not_tune_if_activity_stays_launcher(monkeypatch):
+    channels = _module()
+    async def skip_wait(_delay):
+        return
+    monkeypatch.setattr(channels.asyncio, "sleep", skip_wait)
+
+    async def scenario():
+        room = FakeRoom()
+        room.streamer_type = "android_tv"
+        room.config = {
+            "streamer_media": "media_player.box",
+            "streamer_remote": "remote.box",
+            "channels_app": "com.getchannels.dvr.app.beta",
+        }
+        room.hass = types.SimpleNamespace(states=types.SimpleNamespace(
+            get=lambda entity: types.SimpleNamespace(attributes={
+                "current_activity": "com.android.tv.launcher",
+            })
+        ))
+        async def no_effect(_):
+            return
+        room.async_launch_app = no_effect
+        with pytest.raises(RuntimeError, match="could not be verified"):
+            await channels.ChannelsClient(room).ensure_android_foreground()
+
+    asyncio.run(scenario())
