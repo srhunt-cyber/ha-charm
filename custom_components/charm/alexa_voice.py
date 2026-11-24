@@ -89,6 +89,72 @@ class AlexaVoiceRouter:
                 found[name] = signature
         return found
 
+    def _diagnose_no_echo(self, requested: float) -> dict[str, Any]:
+        """Describe *why* Alexa attribution missed without logging speech.
+
+        The older YAML logged source-Echo timestamps on timeouts. Preserve
+        that useful signal here. A voice event may exist but fall outside
+        the five-second lookback, be unavailable/unknown, or have arrived
+        too late. Also detect integration registry mismatches explicitly.
+        """
+        registry = er.async_get(self.hass)
+        registered = {
+            entry.entity_id: entry.platform
+            for entry in registry.entities.values()
+            if entry.entity_id.startswith("event.")
+            and entry.entity_id.endswith("_voice_event")
+        }
+        mapped = set()
+        for room in self.hass.data[DOMAIN]["rooms"].values():
+            mapped.update(room.config.get(CONF_ALEXA_ECHO_EVENTS, []) or [])
+        names = set(name for name, platform in registered.items()
+                    if platform == "alexa_devices") | mapped
+        observations = []
+        for name in sorted(names):
+            state = self.hass.states.get(name)
+            value = state.state if state is not None else None
+            epoch = parse_event_epoch(value) if value else None
+            delta = round(epoch - requested, 1) if epoch is not None else None
+            platform = registered.get(name)
+            sig = f"{name}|{value}"
+            if platform is None:
+                reason = "missing_registry_entry"
+            elif platform != "alexa_devices":
+                reason = "wrong_registry_platform"
+            elif epoch is None:
+                reason = "missing_or_invalid_timestamp"
+            elif sig in self._consumed:
+                reason = "already_consumed"
+            elif delta < -LOOKBACK:
+                reason = "before_lookback_window"
+            elif delta > DEADLINE:
+                reason = "after_deadline"
+            else:
+                reason = "in_window_at_timeout"
+            observations.append({
+                "entity": name,
+                "platform": platform,
+                "state": value,
+                "relative_to_scene_seconds": delta,
+                "reason": reason,
+            })
+        # Always show assigned source Echoes, then a few other recent Echoes.
+        # Never expose voice_command/voice_reply/person or Alexa credentials.
+        observations.sort(key=lambda item: (
+            item["entity"] not in mapped,
+            -(item["relative_to_scene_seconds"] or -1e10),
+        ))
+        return {
+            "lookback_seconds": LOOKBACK,
+            "deadline_seconds": DEADLINE,
+            "registered_voice_entities": sum(
+                platform == "alexa_devices"
+                for platform in registered.values()
+            ),
+            "mapped_echoes": sorted(mapped),
+            "observed_echo_states": observations[:8],
+        }
+
     def _room_for_echo(self, entity_id: str) -> tuple[str, Any] | None:
         rooms = self.hass.data[DOMAIN]["rooms"]
         matches = [
@@ -139,7 +205,10 @@ class AlexaVoiceRouter:
                     break
 
                 if len(matched) != 1:
-                    self._result("no_echo", intent)
+                    self._result(
+                        "no_echo", intent,
+                        diagnostics=self._diagnose_no_echo(requested),
+                    )
                     return
                 echo, signature = next(iter(matched.items()))
                 selected = self._room_for_echo(echo)
