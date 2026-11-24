@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a6 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a7 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -80,6 +80,24 @@ the client IP and launching Channels at least once.
 
 No Android monitoring bridge is required. Your local Channels app and native
 HA streamer integrations must already be working.
+
+## No-Routine-edit Alexa migration bridge (v0.2.0a7)
+
+CHaRM registers the `charm.legacy_voice` action. Temporary YAML wrappers
+can preserve all existing `script.alexa_tv_*` entity IDs and Nabu Casa
+friendly names while forwarding commands to CHaRM's **single existing**
+Echo-aware router. No duplicate router or manual Alexa Routine edits are
+needed. The routine-triggered script and native CHaRM scenes are separate
+entry points into the **same** voice router.
+
+The wrapper supplies the legacy channel as fallback. A room's CHaRM
+favorite with the same name can override that value. Scripts whose
+historical channel is unknown can send only a favorite name; CHaRM
+fails closed if that favorite is absent from the selected room.
+
+See [Alexa migration with existing routines](docs/ALEXA_MIGRATION.md).
+Do not delete other packages whose TiVo and whole-house TV services are
+still used by automations or dashboards.
 
 ## Alexa source Echo diagnostic (v0.2.0a6)
 
