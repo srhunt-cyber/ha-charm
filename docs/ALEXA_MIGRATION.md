@@ -21,6 +21,43 @@ all rooms. If a CHaRM room defines a matching favorite name, its own
 channel number overrides the legacy default. If neither a channel nor a
 matching favorite is known, the command is rejected, not guessed.
 
+## Two migration modes: native CHaRM vs old dashboard fallback
+
+**Recommended: native CHaRM-only controls.** CHaRM's own sidebar already
+includes power, guide, favorites, navigation, apps, volume and numeric entry.
+Once each room is configured and tested, retire the old TV scripts entirely.
+Keep only `charm_alexa_compat.yaml` as a *temporary* script-ID adapter so
+existing Alexa Routines do not need to be edited. The adapter calls
+`charm.legacy_voice`, NOT the old whole-house router.
+
+For the November 23 package listing, rename these FOUR active files to
+non-`.yaml` extensions:
+- `whole_house_tv.yaml` -> `whole_house_tv.bak112326`
+- `alexa_tv_probe.yaml` -> `alexa_tv_probe.bak112326`
+- `tv_channel_keypad.yaml` -> `tv_channel_keypad.bak112326`
+- `mom_bedroom_tv.yaml` -> `mom_bedroom_tv.bak112326`
+
+Do NOT install `charm_legacy_nonvoice_support.yaml` in this mode.
+That support file exists ONLY for the old Whole House TV dashboard,
+which still calls `script.whole_house_tv_*`, `script.tivo_*` and
+`script.tv_channel_keypad`. Its functions are replaced by CHaRM's
+native remote, but the old dashboard itself will no longer work.
+Check any other automations that invoke those old script IDs.
+
+Keep `tivo_idle_cleanup.yaml` if its separate one-hour TiVo
+cleanup automations are still wanted. Those automations do not depend
+on the old TV scripts. HVAC, RTI and all existing backup files stay as is.
+
+**Alternative: keep the old Whole House TV dashboard working.**
+Retain `tv_channel_keypad.yaml` and `mom_bedroom_tv.yaml`, and install
+`charm_legacy_nonvoice_support.yaml` alongside the new Alexa wrappers.
+This is a deliberate fallback arrangement, NOT a dependency of CHaRM.
+Because Florence's old `mom_bedroom_tv.yaml` calls
+`script.tivo_verified_live_tune`, it cannot operate without that
+support package until migrated or retired.
+
+CHaRM does not yet reproduce every legacy dashboard visual element
+such as TiVo MQTT storage widgets. Its core TV commands are native.
 ## Packages and backup
 
 1. Update CHaRM to v0.2.0a7 or newer; restart HA and verify
