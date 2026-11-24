@@ -1,0 +1,72 @@
+"""Compatibility adapter for existing Alexa Routines invoking script.alexa_tv_*.
+
+The 32 legacy YAML scripts can be replaced by wrappers calling the
+charm.legacy_voice service. No old router, existing Routine, or Alexa entity
+name is required. The forwarded intent uses the SAME AlexaVoiceRouter as
+native CHaRM scenes, not a second room attribution implementation.
+
+This adapter contains no household channels or device IDs. Wrapper YAML
+supplies the historical channel as fallback. A CHaRM room favorite with the
+same name overrides that fallback for its room.
+"""
+from __future__ import annotations
+
+from hashlib import sha256
+from typing import Any
+
+from .alexa_catalog import VoiceIntent
+from .favorites import normalize_channel
+
+CONTROL_ACTIONS = frozenset((
+    "tv_on", "tv_off", "volume_up", "volume_down", "mute", "guide",
+    "channel_up", "channel_down", "play", "pause", "skip_backward",
+    "skip_forward", "home", "back", "up", "down", "left", "right",
+    "select", "app_netflix", "app_prime_video",
+))
+ALLOWED_ACTIONS = CONTROL_ACTIONS | {"tune"}
+
+
+def legacy_voice_intent(
+    command: str, channel: str, favorite: str, rooms: dict[str, Any]
+) -> VoiceIntent:
+    """Build a canonical intent for the shared Echo-aware CHaRM router.
+
+    A legacy global channel (e.g. 6073) remains the default for every room
+    that previously used that same global mapping; rooms may override it
+    through their independently configured CHaRM favorite.
+    """
+    if command not in ALLOWED_ACTIONS:
+        raise ValueError(f"Unsupported legacy voice command {command!r}")
+    if command != "tune":
+        if channel or favorite:
+            raise ValueError("Channel and favorite are only valid for tune")
+        return VoiceIntent(
+            key=f"legacy_{command}",
+            name=f"CHaRM legacy {command.replace('_', ' ')}",
+            kind="control",
+            action=command,
+        )
+    number = normalize_channel(channel)
+    label = " ".join(favorite.split()).casefold()
+    selections = []
+    for room_id, room in sorted(rooms.items()):
+        room_number = number
+        if label:
+            matches = {
+                fav["number"] for fav in room.favorites
+                if " ".join(fav["name"].split()).casefold() == label
+            }
+            if len(matches) > 1:
+                # Different values for the same favorite name in a room are
+                # ambiguous. Exclude this room rather than choose at random.
+                continue
+            if matches:
+                room_number = next(iter(matches))
+        selections.append((room_id, room_number))
+    key = sha256(f"{label}|{number}".encode("utf-8")).hexdigest()[:16]
+    return VoiceIntent(
+        key=f"legacy_tune_{key}",
+        name=f"CHaRM legacy watch {favorite or number}",
+        kind="favorite", action="tune",
+        room_channels=tuple(selections),
+    )
