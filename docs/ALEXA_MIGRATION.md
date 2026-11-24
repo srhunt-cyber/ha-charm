@@ -1,4 +1,4 @@
-# Migrate existing Alexa Routines to CHaRM without editing Alexa (v0.2.0a7)
+# Migrate existing Alexa Routines to CHaRM without editing Alexa (v0.2.0a8)
 
 This is a **temporary compatibility bridge**, not a permanent dual-router.
 Do not rename every Home Assistant package: many contain non-TV features.
@@ -21,87 +21,121 @@ all rooms. If a CHaRM room defines a matching favorite name, its own
 channel number overrides the legacy default. If neither a channel nor a
 matching favorite is known, the command is rejected, not guessed.
 
-## Two migration modes: native CHaRM vs old dashboard fallback
+## Permanent CHaRM-only cutover
 
-**Recommended: native CHaRM-only controls.** CHaRM's own sidebar already
-includes power, guide, favorites, navigation, apps, volume and numeric entry.
-Once each room is configured and tested, retire the old TV scripts entirely.
-Keep only `charm_alexa_compat.yaml` as a *temporary* script-ID adapter so
-existing Alexa Routines do not need to be edited. The adapter calls
-`charm.legacy_voice`, NOT the old whole-house router.
+This is the chosen migration path for the November 23 household package
+inventory. **Temporary downtime is accepted**, so there is no need to
+recreate the old scripts to preserve the old Whole House TV dashboard.
+CHaRM's native dashboard becomes the sole TV control interface. One small
+compatibility package preserves existing Alexa Routine script IDs until
+you eventually retarget those Routines directly to CHaRM scenes.
 
-For the November 23 package listing, rename these FOUR active files to
-non-`.yaml` extensions:
-- `whole_house_tv.yaml` -> `whole_house_tv.bak112326`
-- `alexa_tv_probe.yaml` -> `alexa_tv_probe.bak112326`
-- `tv_channel_keypad.yaml` -> `tv_channel_keypad.bak112326`
-- `mom_bedroom_tv.yaml` -> `mom_bedroom_tv.bak112326`
+### Preconditions
 
-Do NOT install `charm_legacy_nonvoice_support.yaml` in this mode.
-That support file exists ONLY for the old Whole House TV dashboard,
-which still calls `script.whole_house_tv_*`, `script.tivo_*` and
-`script.tv_channel_keypad`. Its functions are replaced by CHaRM's
-native remote, but the old dashboard itself will no longer work.
-Check any other automations that invoke those old script IDs.
+1. Install CHaRM **v0.2.0a8 or later** from the development branch and
+   restart Home Assistant. Confirm `charm.legacy_voice` is available under
+   Developer Tools → Actions. CHaRM v0.2.0a8 adds tested TiVo Stream 4K
+   Channels Beta activity launch.
+2. Keep or configure the existing Bar CHaRM room. You can add the other
+   rooms **after the cutover**; they will not respond until configured.
+   Do not create duplicates for rooms already registered.
+3. For each TiVo Stream 4K room, configure
+   `com.getchannels.dvr.app.beta` in **Optional Channels app ID/title**,
+   correct Android TV Remote entity and client IP, and physical TV power.
+   CHaRM's TiVo activity launch is mock-tested, not yet hardware-proven.
+4. Copy any *current* HDMI sources from the old
+   `input_text.tivo_*_hdmi_source` helpers into CHaRM's per-room
+   **External TV HDMI source** options before retiring the helpers, if
+   they differ from their hard-coded defaults. The legacy remembered
+   last-channel helpers are not imported automatically; CHaRM starts
+   with its configured default (e.g. `6073`) and persists new successful
+   tunes independently.
+5. Check any non-package automations, dashboards and scripts for
+   dependencies on retired `script.whole_house_tv_*`,
+   `script.tv_verified_tune_*`, `script.tivo_*` and
+   `script.tv_channel_keypad`. The old dashboard **will stop working**.
+   It does not have to be retained when CHaRM replaces it.
 
-Keep `tivo_idle_cleanup.yaml` if its separate one-hour TiVo
-cleanup automations are still wanted. Those automations do not depend
-on the old TV scripts. HVAC, RTI and all existing backup files stay as is.
+### Exact changes to /config/packages
 
-**Alternative: keep the old Whole House TV dashboard working.**
-Retain `tv_channel_keypad.yaml` and `mom_bedroom_tv.yaml`, and install
-`charm_legacy_nonvoice_support.yaml` alongside the new Alexa wrappers.
-This is a deliberate fallback arrangement, NOT a dependency of CHaRM.
-Because Florence's old `mom_bedroom_tv.yaml` calls
-`script.tivo_verified_live_tune`, it cannot operate without that
-support package until migrated or retired.
+Rename these four active files, retaining backups:
 
-CHaRM does not yet reproduce every legacy dashboard visual element
-such as TiVo MQTT storage widgets. Its core TV commands are native.
-## Packages and backup
+```bash
+cd /config/packages
+mv whole_house_tv.yaml whole_house_tv.bak112326
+mv alexa_tv_probe.yaml alexa_tv_probe.bak112326
+mv tv_channel_keypad.yaml tv_channel_keypad.bak112326
+mv mom_bedroom_tv.yaml mom_bedroom_tv.bak112326
+```
 
-1. Update CHaRM to v0.2.0a7 or newer; restart HA and verify
-   `charm.legacy_voice` appears under Developer Tools → Actions.
-2. In each intended CHaRM room, select the correct
-   `event.*_voice_event` from **Alexa Devices**, and enable
-   **Alexa: Enable live voice control for this TV**.
-   The rooms' device/Channels/favorite settings live in the **GUI**, not
-   package YAML. Make sure each TV already works through the CHaRM panel.
-3. Find old YAML package files defining `alexa_tv_router` or
-   `alexa_tv_cbs`. Do not rename all packages by filename pattern:
-   some may also contain TiVo and other integrations. Home Assistant's
-   `!include_dir_named` scans only `.yaml` files, so an explicit
-   `.yaml.bak112326` extension disables loading while keeping a backup.
-4. Back up and disable ONLY the old TV files being superseded, for example
-   `whole_house_tv.yaml -> whole_house_tv.yaml.bak112326` and
-   `alexa_tv_voice.yaml -> alexa_tv_voice.yaml.bak112326`
-   **if those files are actually present and active**.
-5. Install `charm_alexa_compat.yaml` under `/config/packages/`.
-   It preserves old exposed script IDs. Do not have any other enabled
-   YAML file defining the same `script.alexa_tv_*` keys.
-6. If old TiVo / TV dashboards or automations still call
-   `script.tivo_*`, `script.whole_house_tv_*` or
-   `script.tv_verified_tune_*`, ALSO install
-   `charm_legacy_nonvoice_support.yaml`. This temporarily preserves
-   non-voice scripts, TiVo helpers, and REST commands from the Nov 21
-   package; it does NOT mean they have been migrated to CHaRM.
-   Do not install it alongside the old whole-house package.
-7. Check HA YAML configuration; restart HA once.
-   Never restart in the intermediate state with neither old scripts nor
-   the new wrappers: keeping the script IDs stable is the entire point.
-8. Verify e.g. `script.alexa_tv_cbs` still exists and that it calls
-   `charm.legacy_voice`. Speak your unchanged CBS Routine into the
-   Office Echo. Inspect `charm_alexa_route_result`.
-   Test other Echos/rooms sequentially.
-9. If an Alexa Routine already has **both** an old-script action and a
-   CHaRM-scene action, remove the CHaRM scene action. The old script
-   now forwards directly to CHaRM; calling both is unnecessary and may
-   race on the same Echo timestamp.
+Add only **`charm_alexa_compat.yaml`** from the prepared migration bundle
+to `/config/packages/`. It defines the 32 unchanged
+`script.alexa_tv_*` names from the old package and the separately exposed
+Food Network script; each simply calls `charm.legacy_voice`.
 
-The existing `cloud.yaml` exposure list and per-script custom Alexa names
-can remain unchanged. Existing Routines should continue to target the same
-script entity IDs; if Alexa temporarily cannot see an action after restart,
-run Home Assistant Cloud Alexa sync/discovery.
+**Do not install `charm_legacy_nonvoice_support.yaml`.** If previously
+installed, archive it too: `mv charm_legacy_nonvoice_support.yaml
+charm_legacy_nonvoice_support.bak112326`.
+
+Leave these active and unchanged:
+- `tivo_idle_cleanup.yaml`: independent one-hour Channels Stop after
+  the TVs are off; **no legacy TV script dependency**
+- `bedroom_comfort_with_airtap_v2.yaml`: HVAC
+- `rti_ad8x_media_players.yaml`: RTI audio
+- Any other unrelated packages, and previously inactive backups
+
+Check HA configuration, restart **once**, and test. During the interval
+before all rooms are configured in CHaRM, TV voice control may not work
+in those rooms. This is an expected cutover state, not grounds for
+re-enabling the old router.
+
+### Acceptance tests, room by room
+
+For **each** room:
+1. Power on/off from the CHaRM native remote, then launch Channels from
+   a different app or Android Home.
+2. Tune CBS 2.1 live, change to a second channel, open Guide, and use
+   Play/Pause. Do not confuse a Channels API response with proof that
+   Channels is visible: the app must actually foreground on Android.
+3. Verify volume and mute use the correct physical TV or AVR.
+4. Turn the TV off; later test the cold launch. Confirm resume starts
+   on the room's last verified live channel or its chosen default.
+5. Assign exactly the relevant Alexa Devices `event.*_voice_event`
+   to the CHaRM room; enable **Alexa live voice control** for that room.
+6. Speak an existing, unchanged Alexa Routine. For successful routing,
+   check `charm_alexa_route_result` for `dispatching` and `routed`.
+   A brief post-HA-reboot first-command attribution failure has been
+   observed; capture `no_echo` diagnostics without re-enabling legacy code.
+
+Special attention during acceptance:
+- **Apple TV** exact tuned channel is not exposed by HA; CHaRM can
+  confirm Channels playback, not the specific channel.
+- **Kitchen LG** reports `unavailable` when powered off; use
+  **Unavailable TV means off** and verify actual wake separately.
+- **Master and Florence** historically select their TiVo HDMI input.
+  Check TV source and power before calling a room complete.
+- The **Guest** legacy off flow performed a 12-second power check;
+  CHaRM does not automatically reproduce every old power-off retry.
+- TiVo monitoring/MQTT storage widgets belong to the old dashboard,
+  and are not automatically reproduced by CHaRM's native panel.
+
+### Safe rollback (if required)
+
+Rename `charm_alexa_compat.yaml` out of active YAML, restore the four
+archived originals to their exact `.yaml` names, check config and restart
+HA. Do not enable the optional support package alongside the old
+`whole_house_tv.yaml` (duplicate entity definitions). CHaRM may remain
+installed; disable Alexa live voice switches if testing separate
+CHaRM scenes while legacy scripts are restored.
+
+The rollback is a safety net, **not a second code path to maintain**.
+
+### Eventually remove the last compatibility YAML
+
+When convenient, change each Alexa Routine to invoke the matching CHaRM
+household scene, check it works, then retire
+`charm_alexa_compat.yaml`. This final step is optional until you want
+to remove the 33 wrapper scripts entirely.
 
 ## Required migrated room mappings
 
@@ -120,9 +154,8 @@ automatically create room config entries.
 
 The last six source assignments are derived from the Nov 21 existing
 whole-house router; verify the actual room names/configuration in CHaRM.
-If any room is missing or its live switch is disabled, the bridge will
-*not* control it. Avoid switching off the known-working legacy routing
-until that room is ready.
+If a room is missing or its live switch is disabled, the bridge will
+*not* control it. This is expected during the CHaRM-only cutover.
 
 The supplied **personalized** wrapper handles 32 commands from the
 Nov 21 whole-house package, plus a Food Network script ID found in
