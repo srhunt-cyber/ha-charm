@@ -35,6 +35,12 @@ _LOGGER = logging.getLogger(__name__)
 CHANNELS_APP_IDS = frozenset({"com.getchannels.dvr", "com.getchannels.dvr.app", "com.getchannels.dvr.app.beta"})
 MAX_ATTEMPTS = 2
 VERIFY_READS = 7
+# On Android/Fire TV, Channels may be visible and serve its HTTP API while
+# still building the initial guide. A cold launch can take 60-90 seconds.
+# These additional attempts apply ONLY to a cold or long-idle client.
+COLD_START_TIMEOUT_SECONDS = 95.0
+COLD_MAX_ATTEMPTS = 6
+COLD_VERIFY_READS = 9
 APPLE_VERIFY_BASE_SECONDS = 18.0
 POLL_SECONDS = 1.5
 
@@ -91,7 +97,7 @@ class ChannelsClient:
                 f"Channels Android API request failed ({method} {endpoint}): {err}"
             ) from err
 
-    async def ensure_android_foreground(self) -> None:
+    async def ensure_android_foreground(self) -> bool:
         """Foreground Channels on Android, verifying app identity when available.
 
         A successful Channels API response does not prove Channels is visible.
@@ -158,36 +164,85 @@ class ChannelsClient:
                         f"foreground app {activity!r}; live tune was not "
                         "sent to a background Channels app."
                     )
+        # Inform the caller that Channels had to be launched. A newly
+        # foregrounded Android app is still initializing even if its API
+        # is already reachable.
+        return not channels_foreground
 
     async def android_tune(self, channel: str) -> str:
-        """Confirm requested LIVE channel in two consecutive API reads."""
-        await self.ensure_android_foreground()
-        # API preflight is read-only. Never call stop unless we can actually
-        # reach a Channels app listener. App startup may take a few seconds.
+        """Bounded live tune; cold Android starts get patient, staged retries.
+
+        Android Channels may show only the guide's left edge before it has
+        loaded listings and is ready to honor play requests. An HTTP /status
+        response does NOT confirm that its guide/client initialization has
+        finished. A first tune may therefore be ignored, then succeed when
+        repeated after initialization. Never infer success from the guide or
+        API availability: verify the requested live channel in TWO status reads.
+
+        Warm channel changes retain the original two short tune attempts.
+        Cold/long-idle starts get up to 95s and six spaced attempts, without
+        introducing a mandatory delay if the first one succeeds.
+        """
+        launched = await self.ensure_android_foreground()
+        cold = bool(getattr(self, "cold_start", False) or launched)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + COLD_START_TIMEOUT_SECONDS if cold else None
+        max_attempts = COLD_MAX_ATTEMPTS if cold else MAX_ATTEMPTS
+        verify_reads = COLD_VERIFY_READS if cold else VERIFY_READS
+
+        if cold:
+            self._stage("Channels cold start: waiting for Android client API")
+
+        # The API listener can be absent until Channels has started at least
+        # once. The original warm path gives up after five probes; a genuinely
+        # cold launch may legitimately need much longer.
         last_problem = "Channels client API unavailable"
         api_ready = False
-        for _ in range(5):
+        probes = 0
+        while (loop.time() < deadline if cold else probes < 5):
+            probes += 1
             try:
-                await self._api("GET", "status")
+                status = await self._api("GET", "status")
                 api_ready = True
                 break
             except RuntimeError as err:
                 last_problem = str(err)
                 await asyncio.sleep(1)
         if not api_ready:
-            raise RuntimeError(last_problem)
+            raise RuntimeError(
+                f"{last_problem}; Channels Android "
+                f"{'cold-start' if cold else 'API'} readiness timed out"
+            )
 
         last_problem = "Channels did not report the requested live channel"
-        for attempt in range(MAX_ATTEMPTS):
+        for attempt in range(max_attempts):
+            if deadline is not None and loop.time() >= deadline:
+                break
             try:
+                if cold:
+                    self._stage(
+                        "Channels initializing; live tune "
+                        f"{channel} (cold-start attempt "
+                        f"{attempt + 1}/{max_attempts})"
+                    )
+                # If the first tune eventually succeeded while the app was
+                # preparing its guide, do not interrupt it with another Stop.
+                if android_is_live(status, channel):
+                    confirm = await self._api("GET", "status")
+                    if android_is_live(confirm, channel):
+                        return "verified_channel"
+
                 await self._api("POST", "stop")
                 await asyncio.sleep(0.7)
                 await self._api("POST", f"play/channel/{quote(channel, safe='')}")
                 stable = 0
                 resumed = False
-                for _ in range(VERIFY_READS):
+                for _ in range(verify_reads):
+                    if deadline is not None and loop.time() >= deadline:
+                        break
                     await asyncio.sleep(POLL_SECONDS)
                     state = await self._api("GET", "status")
+                    status = state
                     item = state.get("channel")
                     actual = str(item.get("number", "")) if isinstance(item, dict) else ""
                     if actual == channel and state.get("status") == "paused" and not resumed:
@@ -196,16 +251,32 @@ class ChannelsClient:
                     stable = stable + 1 if android_is_live(state, channel) else 0
                     if stable >= 2:
                         return "verified_channel"
-                    last_problem = f"status={state.get('status', 'unknown')}; channel={actual or '?'}"
+                    last_problem = (
+                        f"status={state.get('status', 'unknown')}; "
+                        f"channel={actual or '?'}"
+                    )
             except (RuntimeError, ValueError) as err:
                 last_problem = str(err)
                 _LOGGER.debug(
                     "Android Channels tune attempt %d failed for room %s: %s",
                     attempt + 1, self.room.room_id, err,
                 )
+            # Do not rapidly hammer Stop/Play while Channels is still
+            # preparing; its first command may only take effect after EPG load.
+            if cold and attempt + 1 < max_attempts and loop.time() < deadline:
+                await asyncio.sleep(1)
+
         raise RuntimeError(
-            f"Cannot verify live channel {channel} on Android TV; {last_problem}"
+            f"Cannot verify live channel {channel} on Android TV "
+            f"({'cold-start window' if cold else 'warm-tune attempts'} "
+            f"exhausted); {last_problem}"
         )
+
+    def _stage(self, detail: str) -> None:
+        """Report progress in the CHaRM dashboard without assuming a GUI."""
+        if hasattr(self.room, "tune_detail") and hasattr(self.room, "notify"):
+            self.room.tune_detail = detail
+            self.room.notify()
 
     async def apple_tune(self, channel: str) -> str:
         """Deep-link once; if paused, issue bounded non-toggle Play commands.
