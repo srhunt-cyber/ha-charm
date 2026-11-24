@@ -1,4 +1,4 @@
-# Alexa Phase 2 — opt-in CHaRM voice control (v0.2.0a4)
+# Alexa Phase 2 — opt-in CHaRM voice control (v0.2.0a6)
 
 **Status:** development alpha, Bar Sony is the first intended live hardware pilot.
 Do not use to migrate existing Family/Media/Walkout/Guest Apple TV Routines yet.
@@ -50,7 +50,7 @@ globally, or assume the same channel number across every provider/room.
 ## First real Bar-only test
 
 1. Install the `feat/initial-integration-foundation` development branch,
-   restart Home Assistant, and verify CHaRM reports v0.2.0a4.
+   restart Home Assistant, and verify CHaRM reports v0.2.0a6.
 2. Under **Settings → Devices & services → CHaRM → Bar → Configure**,
    retain `event.office_echo_voice_event` in **Alexa Echo voice events**.
    Keep **Create household Alexa scenes** selected in Bar only.
@@ -97,3 +97,35 @@ alpha, Alexa Routines and their spoken synonyms are user-managed.
 
 Original source reference: `docs/ALEXA_PHASE1.md` for the observe-only
 scene publisher, and GitHub issue #6 for migration constraints.
+
+## Diagnosing a `no_echo` after a successful Alexa Routine (v0.2.0a6)
+
+If Alexa runs a scene but the TV does nothing and the HA log says
+`CHaRM voice no_echo`, the live/scene options were recognized and CHaRM
+attempted attribution. **No TV action was issued.** This is independent of
+Channels startup or TV/HDMI timing.
+
+The warning now includes `diagnostics` containing:
+- `mapped_echoes`: the Echo event entities configured across CHaRM rooms
+- `registered_voice_entities`: Alexa Devices voice event entities actually
+  present in Home Assistant's entity registry
+- `observed_echo_states`: recent timestamp values and a
+  `relative_to_scene_seconds` offset, along with a rejection reason
+  such as `before_lookback_window`, `missing_or_invalid_timestamp`,
+  `missing_registry_entry`, `wrong_registry_platform`, or
+  `already_consumed`
+
+**How to test:** Speak a distinctive phrase into **Office Echo**.
+An Alexa app Play button is not necessarily a voice interaction and cannot
+reliably attribute a scene to that Echo. In Developer Tools → States,
+inspect `event.office_echo_voice_event` before and after speaking.
+The state timestamp should advance. If the event is stale by over five
+seconds before the CHaRM scene, the underlying Alexa history update or
+Routine latency may exceed the safe attribution window. Do not increase
+the window blindly; an unrelated Echo command could be misrouted.
+
+The official Home Assistant Alexa Devices documentation notes that
+`Failed to refresh communications settings` warnings often result from
+Amazon rate limiting and can usually be ignored; they alone do not
+establish voice-history failure.
+
