@@ -280,3 +280,46 @@ def test_voice_intents_use_non_toggle_commands_and_room_backend():
         ("key", "select"), ("watch",), ("app", "Netflix"),
     ]
     assert ("key", "play_pause") not in room.calls
+
+
+
+def test_no_echo_diagnostics_distinguish_old_event_from_missing_event():
+    """An Alexa scene can activate even when the Echo history has not updated.
+
+    Diagnose the timestamp gap without logging private voice transcripts.
+    """
+    _load_scene()
+    voice = importlib.import_module("charm_offline_voice_scenes.alexa_voice")
+    from datetime import datetime, timezone
+    import time
+
+    room = types.SimpleNamespace(config={
+        "alexa_echo_events": ["event.office_echo_voice_event"],
+    })
+    hass = DummyHass({"bar": room})
+    old = datetime.fromtimestamp(time.time() - 18, tz=timezone.utc).isoformat()
+    hass.states = types.SimpleNamespace(
+        get=lambda name: (
+            types.SimpleNamespace(state=old)
+            if name == "event.office_echo_voice_event" else None
+        )
+    )
+    hass.registry = {
+        "office": types.SimpleNamespace(
+            entity_id="event.office_echo_voice_event", platform="alexa_devices"
+        )
+    }
+    voice.er.async_get = lambda h: types.SimpleNamespace(entities=h.registry)
+
+    router = voice.AlexaVoiceRouter(hass)
+    diag = router._diagnose_no_echo(time.time())
+    office = diag["observed_echo_states"][0]
+    assert office["entity"] == "event.office_echo_voice_event"
+    assert office["platform"] == "alexa_devices"
+    assert office["reason"] == "before_lookback_window"
+    assert office["relative_to_scene_seconds"] < -5
+    assert diag["registered_voice_entities"] == 1
+
+    hass.registry = {}
+    diag = router._diagnose_no_echo(time.time())
+    assert diag["observed_echo_states"][0]["reason"] == "missing_registry_entry"
