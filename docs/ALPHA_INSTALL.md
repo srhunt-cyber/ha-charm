@@ -31,6 +31,16 @@ A new optional household config entry adds shared favorites, Auto/Single/Nested
 start-screen mode, one Alexa scene publisher, and room ordering. Existing
 TVs keep their individual favorites until you explicitly choose inheritance.
 
+### Household form labels
+
+Starting with the v0.2.0a20 preview, the Household form is divided
+into three expanded native Home Assistant sections: **Display and room
+navigation**, **Household favorite channels** and **Alexa voice control**.
+This makes the setting purpose readable above the large entry boxes,
+instead of relying on small floating text such as `room_order`.
+Saved field names and values are unchanged; no settings migration is
+necessary. A full Core restart is required to load new translations.
+
 ## 2. Install the integration
 
 1. With access to the GitHub repository, download the tested alpha source from its main branch. For developer builds, use the separately identified development branch.
