@@ -9,7 +9,7 @@ Shipped in this software alpha:
 - Reusable sidebar remote and live channel tuning with explicit Android/Apple verification differences.
 - Per-room power policies, optional physical TV and AVR, HDMI-CEC cold wake, optional ADB launch and navigation fallback.
 - Channels Guide, Channels Home vs Android Home, numeric channel keypad, last-live channel persistence.
-- Favorites union for new rooms and editable bulk `Name|number` lists, plus optional station dropdown/custom name and channel number quick-add.
+- Favorites union for new rooms with a validated editable multiline `Name|number` list; Android app-package selector supports stable/beta/custom values.
 - Sidebar ON/OFF/UNKNOWN and now-playing state, optional Android MQTT playback metadata.
 - Alexa scene publisher and opt-in Echo-aware voice routing, with legacy-script compatibility.
 - Offline unit, integration-like and frontend tests running under GitHub Actions.
