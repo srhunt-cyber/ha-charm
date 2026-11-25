@@ -79,6 +79,15 @@ guide:
       name: Room
       selector:
         text:
+channels_home:
+  name: Channels Home / Library
+  description: Open the Channels app Library without navigating to Android TV Home. On TiVo this mirrors the remapped TiVo button, not the circular Android Home button. Requires Channels client API on Android.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
 launch_app:
   name: Launch streaming app
   description: Choose an app from the streamer's media player source list.
