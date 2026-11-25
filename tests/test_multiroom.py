@@ -709,3 +709,50 @@ def test_alexa_echo_mapping_is_room_local_and_observe_only():
     assert other.as_dict()["alexa_echo_events"] == []
     assert other.as_dict()["alexa_voice_routing"] == "observe_only"
     assert hass.services.calls == []
+
+
+def test_channel_surfing_supersedes_inflight_tune_without_overlapping_commands(monkeypatch):
+    """A slow Apple TV playback monitor cannot block a newer channel."""
+    CharmRoom = _room_type()
+    module = sys.modules[CharmRoom.__module__]
+    starts = []
+    cancelled = []
+
+    class SlowChannels:
+        def __init__(self, room):
+            self.room = room
+
+        async def tune(self, number):
+            starts.append(number)
+            try:
+                if number == "2.1":
+                    await asyncio.sleep(30)
+                await asyncio.sleep(0)
+            except asyncio.CancelledError:
+                cancelled.append(number)
+                raise
+            return "playback_confirmed_channel_unverified"
+
+    monkeypatch.setattr(module, "ChannelsClient", SlowChannels)
+    hass = DummyHass()
+    room = CharmRoom(hass, "media_room", "media_entry", {
+        "name": "Media Room",
+        "streamer_type": "apple_tv",
+        "streamer_media": "media_player.basement_atv_2",
+        "streamer_remote": "remote.basement_atv_2",
+    })
+
+    async def run():
+        old = asyncio.create_task(room.async_tune("2.1"))
+        await asyncio.sleep(0.01)
+        new = asyncio.create_task(room.async_tune("5.1"))
+        with pytest.raises(asyncio.CancelledError):
+            await old
+        await asyncio.wait_for(new, 1)
+
+    asyncio.run(run())
+    assert starts == ["2.1", "5.1"]
+    assert cancelled == ["2.1"]
+    assert room.last_channel == "5.1"
+    assert room.tune_status == "playback_confirmed_channel_unverified"
+    assert room._active_tune_task is None
