@@ -130,17 +130,34 @@ class ChannelsClient:
         )
         # Accept a validated custom Channels package as the foreground
         # identity too. A generic Android app label alone is not enough.
-        configured_package = normalize_android_package(
-            self.room.config.get(CONF_CHANNELS_APP, "")
-        )
+        configured_app = str(self.room.config.get(CONF_CHANNELS_APP, "") or "").strip()
+        native_app_title = ""
+        try:
+            configured_package = normalize_android_package(configured_app)
+        except ValueError:
+            if (
+                self.room.streamer_type == STREAMER_INTEGRATED
+                and getattr(self.room, "remote_profile", "") == REMOTE_BRAVIA
+                and not self.room.config.get(CONF_ANDROID_ADB_MEDIA)
+            ):
+                # Sony Bravia's native app source may be a friendly title
+                # rather than an APK package. This never enters an ADB shell
+                # command, and the selected media app must match it exactly.
+                configured_package = ""
+                native_app_title = configured_app.casefold()
+            else:
+                raise
         valid_foreground_ids = expected_channels_packages(configured_package)
+        valid_app_names = {"channels", "channels beta"}
+        if native_app_title:
+            valid_app_names.add(native_app_title)
         # Trust explicit Android TV Remote foreground over potentially stale
         # media_player metadata. Otherwise an old media app_id=Channels
         # could bypass checking while the box actually shows its launcher.
         current_ids = (remote_activity,) if remote_activity else media_app_ids
         channels_foreground = (
             any(value in valid_foreground_ids for value in current_ids)
-            or any(value.casefold() in ("channels", "channels beta") for value in current_ids)
+            or any(value.casefold() in valid_app_names for value in current_ids)
         )
 
         if not channels_foreground:
@@ -193,7 +210,7 @@ class ChannelsClient:
                     observed = last_media_app
                 if any(
                     value in valid_foreground_ids
-                    or value.casefold() in ("channels", "channels beta")
+                    or value.casefold() in valid_app_names
                     for value in observed
                 ):
                     break
