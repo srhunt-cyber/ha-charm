@@ -195,7 +195,19 @@ def _schema(
     )
     optional(CONF_TV_SOURCE, selector.TextSelector())
     optional(CONF_CHANNELS_IP, selector.TextSelector())
-    optional(CONF_CHANNELS_APP, selector.TextSelector())
+    # Standard and beta are the common choices. Keep free-text enabled
+    # for an explicitly installed/custom Channels package. Existing saved
+    # package IDs are preserved without migration.
+    optional(CONF_CHANNELS_APP, selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                {"value": "com.getchannels.dvr.app", "label": "Channels (stable)"},
+                {"value": "com.getchannels.dvr.app.beta", "label": "Channels Beta"},
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+            custom_value=True,
+        )
+    ))
     required(
         CONF_CHANNELS_SCHEME,
         selector.SelectSelector(selector.SelectSelectorConfig(
@@ -211,20 +223,9 @@ def _schema(
     optional(CONF_FAVORITES, selector.TextSelector(
         selector.TextSelectorConfig(multiline=True)
     ))
-    # Guided addition without compromising existing multi-line/large lists:
-    # pick a common channel name OR type any station name in the same selector.
-    # Channel numbers depend on each user's own Channels DVR lineup.
-    optional(QUICK_FAVORITE_NAME, selector.SelectSelector(
-        selector.SelectSelectorConfig(
-            options=[
-                {"value": name, "label": name}
-                for name in (favorite_choices or COMMON_CHANNEL_NAMES)
-            ],
-            mode=selector.SelectSelectorMode.DROPDOWN,
-            custom_value=True,
-        )
-    ))
-    optional(QUICK_FAVORITE_NUMBER, selector.TextSelector())
+    # The inherited/editable multiline favorites list remains the sole
+    # visible editing control. Avoid a misleading generic channel-name
+    # picker: station names and numbers depend on each household lineup.
     return vol.Schema(fields)
 
 
