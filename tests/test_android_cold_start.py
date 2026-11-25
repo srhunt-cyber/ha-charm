@@ -434,3 +434,59 @@ def test_apple_cold_tune_preserves_bounded_stop_and_deeplink(monkeypatch):
         assert "play_media" in calls
 
     asyncio.run(run())
+
+
+
+def test_channels_home_uses_library_api_not_android_home(monkeypatch):
+    """TiVo logo/remapped Home opens Channels Library, not Android launcher."""
+    channels = _module()
+    room = FakeRoom()
+    room.streamer_type = "android_tv"
+    room.config = {
+        "streamer_media": "media_player.kitchen4k_tivo_2",
+        "streamer_remote": "remote.kitchen4k_tivo",
+        "channels_ip": "192.168.1.145",
+        "channels_app": "com.getchannels.dvr.app.beta",
+    }
+    calls = []
+    adapter = channels.ChannelsClient(room)
+
+    async def foreground():
+        calls.append(("foreground",))
+        return False
+
+    async def api(method, endpoint):
+        calls.append((method, endpoint))
+        return {}
+
+    adapter.ensure_android_foreground = foreground
+    adapter._api = api
+    asyncio.run(adapter.channels_home())
+    assert calls == [
+        ("foreground",),
+        ("POST", "navigate/Library"),
+    ]
+
+
+def test_channels_home_apple_deep_links_to_library_only():
+    channels = _module()
+    room = FakeRoom()
+    room.streamer_type = "apple_tv"
+    room.config = {
+        "streamer_media": "media_player.basement_atv_2",
+        "streamer_remote": "remote.basement_atv_2",
+        "channels_scheme": "channels",
+    }
+    calls = []
+    async def required(domain, action, entity, **kwargs):
+        calls.append((domain, action, entity, kwargs))
+    room.call_required = required
+    adapter = channels.ChannelsClient(room)
+    asyncio.run(adapter.channels_home())
+    assert calls == [(
+        "media_player", "play_media", "media_player.basement_atv_2",
+        {
+            "media_content_type": "url",
+            "media_content_id": "channels://navigate/Library",
+        },
+    )]
