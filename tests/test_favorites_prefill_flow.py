@@ -18,7 +18,7 @@ def _source_functions():
     tree = ast.parse((ROOT / "config_flow.py").read_text())
     function_names = (
         "_inherited_favorites", "_favorite_choices", "_apply_quick_favorite",
-        "_household_entry", "_validate_household",
+        "_household_entry", "_validate_household", "_flatten_household_form",
     )
     functions = [
         next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
@@ -80,6 +80,11 @@ def _source_functions():
         },
         "room_order_ids": lambda value: tuple(str(value).splitlines()),
         "_schema_household": lambda defaults: (defaults, {}),
+        "HOUSEHOLD_FORM_SECTIONS": {
+            "display_preferences": ("interface_mode", "room_order"),
+            "shared_favorites": ("household_favorites",),
+            "voice_control": ("alexa_scenes",),
+        },
 
         "CONF_FAVORITES_MODE": "favorites_mode",
         "FAVORITES_INHERIT": "inherit",
@@ -303,3 +308,60 @@ def test_old_room_without_mode_remains_custom_after_household_creation():
     data = asyncio.run(scope["async_step_init"](form))
     assert data["defaults"]["favorites_mode"] == "custom"
     assert data["defaults"]["favorites"] == "CBS|2.1"
+
+
+
+def test_household_sectioned_form_flattens_without_changing_storage():
+    scope = _source_functions()
+    groups = {
+        "display_preferences": {
+            "interface_mode": "nested",
+            "room_order": "kitchen\nfamily_room",
+        },
+        "shared_favorites": {"household_favorites": "CBS|2.1"},
+        "voice_control": {"alexa_scenes": True},
+    }
+    flat = scope["_flatten_household_form"](groups)
+    assert flat == {
+        "interface_mode": "nested", "room_order": "kitchen\nfamily_room",
+        "household_favorites": "CBS|2.1", "alexa_scenes": True,
+    }
+    assert scope["_validate_household"](flat) == {}
+    form = Form([])
+    created = asyncio.run(scope["async_step_household"](form, groups))
+    assert created["title"] == "CHaRM Household"
+    assert created["data"] == {"entry_type": "household", **flat}
+    # Legacy flat submissions and existing options remain compatible.
+    assert scope["_flatten_household_form"](flat) == flat
+
+
+def test_household_sections_reject_unknown_or_malformed_fields():
+    scope = _source_functions()
+    for value in (
+        {"display_preferences": "nested"},
+        {"voice_control": {"room_order": "kitchen"}},
+        {"shared_favorites": ["CBS|2.1"]},
+    ):
+        try:
+            scope["_flatten_household_form"](value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"malformed section accepted: {value!r}")
+
+
+def test_household_form_section_keys_have_translations():
+    import json
+    root = Path(__file__).resolve().parents[1] / "custom_components/charm"
+    translation = json.loads((root / "translations/en.json").read_text())
+    strings = json.loads((root / "strings.json").read_text())
+    for group, fields in _source_functions()["HOUSEHOLD_FORM_SECTIONS"].items():
+        for block in (translation, strings):
+            for node in (
+                block["config"]["step"]["household"],
+                block["options"]["step"]["init"],
+            ):
+                section = node["sections"][group]
+                assert section["name"] and section["description"]
+                assert set(fields).issubset(section["data"])
+                assert set(fields).issubset(section["data_description"])
