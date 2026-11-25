@@ -191,10 +191,16 @@ class CharmHousePanel extends HTMLElement {
     // ADB media_player (if configured) supplements standard remote metadata.
     const isApple = room.type === "apple_tv";
     const foreground = !isApple && activity ? activity : (appName || appId);
-    const app = !isApple && activity
-      ? (this._appLabel(activity) || "Android app")
-      : (this._appLabel(foreground) ||
-        this._appLabel(appName) || this._appLabel(appId));
+    const customChannelsId = String(room.channels_app_package || "").trim();
+    // The package selector supports custom installed Channels identifiers.
+    // Recognize only the actually observed foreground app, never stale
+    // background media metadata if Android TV Remote reports a launcher.
+    const app = customChannelsId && foreground === customChannelsId
+      ? "Channels"
+      : (!isApple && activity
+        ? (this._appLabel(activity) || "Android app")
+        : (this._appLabel(foreground) ||
+          this._appLabel(appName) || this._appLabel(appId)));
     const channels = app === "Channels";
     const mediaTitle = this._firstText(
       attrs, "media_title", "media_series_title", "media_channel"
