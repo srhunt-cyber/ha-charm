@@ -103,3 +103,50 @@ def test_different_numbers_use_local_room_overrides_without_guessing():
     }
     # Never choose a global "master" channel when numbers conflict.
     assert "guest" not in dict(espn.room_channels)
+
+
+
+def test_shared_household_favorite_scene_available_when_no_tv_inherits_it():
+    rooms = {
+        "family": room([{"name": "ABC", "number": "7.1"}]),
+        "kitchen": room([]),
+    }
+    shared = [{"name": "Fox News", "number": "6073"}]
+    intents, conflicts = module.build_voice_catalog(rooms, shared)
+    assert conflicts == ()
+    fox = next(x for x in intents if x.name == "CHaRM Watch Fox News")
+    assert dict(fox.room_channels) == {
+        "family": "6073", "kitchen": "6073",
+    }
+
+
+def test_explicit_room_favorite_overrides_global_alexa_channel_without_rename():
+    rooms = {
+        "family": room([{"name": "CBS", "number": "2.1"}]),
+        "kitchen": room([{"name": "CBS", "number": "502"}]),
+        "other": room([]),
+    }
+    shared = [{"name": "CBS", "number": "2.1"}]
+    intents, conflicts = module.build_voice_catalog(rooms, shared)
+    assert conflicts == ()
+    cbs = next(x for x in intents if x.name == "CHaRM Watch CBS")
+    assert dict(cbs.room_channels) == {
+        "family": "2.1",
+        "kitchen": "502",
+        "other": "2.1",
+    }
+    original, _ = module.build_voice_catalog({
+        "family": room([{"name": "CBS", "number": "2.1"}])
+    })
+    assert cbs.key == next(
+        x.key for x in original if x.name == "CHaRM Watch CBS"
+    )
+
+
+def test_household_favorite_without_any_rooms_creates_stable_scene_for_later():
+    scenes, conflicts = module.build_voice_catalog(
+        {}, [{"name": "PBS", "number": "11.1"}]
+    )
+    assert conflicts == ()
+    pbs = next(x for x in scenes if x.name == "CHaRM Watch PBS")
+    assert pbs.room_channels == ()
