@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a15 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a16 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -110,6 +110,42 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## Whole-house TV status in the room list (v0.2.0a16)
+
+The CHaRM left-hand room list now shows **ON / OFF / UNKNOWN** alongside
+each room name, and a separate one-line **Now playing** label. Metadata
+comes from Home Assistant's already-loaded entities; CHaRM does not send
+new hardware commands or constantly poll each device itself.
+
+- **Apple TV:** Use the configured Apple TV media_player's current app,
+  media title, series/channel title and artist when available.
+- **Android / built-in Sony:** Read the configured streamer media_player
+  and Android TV Remote current_activity; use a configured Android Debug
+  Bridge **media_player** as a supplemental metadata source when one is
+  selected. An ADB `remote.*` remains a launcher and does not publish
+  playback title.
+- **TiVo running Channels:** If the TiVo is displaying Channels, enhance
+  the app label with the existing `sensor.<room-id>_tivo_mqtt_playback`
+  sensor's verified playback, channel/station and program title.
+  Also recognizes a first-word room ID for names such as "Master Bedroom"
+  mapping to the "master" bridge device. If the MQTT bridge is absent,
+  expired, or unavailable, show whatever reliable app/media information
+  remains; do not guess a program.
+- **Physical TV off:** Never show a stale TiVo program as currently playing
+  simply because Channels continues buffering while the LG/Sony panel is
+  powered down. Use CHaRM's existing room power policy; UNKNOWN is never
+  silently represented as ON.
+
+Long titles scroll *horizontally inside that room's sidebar button*, so
+the sidebar remains compact rather than wrapping to many lines. Hover
+over the line to see the full text via a tooltip. Users who prefer
+reduced motion get static text; the display remains one line.
+
+The status updates through the existing HA state subscription and 3s
+room-list refresh. No per-room configuration changes or old YAML needed.
+See `tests/test_room_status.mjs` for TV-off buffering, Apple/ADB/TiVo
+metadata, app precedence, and overflow scrolling regressions.
 
 ## Pre-filled room favorites from the existing household (v0.2.0a15)
 
