@@ -81,6 +81,29 @@ def household_favorite_superset(contents: Iterable[str]) -> str:
             break
     return "\n".join(result)
 
+def add_quick_favorite(content: str, name: str = "", number: str = "") -> str:
+    """Add one selector/custom-label favorite to editable text.
+
+    Empty helper fields mean no change. A partially filled pair or duplicate
+    number is an error rather than a silent change to existing favorites.
+    No guessed lineup IDs: the user must provide the actual channel number.
+    """
+    name, number = str(name or "").strip(), str(number or "").strip()
+    if not name and not number:
+        return content
+    if not name or not number:
+        raise ValueError("Choose or type a favorite name AND its channel number")
+    new_item = parse_favorites(f"{name}|{number}")[0]
+    existing = parse_favorites(content)
+    if any(item["number"] == new_item["number"] for item in existing):
+        raise ValueError("This channel number is already in the favorites list")
+    if len(existing) >= 100:
+        raise ValueError("Maximum 100 favorites per room")
+    return (
+        content.rstrip() + "\n" if content.strip() else ""
+    ) + f"{new_item['name']}|{new_item['number']}"
+
+
 def normalize_client_ip(value: str) -> str:
     """Use a private non-loopback IP to constrain the Android client API."""
     address = ipaddress.ip_address(value.strip())
