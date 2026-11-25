@@ -451,7 +451,8 @@ class CharmHousePanel extends HTMLElement {
       const icon = this._roomIcon(item);
       return '<button type="button" class="room ' +
         (item.id === this._selected ? "selected" : "") +
-        '" data-room="' + this._escape(item.id) + '">' +
+        '" data-room="' + this._escape(item.id) +
+        '" title="' + this._escape(item.name) + '">' +
         '<span class="room-main">' +
         '<span class="room-icon" aria-hidden="true"><ha-icon icon="' +
         this._escape(icon) + '"></ha-icon></span>' +
@@ -596,7 +597,9 @@ class CharmHousePanel extends HTMLElement {
           box-shadow:inset 3px 0 0 var(--primary-color,#03a9f4); }
         .room-heading { display:flex; justify-content:space-between;
           align-items:center; min-width:0; gap:7px; }
-        .room-name { font-weight:680; min-width:0; overflow-wrap:anywhere; }
+        .room-name { display:-webkit-box; -webkit-box-orient:vertical;
+          -webkit-line-clamp:2; overflow:hidden; font-weight:680;
+          min-width:0; overflow-wrap:anywhere; }
         .room-power { display:inline-flex; flex:none; align-items:center; gap:5px;
           font-size:10px; letter-spacing:.05em; font-weight:700;
           color:var(--secondary-text-color); }
