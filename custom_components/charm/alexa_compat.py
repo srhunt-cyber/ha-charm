@@ -14,7 +14,7 @@ from __future__ import annotations
 from hashlib import sha256
 from typing import Any
 
-from .alexa_catalog import VoiceIntent
+from .alexa_catalog import VoiceIntent, build_voice_catalog
 from .favorites import normalize_channel
 
 CONTROL_ACTIONS = frozenset((
@@ -53,9 +53,18 @@ def legacy_voice_intent(
     if not number and not favorite.strip():
         raise ValueError("Legacy tune needs a channel or CHaRM favorite name")
     label = " ".join(favorite.split()).casefold()
+    # Reuse the native scene catalog so an old exposed Routine with no
+    # historical channel (e.g., Food Network) also inherits a unique
+    # favorite from ANY room. Explicit room overrides still win.
+    catalog, _ = build_voice_catalog(rooms) if label else ([], ())
+    inherited = next((
+        dict(intent.room_channels) for intent in catalog
+        if intent.kind == "favorite"
+        and intent.name.removeprefix("CHaRM Watch ").casefold() == label
+    ), {})
     selections = []
     for room_id, room in sorted(rooms.items()):
-        room_number = number
+        room_number = number or inherited.get(room_id, "")
         if label:
             matches = {
                 fav["number"] for fav in room.favorites
