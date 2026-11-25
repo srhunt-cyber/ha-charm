@@ -4,12 +4,12 @@
 
 CHaRM is a Home Assistant custom integration. It **reuses existing Home Assistant device integrations** and the Channels app's own documented client controls. It does not install the Channels app, discover a DVR server, modify Android device firmware or require a separate MQTT companion.
 
-- One HA config entry per room; independently reloadable.
+- One HA config entry per room, plus **one optional household config entry**, independently reloadable. Existing rooms without Household continue to work.
 - One process-global CHaRM sidebar panel, service API and read-only room WebSocket endpoint.
 - The same room schema supports Apple TV, an external Android/Google TV streaming device, and an Android/Google TV built into a television.
 - Config entries store user-selected entity IDs, not hard-coded TVs, brands, addresses, room names or channel lineups.
 - Native HA services control physical devices; CHaRM composes them into room actions.
-- Each room has separate power state, favorites and last live channel. Tune tasks are cancelable and last request wins for that room only.
+- Each room has separate power state, last live channel and optional custom favorites. Rooms configured to inherit resolve shared favorites dynamically from Household; tune tasks are cancelable and last request wins for that room only.
 
 ## Device role mapping
 
@@ -41,9 +41,39 @@ The optional HDMI-CEC cold-wake workaround is **brand-neutral**, for external An
 
 No recording URL or recording playback is treated as a successful live tune.
 
+## Household settings and migration
+
+The optional **CHaRM Household** entry is identified by
+`entry_type: household` and does not represent a television. It owns
+**interface_mode** (Auto/Single/Nested), a validated shared
+**household_favorites** list, the optional **alexa_scenes** publisher,
+and **room_order** (ordered room slug IDs). The global room API returns
+safe interface settings and sorted rooms. Display-only preferences do
+not alter the device-control implementation.
+
+Existing room entries that do not contain `favorites_mode` continue
+using **custom** favorites even after Household is added. New rooms
+created with Household configured default to **inherit**. Room-specific
+Custom overrides are complete replacements; an empty custom list hides
+presets. The room's configured default live channel remains independent.
+
+Creating Household initially suggests the conflict-safe favorites union
+from existing TV rooms. It does **not** rewrite their entries. Inherited
+favorites resolve on use and when rendering, so editing Household does
+not require editing every room. If Household is temporarily unloaded,
+inheriting rooms have no shared favorite list; saved custom drafts are
+not destroyed.
+
+The Alexa scene publisher is now household-owned when Household exists.
+The global scene manager reconciles shared favorites plus room-specific
+names and channel-number overrides without changing stable scene IDs.
+Legacy room-based publisher flags are ignored after migration. Echo
+voice-event mapping and live-routing opt-in remain **per room**.
+See [Alexa prerequisites](PREREQUISITES.md#alexa-voice-control--two-separate-home-assistant-integrations).
+
 ## Favorites and setup helpers
 
-Persisted favorites use a validated per-room multiline `Name|number` representation, maximum 100 items. New rooms can inherit an editable conflict-safe union of other CHaRM room lists. A previous generic station-name quick-add picker was removed from the GUI; no misleading guessed channel names or lineup numbers are presented. The Android **app-package** selector, separately, supports Stable/Beta or a validated custom package ID.
+Persisted shared and custom favorites use validated multiline `Name|number` text, maximum 100 items per list. With Household present, room favorite inheritance is **dynamic**, not a copied suggestion. Without Household, the legacy one-time prefill from other rooms remains available. A generic station-name quick-add picker was removed because it suggested lineup-agnostic names. The Android **app-package** selector separately supports Stable/Beta or a validated custom package ID.
 
 Channel numbers are explicitly user-entered; CHaRM does not assume a universal lineup. Existing saved favorites and per-room differences are preserved.
 
@@ -57,7 +87,7 @@ CHaRM does not issue arbitrary MQTT maintenance commands, force-stop playback wh
 
 `charm.power_on`, `power_off`, `send_key`, `tune`, `watch`, `guide`, `channels_home`, `launch_app`, `volume_up`, `volume_down`, `mute`, and optional voice-bridge actions.
 
-All source integrations and device entities retain their own lifecycle. CHaRM config-entry reloads are room-specific; Python upgrades still require Home Assistant Core restart.
+All source integrations and device entities retain their own lifecycle. Household and room config-entry reloads are independent; Python upgrades still require Home Assistant Core restart. Home Assistant Cloud/Nabu Casa and Alexa Devices are optional for dashboard operation but both are part of the tested Echo-aware Alexa scene workflow. ADB is an optional launcher per Android device.
 
 ## Release/testing boundary
 
