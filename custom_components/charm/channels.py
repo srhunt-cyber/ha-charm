@@ -423,14 +423,34 @@ class ChannelsClient:
             return await self.android_tune(channel)
         raise ValueError(f"Unsupported streamer {self.room.streamer_type}")
 
-    async def guide(self) -> None:
+    async def navigate(self, section: str) -> None:
+        """Open a Channels *app* section, not the streamer's system Home.
+
+        Named sections come from Channels' documented client navigation API.
+        Only fixed, explicitly supported destinations are accepted, so this
+        cannot become a generic arbitrary HTTP endpoint.
+        """
+        if section not in ("Library", "Guide", "Live TV"):
+            raise ValueError(f"Unsupported Channels section {section!r}")
         if self.room.streamer_type == STREAMER_APPLE:
             await self.room.call_required(
                 "media_player", "play_media",
                 self.room.config[CONF_STREAMER_MEDIA],
                 media_content_type="url",
-                media_content_id=f"{self.room.config.get(CONF_CHANNELS_SCHEME, 'channels')}://navigate/Guide",
+                media_content_id=(
+                    f"{self.room.config.get(CONF_CHANNELS_SCHEME, 'channels')}"
+                    f"://navigate/{quote(section, safe='')}"
+                ),
             )
         else:
+            # Ensure Channels is really in the foreground before navigating.
+            # On TiVo this uses the configured ADB launcher when necessary.
             await self.ensure_android_foreground()
-            await self._api("POST", "navigate/Guide")
+            await self._api("POST", f"navigate/{quote(section, safe='')}")
+
+    async def guide(self) -> None:
+        await self.navigate("Guide")
+
+    async def channels_home(self) -> None:
+        """TiVo Channels Button Detector's main/library destination."""
+        await self.navigate("Library")
