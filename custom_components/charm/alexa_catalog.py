@@ -52,7 +52,10 @@ def _name_key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
-def build_voice_catalog(rooms: Mapping[str, object]) -> tuple[list[VoiceIntent], tuple[str, ...]]:
+def build_voice_catalog(
+    rooms: Mapping[str, object],
+    household_favorites: list[dict[str, str]] | None = None,
+) -> tuple[list[VoiceIntent], tuple[str, ...]]:
     """Build one household Alexa scene per name, plus control scenes.
 
     Each room's displayed favorites remain independent. Alexa gets the
@@ -67,6 +70,19 @@ def build_voice_catalog(rooms: Mapping[str, object]) -> tuple[list[VoiceIntent],
     names: dict[str, str] = {}
     by_name: dict[str, dict[str, str]] = {}
     conflicting: set[str] = set()
+    explicit_room_numbers: dict[str, dict[str, str]] = {}
+    # Shared favorites are available to Alexa on every mapped room,
+    # including rooms using custom dashboard favorites. An explicitly
+    # matching room favorite wins if its channel number differs.
+    for favorite in household_favorites or []:
+        label = " ".join(favorite["name"].split())
+        folded = _name_key(label)
+        if not folded:
+            continue
+        names.setdefault(folded, label)
+        destinations = by_name.setdefault(folded, {})
+        for room_id in sorted(rooms):
+            destinations.setdefault(room_id, favorite["number"])
     for room_id, room in sorted(rooms.items()):
         for favorite in room.favorites:
             label = " ".join(favorite["name"].split())
@@ -76,10 +92,14 @@ def build_voice_catalog(rooms: Mapping[str, object]) -> tuple[list[VoiceIntent],
                 continue
             names.setdefault(folded, label)
             destinations = by_name.setdefault(folded, {})
-            if room_id in destinations and destinations[room_id] != number:
+            if room_id in explicit_room_numbers.get(folded, {}) and (
+                explicit_room_numbers[folded][room_id] != number
+            ):
                 conflicting.add(folded)
             else:
+                # Shared defaults are overridden by explicit per-room tuning.
                 destinations[room_id] = number
+                explicit_room_numbers.setdefault(folded, {})[room_id] = number
 
     intents: list[VoiceIntent] = []
     for folded in sorted(by_name):
