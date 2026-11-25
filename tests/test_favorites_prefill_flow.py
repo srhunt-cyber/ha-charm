@@ -16,10 +16,11 @@ ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "charm"
 
 def _source_functions():
     tree = ast.parse((ROOT / "config_flow.py").read_text())
-    inherited = next(
-        n for n in tree.body
-        if isinstance(n, ast.FunctionDef) and n.name == "_inherited_favorites"
-    )
+    function_names = ("_inherited_favorites", "_favorite_choices", "_apply_quick_favorite")
+    functions = [
+        next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+        for name in function_names
+    ]
     cls_new = next(
         n for n in tree.body if isinstance(n, ast.ClassDef)
         and n.name == "CharmConfigFlow"
@@ -42,6 +43,11 @@ def _source_functions():
     spec.loader.exec_module(module)
     scope = {
         "household_favorite_superset": module.household_favorite_superset,
+        "add_quick_favorite": module.add_quick_favorite,
+        "parse_favorites": module.parse_favorites,
+        "COMMON_CHANNEL_NAMES": ("ABC", "CBS", "NBC", "ESPN"),
+        "QUICK_FAVORITE_NAME": "quick_favorite_name",
+        "QUICK_FAVORITE_NUMBER": "quick_favorite_number",
         "CONF_FAVORITES": "favorites",
         "CONF_NAME": "name",
         "DOMAIN": "charm",
@@ -51,7 +57,7 @@ def _source_functions():
         body=[
             ast.ImportFrom(
                 module="__future__", names=[ast.alias(name="annotations")], level=0
-            ), inherited, flow, options,
+            ), *functions, flow, options,
         ], type_ignores=[],
     )
     exec(compile(ast.fix_missing_locations(mini), str(ROOT / "config_flow.py"), "exec"), scope)
