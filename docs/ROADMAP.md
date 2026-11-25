@@ -22,6 +22,28 @@ Known alpha limitations:
 - No automated browser/real-hardware test suite. App and channel lineup discovery is not implemented.
 - Repository is private until the maintainer explicitly chooses a sharing/publication model.
 
+## Development preview — v0.2.0a19
+
+This branch includes v0.2.0a18's mobile controls redesign and adds
+one optional **CHaRM Household** config entry with:
+- Auto / Single / Nested start-screen behavior and room ordering.
+- True live household favorites inheritance (or complete custom list
+  on any TV), with legacy TV favorites retained as Custom by default.
+- Household-owned Alexa scene catalog with stable scene IDs, global
+  favorite names and room-specific channel mapping overrides. A
+  legacy room publisher is retired when Household takes ownership.
+- One Add Integration menu for creating Household or a television room;
+  each can be configured and reloaded independently.
+- A [prerequisite checklist](PREREQUISITES.md) covering the actual
+  Apple TV / Android TV Remote / Sony integrations, optional Android
+  Debug Bridge, and **both Home Assistant Cloud/Nabu Casa Alexa and
+  Alexa Devices** for the tested source-Echo aware Alexa workflow.
+
+This is **not yet merged into main**. Automated tests include shared
+favorites and Alexa scene catalog, but real Home Assistant setup and
+Alexa device discovery remain acceptance tests. Avoid uninstalling
+legacy Alexa configuration before verifying scene continuity.
+
 ## Next: independent household acceptance
 
 1. Install from a clean Home Assistant setup with the [alpha installation guide](ALPHA_INSTALL.md) and no knowledge of the development household.
