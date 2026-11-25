@@ -1,118 +1,43 @@
-# CHaRM milestones
+# CHaRM roadmap
 
-## M0 — foundation and private draft
+## Alpha candidate — v0.2.0a17
 
-- [x] GitHub repository, MIT license, draft development branch
-- [x] HA custom integration skeleton and platform-specific remote commands
-- [x] Initial room config entries and power-state policies
+**Status:** Implemented and being prepared for an invited independent-household tester; not yet a public Marketplace release.
 
-## M1 — multi-room software alpha (v0.2.0-alpha.1, this draft)
+Shipped in this software alpha:
+- Independent Apple TV, external Android/Google TV, and built-in Android/Google TV rooms through HA UI config entries.
+- Reusable sidebar remote and live channel tuning with explicit Android/Apple verification differences.
+- Per-room power policies, optional physical TV and AVR, HDMI-CEC cold wake, optional ADB launch and navigation fallback.
+- Channels Guide, Channels Home vs Android Home, numeric channel keypad, last-live channel persistence.
+- Favorites union for new rooms and editable bulk `Name|number` lists, plus optional station dropdown/custom name and channel number quick-add.
+- Sidebar ON/OFF/UNKNOWN and now-playing state, optional Android MQTT playback metadata.
+- Alexa scene publisher and opt-in Echo-aware voice routing, with legacy-script compatibility.
+- Offline unit, integration-like and frontend tests running under GitHub Actions.
 
-- [x] Add any number of independently configured rooms through UI
-- [x] Built-in Android/Google TV layout: TV itself is Channels client
-- [x] Per-room native Sony Bravia or Android TV Remote command profile
-- [ ] Validate Sony Bravia native app launch, power, and channel commands on hardware
-- [x] Per-room TV/streamer/audio and power-state options
-- [x] Optional per-room cold-start HDMI delay and post-tune late-pause watch
-- [ ] Real hardware validation of delayed Sony/Denon HDMI/CEC audio switching
-- [ ] [Safe observe-only room onboarding and power/CEC regression guard](https://github.com/srhunt-cyber/ha-charm/issues/7) before adding existing production Apple TV rooms
-- [x] One auto-populated sidebar remote interface across all rooms
-- [x] Channels Guide and per-room favorite/channel keypad UI
-- [x] Apple TV Channels deep-link tune (playback confirmation only)
-- [x] Android client-local Channels API tune with exact-channel verification
-- [x] Per-room tune lock, bounded retries, error reporting
-- [x] Dev installation guide, pure unit tests, CI syntax checks
-- [ ] CI checks passing on GitHub
-- [ ] HA 2026.11 setup test (actual runtime)
-- [ ] Two simultaneously configured rooms tested with real devices
-- [ ] TV-CEC, app selection and audio control verified across model families
-- [ ] Correct problems found during live alpha tests
+Known alpha limitations:
+- HA cannot verify the exact Channels channel on Apple TV, only observed app playback.
+- Not all streaming boxes, smart TV models or AVR HDMI-CEC chains are proven; ADB app launch may be required on Android/Google TV.
+- Some Android TVs report unreliable power/app metadata; users may need to adjust room-specific settings.
+- Current program details may be absent without optional companion metadata.
+- No automated browser/real-hardware test suite. App and channel lineup discovery is not implemented.
+- Repository is private until the maintainer explicitly chooses a sharing/publication model.
 
-## M2 — low-friction onboarding
+## Next: independent household acceptance
 
-- [ ] Device discovery suggestions and TV/streamer binding validation
-- [ ] Guided CEC wake/sleep tests, better diagnostics and error repair hints
-- [ ] Automatically detect Channels Android client API availability
-- [ ] Channel catalog import and editable favorite sets
-- [ ] Persistent last-live channel across HA restart
-- [ ] Optional idle cleanup, including implied-off devices
-- [ ] Localization, accessibility, adaptive controls and UX polish
+1. Install from a clean Home Assistant setup with the [alpha installation guide](ALPHA_INSTALL.md) and no knowledge of the development household.
+2. Verify entity selection on Apple TV, Android TV/Google TV box and (if available) an integrated Android TV.
+3. Validate app launch with and without ADB, channels from that home's actual lineup, Guide and Channels Home.
+4. Confirm power behavior of an attached physical TV through an AVR or direct HDMI, including cold wake and CEC.
+5. Verify favorites picker/editing, live tune failures, room reloads, dashboard layout and long-title scrolling.
+6. Collect safe anonymized logs, resolve failures and publish a documented pre-release.
 
-## M3 — optional capabilities and community beta
+## Later: beta
 
-- [ ] Configurable physical Guide/Home/numeric remote mappings when possible
-- [ ] Optional Channels Android MQTT telemetry/health adapter
-- [ ] Alexa: reuse existing ~95%-reliable Nabu Casa-exposed scripts, Echo-event room attribution and room router; opt-in CHaRM backend dispatch without duplicating Alexa Routines ([issue #6](https://github.com/srhunt-cyber/ha-charm/issues/6))
-- [ ] HA integration-level tests and multi-brand hardware test matrix
-- [ ] Installer / Marketplace distribution and release tooling
-- [ ] A separate-household clean installation without developer intervention
+- Interactive device and Channels client discovery; optional verified channel-catalog import.
+- Safer guided CEC/ADB diagnostics and better physical-button mappings where supported.
+- Configurable optional Channels Android MQTT sensor mapping independent of legacy TiVo entity IDs.
+- Extended device/receiver matrix and automated Home Assistant runtime tests.
+- Translation and accessibility review.
+- Public repository/Marketplace availability **only** after explicit publication decision and privacy/security review.
 
-TiVo Stream 4K is only an Android TV test example; no TiVo-specific CHaRM
-platform or required TiVo companion.
-
-## Priority order after Sony Android alpha (November 2026)
-
-The first integrated Sony Android TV has confirmed HA power control, live
-Channels client HTTP tuning, ADB app launching (both Linux CLI and HA's
-ADB remote); **end-to-end CHaRM launch+tune from Android Home still requires
-hardware validation**. Don't broaden provider support until the existing
-working home infrastructure is safe to test.
-
-1. **Prove Sony end-to-end and avoid regressions.** Finish one-click
-   launch/tune and error reporting.
-2. **Safe onboarding/observe-only** ([#7](https://github.com/srhunt-cyber/ha-charm/issues/7))
-   before adding working Apple TV/AVR rooms; preserve external YAML, native
-   HA integrations, Alexa automations, and physical remote HDMI-CEC.
-3. **Alexa voice pilot** ([#6](https://github.com/srhunt-cyber/ha-charm/issues/6))
-   by preserving the existing ~95%-reliable Alexa Routines, Nabu Casa
-   exposures, Echo voice-event routing and basement timing workaround.
-   CHaRM should become an optional backend tune target for the existing
-   router, not create parallel scripts or duplicate voice triggers.
-4. **Apple TV hardware and multi-room testing** once safe enrollment exists,
-   with source-switch/pause guard from
-   [#2](https://github.com/srhunt-cyber/ha-charm/issues/2).
-5. **Only later:** source-agnostic provider adapters such as YouTube TV,
-   Xfinity and DIRECTV Stream (research
-   [#5](https://github.com/srhunt-cyber/ha-charm/issues/5)). Keep the
-   first release centered on Channels and avoid requiring subscriptions
-   not available to the developer.
-
-The first two steps are release-safety gates; Alexa testing may overlap
-with the Bar Sony validation. Provider expansion is not a dependency of
-voice integration: all invocations should use CHaRM's existing
-`charm.tune`/`charm.watch` service API.
-
-## Alexa Phase 1 scene inventory (v0.2.0a2, draft branch)
-
-- [x] Build a pure, deterministic **global** favorite catalog with
-  per-room channel hints; exclude ambiguous favorites.
-- [x] Add a single opt-in **scene publisher** per CHaRM household;
-  include six global voice control entities.
-- [x] Activate scenes in **observe-only** mode with no TV action;
-  emit `charm_alexa_intent_observed` for safe manual validation.
-- [x] Document separate Nabu Casa exposure and Alexa Routines;
-  preserve existing production voice scripts and assignments.
-- [ ] Verify scene registration and Alexa discovery on real HA/iPhone.
-- [ ] Read **current live** router YAML and validate Bar Echo source.
-- [ ] Add Bar-only, exactly-one-command router→CHaRM adapter;
-  test routing without changing Family/Media/Walkout.
-- [ ] Add and hardware-test explicit non-toggle CHaRM Play and Pause.
-- [ ] Consider expanding active routing to other rooms after guard tests.
-
-See [Alexa Phase 1](ALEXA_PHASE1.md) and
-[issue #6](https://github.com/srhunt-cyber/ha-charm/issues/6).
-
-## Alexa Phase 1 — Echo-to-room configuration (v0.2.0a3)
-
-- [x] Add per-room, multi-select **Alexa Devices voice-event**
-  source assignment in Home Assistant CHaRM config/options GUI.
-- [x] Verify registered source integration and correct
-  `event.*_voice_event` format, reject duplicate assigned sources
-  across all CHaRM rooms, allow several distinct Echos per TV.
-- [x] Preserve saved mappings when a room reloads; allow GUI removal.
-- [x] Keep the assignment **observe-only** until a tested router adapter
-  can enforce fresh, unique Echo attribution and exactly-once commands.
-- [ ] Validate on the user's actual HA with
-  `event.office_echo_voice_event` → Bar; confirm persistence and UI.
-- [ ] Perform Bar-only active voice routing pilot in a later build,
-  leaving the existing working production Alexa paths intact.
+Current device-specific test history lives in [historical alpha field notes](ALPHA_FIELD_NOTES.md) and is **not** a generic setup reference.
