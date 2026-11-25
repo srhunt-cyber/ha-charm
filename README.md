@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a10 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a11 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -110,6 +110,38 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## LG Kitchen cold wake through TiVo HDMI-CEC (v0.2.0a11)
+
+The old Kitchen TV package could not reliably wake the LG webOS TV
+through `media_player.turn_on` when its state was `unavailable`. Its
+proven cold-wake path was:
+`remote.turn_off(remote.kitchen4k_tivo)` → wait 2 seconds →
+`remote.turn_on(remote.kitchen4k_tivo)` → wait up to 15 seconds for
+the LG television to report powered on. The TiVo's HDMI-CEC power
+transition wakes the LG indirectly.
+
+CHaRM now supports this as a **per-room, opt-in** checkbox:
+**Cold TV: wake using streaming box HDMI-CEC (TiVo)**. Use only for an
+external Android streaming box configured with a separate physical TV
+state entity. When the TV already reports on, CHaRM uses the normal
+path; the off/wait/on sequence is not sent. Without the checkbox,
+all existing rooms retain the original power behavior.
+
+Kitchen setup: streamer remote `remote.kitchen4k_tivo`,
+physical LG `media_player.lg_webos_tv_43un7300aud`,
+**Treat unavailable TV as off = on**, and **Cold TV: wake using
+streaming box HDMI-CEC = on**. Keep the actual Channels client IP
+`192.168.1.145` and app ID `com.getchannels.dvr.app.beta`.
+The checkbox requires saving the Kitchen room options; no old package
+YAML is needed. Saving CHaRM room options reloads just that room.
+
+Unlike the legacy `wait_template` with `continue_on_timeout`,
+CHaRM reports an error when the LG is still off or unavailable after
+15 seconds rather than silently declaring power-on successful.
+If the LG physically wakes but its Home Assistant state stays stale,
+this will surface as a verification gap to investigate on hardware.
+No other TV receives this CEC pulse.
 
 ## Independent TV favorites, household-wide Alexa union (v0.2.0a10)
 
