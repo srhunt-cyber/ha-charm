@@ -74,6 +74,15 @@ Documented capabilities in its own repository:
 
 ## Implementation status
 
-This document describes the intended design. The initial CHaRM scaffold
-does not yet implement companion MQTT ingestion, button remapping, Channels
-live tuning, or automatic dashboard generation.
+The CHaRM alpha already provides multi-room remote controls, **Channels live
+tuning**, an automatically created sidebar dashboard and optional current
+program display. When the companion's MQTT playback entity follows the
+historical `sensor.<room-id>_tivo_mqtt_playback` pattern and Channels is the
+foreground app, CHaRM can show the live station/program from that sensor.
+That legacy `tivo` string is a **compatibility naming convention** in the
+separately maintained companion, not a limitation on Android/Google TV brands.
+
+The companion remains **optional**. If it is absent or unavailable, CHaRM
+uses whatever metadata the selected Home Assistant media player/remote
+provides. CHaRM does not configure MQTT, send companion recovery commands,
+intercept proprietary physical buttons or automatically restart applications.
