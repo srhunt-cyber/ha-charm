@@ -16,6 +16,10 @@ class CharmHousePanel extends HTMLElement {
     this._pending = new Map();
     this._tuneSeq = new Map();
     this._appsOpen = false;
+    // Mobile starts at the room-status list, then drills into controls.
+    // Desktop always displays both the room rail and remote.
+    this._mobileView = "rooms";
+    this._advancedOpen = false;
     this.shadowRoot.addEventListener("click", (event) => this._click(event));
     this.shadowRoot.addEventListener("change", (event) => this._change(event));
     this.shadowRoot.addEventListener("input", (event) => this._input(event));
@@ -296,6 +300,8 @@ class CharmHousePanel extends HTMLElement {
     if (button.dataset.room) {
       this._clearKeypadTimer();
       this._selected = button.dataset.room;
+      this._mobileView = "remote";
+      this._advancedOpen = false;
       this._appsOpen = false;
       this._digits = "";
       this._error = "";
@@ -305,7 +311,15 @@ class CharmHousePanel extends HTMLElement {
     const action = button.dataset.action;
     const value = button.dataset.value;
     if (!action) return;
-    if (action === "append") {
+    if (action === "rooms-back") {
+      this._mobileView = "rooms";
+      this._clearKeypadTimer();
+      this._error = "";
+      this._render();
+    } else if (action === "advanced-toggle") {
+      this._advancedOpen = !this._advancedOpen;
+      this._render();
+    } else if (action === "append") {
       if (this._digits.length < 12) this._digits += value;
       this._scheduleKeypadTune();
       this._render();
