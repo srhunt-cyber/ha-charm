@@ -136,6 +136,7 @@ class CharmRoom:
             "streamer_remote": self.config[CONF_STREAMER_REMOTE],
             "audio_entity": self.config.get(CONF_AUDIO_ENTITY, ""),
             "android_adb_launcher": bool(self.config.get(CONF_ANDROID_ADB_MEDIA)),
+            "channels_app_package": str(self.config.get("channels_app", "") or ""),
             # The panel may read a configured ADB *media_player* as a second
             # metadata source. An ADB remote has no media metadata and is
             # intentionally ignored by the UI. No additional polling or
