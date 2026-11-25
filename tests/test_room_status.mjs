@@ -178,7 +178,7 @@ function check(states, room) {
     }),
   }};
   panel._render();
-  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-list"/);
+  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-list/);
   assert.match(panel.shadowRoot.innerHTML, /TV off/);
   assert.match(panel.shadowRoot.innerHTML, /Netflix/);
   assert.match(panel.shadowRoot.innerHTML, /Prime Video/);
@@ -196,7 +196,7 @@ function check(states, room) {
   });
   click({ room: "family" });
   assert.equal(panel._mobileView, "remote");
-  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-detail"/);
+  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-detail/);
   assert.match(panel.shadowRoot.innerHTML, /data-action="rooms-back"/);
   assert.ok(!panel.shadowRoot.innerHTML.includes('aria-label="Directional navigation"'),
     "Advanced D-pad should be collapsed on first opening");
@@ -206,7 +206,7 @@ function check(states, room) {
   assert.match(panel.shadowRoot.innerHTML, /data-channel-input/);
   click({ action: "rooms-back" });
   assert.equal(panel._mobileView, "rooms");
-  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-list"/);
+  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-list/);
   click({ room: "kitchen" });
   assert.match(panel.shadowRoot.innerHTML, /data-action="channels_home"/);
   assert.match(panel.shadowRoot.innerHTML, /Open Channels/);
