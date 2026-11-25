@@ -33,7 +33,7 @@
         "data_description": {
           "tv_entity": "If you use a separate Apple TV or TiVo box, choose the physical television's remote or media_player here so CHaRM can turn the screen on/off. Built-in Android TVs can leave this blank.",
           "channels_ip": "Android only: IP address of the actual TV/streaming box running Channels (client API TCP 57000), not the Channels DVR server IP. Apple TV ignores this field.",
-          "favorites": "Example: CBS|2.1 and ESPN|9068 (one per line). Leave blank to start without favorites.",
+          "favorites": "Pre-filled from favorites already configured in other CHaRM rooms, when unambiguous. Review or edit freely before saving. Format: CBS|2.1 (one favorite per line). Conflicting channel mappings are omitted.",
           "channels_app": "For TiVo Stream 4K running Channels Beta, use com.getchannels.dvr.app.beta. Stable Android Channels uses com.getchannels.dvr.app. Leave blank for Apple TV.",
           "tv_source": "External HDMI rooms only. Leave blank for built-in Android/Google TV, which runs Channels on the TV rather than on an HDMI input.",
           "hdmi_settle_seconds": "Additional wait only on a cold power-on before tuning. Set 0 when already working. It does not intentionally delay a warm channel change.",
@@ -115,7 +115,8 @@
           "channels_app": "For TiVo Stream 4K running Channels Beta, use com.getchannels.dvr.app.beta. Stable Android Channels uses com.getchannels.dvr.app. Leave blank for Apple TV.",
           "alexa_scenes": "One room may publish household CHaRM scenes for ALL rooms. This only creates scene entities; actual TV actions require a mapped Echo and live voice control. Do not publish from multiple rooms.",
           "alexa_live_enabled": "Enable after assigning an Echo and checking basic room controls. Existing Alexa Routine script wrappers can then route to this CHaRM room.",
-          "tv_wake_via_streamer_cec": "For a separate TV that cannot wake from Home Assistant's TV power command (for example Kitchen LG when unavailable): when the TV is off/unknown, turn the streamer remote OFF, wait 2 seconds, then ON. HDMI-CEC should wake the television. CHaRM waits up to 15 seconds for the TV's power state before continuing. Leave OFF for other rooms."
+          "tv_wake_via_streamer_cec": "For a separate TV that cannot wake from Home Assistant's TV power command (for example Kitchen LG when unavailable): when the TV is off/unknown, turn the streamer remote OFF, wait 2 seconds, then ON. HDMI-CEC should wake the television. CHaRM waits up to 15 seconds for the TV's power state before continuing. Leave OFF for other rooms.",
+          "favorites": "If this room has no saved favorites yet, suggests a merged list from other CHaRM rooms. Existing custom favorites are never overwritten; leave blank and save to keep this room without presets."
         }
       }
     },
