@@ -16,7 +16,7 @@
           "unavailable_is_off": "Treat an unavailable TV entity as powered off",
           "tv_source": "HDMI input on the television (optional)",
           "channels_ip": "Android/Google TV client IP address (not DVR server)",
-          "channels_app": "Android Channels app package (optional)",
+          "channels_app": "Android Channels app (select or enter package ID)",
           "default_channel": "Default live channel number",
           "favorites": "Favorite channels (Name|number, one per line)",
           "hdmi_settle_seconds": "Extra startup wait after TV/receiver wake (seconds)",
@@ -28,15 +28,13 @@
           "alexa_scenes": "Publish shared CHaRM voice scenes (one room only)",
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
           "alexa_live_enabled": "Enable live Alexa TV control in this room",
-          "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV",
-          "quick_favorite_name": "Quick add: choose a channel name or type your own",
-          "quick_favorite_number": "Quick add: its channel number"
+          "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV"
         },
         "data_description": {
           "tv_entity": "Optional for a separate streaming box or Apple TV: choose the physical television's power/status media_player or remote. For a smart TV with built-in Channels, leave this empty; the streaming media player is itself the TV.",
           "channels_ip": "Only Android / Google TV: private LAN IP of the TV or streaming box with the Channels client app (port 57000). NOT the Channels DVR server. Leave blank for Apple TV.",
-          "favorites": "One Name|number per line, e.g. CBS|2.1 and ESPN|9068. Numbers depend on your Channels DVR lineup. New rooms can inherit a conflict-safe editable union of favorites from existing CHaRM rooms; review before saving.",
-          "channels_app": "Android / Google TV only. Stable Channels typically uses com.getchannels.dvr.app; Channels Beta uses com.getchannels.dvr.app.beta. Confirm the installed package on your device. Leave blank if defaults work; Apple TV ignores this field.",
+          "favorites": "Edit favorites as Name|number, one per line. New rooms can inherit a merged editable list from other CHaRM rooms. Numbers come from your own Channels DVR lineup.",
+          "channels_app": "Android/Google TV only. Choose Channels (stable) or Channels Beta, or type another installed package ID if required. Leave blank to use CHaRM's default. Apple TV ignores this field.",
           "tv_source": "For external streaming boxes only: optional known HDMI input name on the physical TV. Leave blank if HDMI-CEC or your AVR handles switching; always blank for built-in Android/Google TV.",
           "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
           "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
@@ -54,9 +52,7 @@
           "alexa_live_enabled": "Only enable after selecting an Echo voice event, then test voice routing before relying on it. Leave disabled while testing basic TV controls.",
           "tv_wake_via_streamer_cec": "External Android/Google TV streaming box with a separate TV only. For a TV that will not wake through its own Home Assistant integration, CHaRM pulses the streamer's remote OFF, waits two seconds, then ON to trigger HDMI-CEC wake. It waits up to 15 seconds for the TV to report on. Enable only after testing your specific TV, box and CEC chain; do not use for every LG or other brand by default.",
           "unavailable_is_off": "Only enable if this TV consistently becomes unavailable whenever switched off. A network outage can also cause unavailable, so verify it against the physical screen first.",
-          "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers.",
-          "quick_favorite_name": "Optional helper: choose a familiar station from the dropdown, or type any custom name into the same control. Also enter its channel number below, then save. Adds one favorite to the multiline list above. Leave both quick-add fields empty to make no addition.",
-          "quick_favorite_number": "Required only if Quick add name is filled. Must be the actual numeric channel in YOUR Channels lineup, e.g. 7.1 or 9068. This field and the name selector are not saved separately; the resulting Name|number pair is saved in Favorites."
+          "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers."
         }
       }
     },
@@ -93,7 +89,7 @@
           "unavailable_is_off": "Treat an unavailable TV entity as powered off",
           "tv_source": "HDMI input on the television (optional)",
           "channels_ip": "Android/Google TV client IP address (not DVR server)",
-          "channels_app": "Android Channels app package (optional)",
+          "channels_app": "Android Channels app (select or enter package ID)",
           "default_channel": "Default live channel number",
           "favorites": "Favorite channels (Name|number, one per line)",
           "hdmi_settle_seconds": "Extra startup wait after TV/receiver wake (seconds)",
@@ -105,9 +101,7 @@
           "alexa_scenes": "Publish shared CHaRM voice scenes (one room only)",
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
           "alexa_live_enabled": "Enable live Alexa TV control in this room",
-          "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV",
-          "quick_favorite_name": "Quick add: choose a channel name or type your own",
-          "quick_favorite_number": "Quick add: its channel number"
+          "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV"
         },
         "data_description": {
           "alexa_echo_events": "Optional. Select Alexa Devices event.*_voice_event entities, not Echo media_player entities. Each Echo can control only one room.",
@@ -121,17 +115,15 @@
           "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
           "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
           "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
-          "channels_app": "Android / Google TV only. Stable Channels typically uses com.getchannels.dvr.app; Channels Beta uses com.getchannels.dvr.app.beta. Confirm the installed package on your device. Leave blank if defaults work; Apple TV ignores this field.",
+          "channels_app": "Android/Google TV only. Choose Channels (stable) or Channels Beta, or type another installed package ID if required. Leave blank to use CHaRM's default. Apple TV ignores this field.",
           "alexa_scenes": "Optional one-per-household publisher for CHaRM scenes, including favorites across rooms. This does not automatically enable live voice tuning.",
           "alexa_live_enabled": "Only enable after selecting an Echo voice event, then test voice routing before relying on it. Leave disabled while testing basic TV controls.",
           "tv_wake_via_streamer_cec": "External Android/Google TV streaming box with a separate TV only. For a TV that will not wake through its own Home Assistant integration, CHaRM pulses the streamer's remote OFF, waits two seconds, then ON to trigger HDMI-CEC wake. It waits up to 15 seconds for the TV to report on. Enable only after testing your specific TV, box and CEC chain; do not use for every LG or other brand by default.",
-          "favorites": "One Name|number per line, e.g. CBS|2.1 and ESPN|9068. Numbers depend on your Channels DVR lineup. New rooms can inherit a conflict-safe editable union of favorites from existing CHaRM rooms; review before saving.",
+          "favorites": "Edit favorites as Name|number, one per line. New rooms can inherit a merged editable list from other CHaRM rooms. Numbers come from your own Channels DVR lineup.",
           "unavailable_is_off": "Only enable if this TV consistently becomes unavailable whenever switched off. A network outage can also cause unavailable, so verify it against the physical screen first.",
           "tv_source": "For external streaming boxes only: optional known HDMI input name on the physical TV. Leave blank if HDMI-CEC or your AVR handles switching; always blank for built-in Android/Google TV.",
           "channels_ip": "Only Android / Google TV: private LAN IP of the TV or streaming box with the Channels client app (port 57000). NOT the Channels DVR server. Leave blank for Apple TV.",
           "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers.",
-          "quick_favorite_name": "Optional helper: choose a familiar station from the dropdown, or type any custom name into the same control. Also enter its channel number below, then save. Adds one favorite to the multiline list above. Leave both quick-add fields empty to make no addition.",
-          "quick_favorite_number": "Required only if Quick add name is filled. Must be the actual numeric channel in YOUR Channels lineup, e.g. 7.1 or 9068. This field and the name selector are not saved separately; the resulting Name|number pair is saved in Favorites.",
           "android_adb_media": "Optional for Android / Google TV devices when standard app launching fails. Add the separate Home Assistant Android Debug Bridge integration first; choose its remote.* or media_player.* entity here. Keep the regular navigation remote in the previous field. Apple TV does not use ADB.",
           "adb_navigation": "Normally leave off. When a regular Android TV Remote rejects a navigation command and ADB is configured, CHaRM can retry via ADB. Enable only if keys are ignored or unreliable. This is independent of using ADB just to launch Channels."
         }
