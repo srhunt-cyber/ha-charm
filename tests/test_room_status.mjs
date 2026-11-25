@@ -213,4 +213,49 @@ function check(states, room) {
   assert.match(panel.shadowRoot.innerHTML, /data-action="power_on"/);
 }
 
+
+{
+  // Household appearance is applied on first load, not re-applied during
+  // HA's periodic 3-second polls while the user is viewing a TV remote.
+  async function expectMode(mode, count, expectedView) {
+    const panel = new Panel();
+    panel.shadowRoot.querySelector = () => null;
+    panel.shadowRoot.querySelectorAll = () => [];
+    let modeNow = mode;
+    const rooms = ["family", "kitchen"].slice(0, count).map((id) => ({
+      ...mkRoom(id, "apple_tv", true), name: id,
+      tune_status: "idle", favorites: [], power_quality: "observed",
+    }));
+    panel._hass = {
+      states: {},
+      callWS: async () => ({
+        rooms,
+        household: { configured: true, interface_mode: modeNow },
+      }),
+    };
+    await panel._loadRooms();
+    assert.equal(panel._mobileView, expectedView,
+      `incorrect landing view for ${mode} with ${count} TV(s)`);
+    assert.match(
+      panel.shadowRoot.innerHTML,
+      new RegExp(`mode-${mode}`),
+    );
+    panel._mobileView = expectedView === "rooms" ? "remote" : "rooms";
+    const manuallySelected = panel._mobileView;
+    await panel._loadRooms();
+    assert.equal(panel._mobileView, manuallySelected,
+      "polling must never reset navigation during use");
+    modeNow = "nested";
+    await panel._loadRooms();
+    assert.equal(panel._mobileView, "rooms",
+      "changing household preference must reset the landing view");
+  }
+
+  await expectMode("auto", 1, "remote");
+  await expectMode("auto", 2, "rooms");
+  await expectMode("single", 2, "remote");
+  await expectMode("nested", 1, "rooms");
+  await expectMode("nested", 2, "rooms");
+}
+
 console.log("CHaRM room sidebar status tests passed");
