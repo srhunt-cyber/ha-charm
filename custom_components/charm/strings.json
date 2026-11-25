@@ -27,7 +27,8 @@
           "adb_navigation": "Use ADB for arrows/OK if standard remote fails",
           "alexa_scenes": "Publish CHaRM scenes to Home Assistant (one room only)",
           "alexa_echo_events": "Alexa Echo voice events controlling this room",
-          "alexa_live_enabled": "Enable Alexa voice control for this room"
+          "alexa_live_enabled": "Enable Alexa voice control for this room",
+          "tv_wake_via_streamer_cec": "Cold TV: wake using streaming box HDMI-CEC (TiVo)"
         },
         "data_description": {
           "tv_entity": "If you use a separate Apple TV or TiVo box, choose the physical television's remote or media_player here so CHaRM can turn the screen on/off. Built-in Android TVs can leave this blank.",
@@ -48,7 +49,8 @@
           "alexa_echo_events": "Assign actual Alexa Devices event.*_voice_event entities, not the Echo speaker media_player. Each Echo can belong to only one CHaRM room.",
           "audio_entity": "Choose the device that actually changes listening volume: a Denon/Sony AVR media_player for home theater, or the television media_player for TV speakers. A HEOS music entity is usually not the receiver's home-theater volume entity.",
           "power_mode": "Hybrid is a good starting point. It combines TV state with recent power commands. Observed relies only on the TV entity; inferred relies on CHaRM commands.",
-          "alexa_live_enabled": "Enable after assigning an Echo and checking basic room controls. Existing Alexa Routine script wrappers can then route to this CHaRM room."
+          "alexa_live_enabled": "Enable after assigning an Echo and checking basic room controls. Existing Alexa Routine script wrappers can then route to this CHaRM room.",
+          "tv_wake_via_streamer_cec": "For a separate TV that cannot wake from Home Assistant's TV power command (for example Kitchen LG when unavailable): when the TV is off/unknown, turn the streamer remote OFF, wait 2 seconds, then ON. HDMI-CEC should wake the television. CHaRM waits up to 15 seconds for the TV's power state before continuing. Leave OFF for other rooms."
         }
       }
     },
@@ -65,7 +67,8 @@
       "alexa_echo_invalid": "Choose registered Alexa Devices event.*_voice_event entities, not Echo media players. Confirm the Alexa Devices integration is running.",
       "alexa_echo_already_assigned": "One or more of these Echo devices are already assigned to another CHaRM room. Each Echo can control only one room.",
       "alexa_echo_duplicate_selection": "The same Echo was selected more than once. Remove the duplicate selection.",
-      "alexa_live_needs_echo": "Assign at least one Echo voice-event entity before enabling live Alexa control."
+      "alexa_live_needs_echo": "Assign at least one Echo voice-event entity before enabling live Alexa control.",
+      "cec_wake_needs_external_tv": "CEC cold wake requires an external Android TV streaming box and a separate physical TV entity."
     }
   },
   "options": {
@@ -94,7 +97,8 @@
           "adb_navigation": "Use ADB for arrows/OK if standard remote fails",
           "alexa_scenes": "Publish CHaRM scenes to Home Assistant (one room only)",
           "alexa_echo_events": "Alexa Echo voice events controlling this room",
-          "alexa_live_enabled": "Enable Alexa voice control for this room"
+          "alexa_live_enabled": "Enable Alexa voice control for this room",
+          "tv_wake_via_streamer_cec": "Cold TV: wake using streaming box HDMI-CEC (TiVo)"
         },
         "data_description": {
           "alexa_echo_events": "Assign actual Alexa Devices event.*_voice_event entities, not the Echo speaker media_player. Each Echo can belong to only one CHaRM room.",
@@ -110,7 +114,8 @@
           "apple_post_tune_guard_seconds": "Extra post-tune monitoring for delayed Apple TV playback pauses. Start at 0. Increase only when a TV/AVR handshake actually causes delayed pausing.",
           "channels_app": "For TiVo Stream 4K running Channels Beta, use com.getchannels.dvr.app.beta. Stable Android Channels uses com.getchannels.dvr.app. Leave blank for Apple TV.",
           "alexa_scenes": "One room may publish household CHaRM scenes for ALL rooms. This only creates scene entities; actual TV actions require a mapped Echo and live voice control. Do not publish from multiple rooms.",
-          "alexa_live_enabled": "Enable after assigning an Echo and checking basic room controls. Existing Alexa Routine script wrappers can then route to this CHaRM room."
+          "alexa_live_enabled": "Enable after assigning an Echo and checking basic room controls. Existing Alexa Routine script wrappers can then route to this CHaRM room.",
+          "tv_wake_via_streamer_cec": "For a separate TV that cannot wake from Home Assistant's TV power command (for example Kitchen LG when unavailable): when the TV is off/unknown, turn the streamer remote OFF, wait 2 seconds, then ON. HDMI-CEC should wake the television. CHaRM waits up to 15 seconds for the TV's power state before continuing. Leave OFF for other rooms."
         }
       }
     },
@@ -126,7 +131,8 @@
       "alexa_echo_invalid": "Choose registered Alexa Devices event.*_voice_event entities, not Echo media players. Confirm the Alexa Devices integration is running.",
       "alexa_echo_already_assigned": "One or more of these Echo devices are already assigned to another CHaRM room. Each Echo can control only one room.",
       "alexa_echo_duplicate_selection": "The same Echo was selected more than once. Remove the duplicate selection.",
-      "alexa_live_needs_echo": "Assign at least one Echo voice-event entity before enabling live Alexa control."
+      "alexa_live_needs_echo": "Assign at least one Echo voice-event entity before enabling live Alexa control.",
+      "cec_wake_needs_external_tv": "CEC cold wake requires an external Android TV streaming box and a separate physical TV entity."
     }
   }
 }
