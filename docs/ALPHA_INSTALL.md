@@ -31,6 +31,19 @@ A new optional household config entry adds shared favorites, Auto/Single/Nested
 start-screen mode, one Alexa scene publisher, and room ordering. Existing
 TVs keep their individual favorites until you explicitly choose inheritance.
 
+### Overview room tiles
+
+In the v0.2.0a21 preview, desktop overview cards have equal height
+even when room names wrap or the final row has fewer televisions.
+The cards display a room-specific icon. CHaRM picks a generic icon
+from familiar names such as Kitchen, Bedroom, Media Room, Bar, and
+Family Room; an unfamiliar room gets a television icon.
+
+To override any icon, open that TV's **CHaRM → Configure → Room icon**
+picker and select the desired Home Assistant MDI icon. Leave it
+empty for the automatic default. Existing rooms and the household
+room order are unchanged; this is purely presentational.
+
 ### Household form labels
 
 Starting with the v0.2.0a20 preview, the Household form is divided
