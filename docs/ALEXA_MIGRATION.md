@@ -1,4 +1,4 @@
-# Migrate existing Alexa Routines to CHaRM without editing Alexa (v0.2.0a8)
+# Migrate existing Alexa Routines to CHaRM without editing Alexa (v0.2.0a9)
 
 This is a **temporary compatibility bridge**, not a permanent dual-router.
 Do not rename every Home Assistant package: many contain non-TV features.
@@ -32,9 +32,9 @@ you eventually retarget those Routines directly to CHaRM scenes.
 
 ### Preconditions
 
-1. Install CHaRM **v0.2.0a8 or later** from the development branch and
+1. Install CHaRM **v0.2.0a9 or later** from the development branch and
    restart Home Assistant. Confirm `charm.legacy_voice` is available under
-   Developer Tools → Actions. CHaRM v0.2.0a8 adds tested TiVo Stream 4K
+   Developer Tools → Actions. CHaRM v0.2.0a9 includes TiVo Stream 4K
    Channels Beta activity launch.
 2. Keep or configure the existing Bar CHaRM room. You can add the other
    rooms **after the cutover**; they will not respond until configured.
