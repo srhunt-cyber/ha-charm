@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from collections.abc import Iterable
 
 CHANNEL_RE = re.compile(r"^[0-9]{1,6}(?:\.[0-9]{1,3})?$")
 NAME_RE = re.compile(r"^[^|\r\n]{1,64}$")
@@ -40,6 +41,45 @@ def parse_favorites(content: str) -> list[dict[str, str]]:
         result.append({"name": name, "number": number})
     return result
 
+
+
+def household_favorite_superset(contents: Iterable[str]) -> str:
+    """Build editable favorites for a *new* room from configured room lists.
+
+    Existing room order and spelling are retained, first appearance wins.
+    Same normalized name with different numbers is ambiguous and omitted:
+    do not silently pick a wrong local channel for a newly added room.
+    Different labels for the same channel are deduplicated by channel, as
+    required by parse_favorites. Leave existing rooms untouched. An explicit
+    empty favorites field is allowed for rooms that want no presets.
+    """
+    order: list[str] = []
+    names: dict[str, str] = {}
+    numbers: dict[str, set[str]] = {}
+    for content in contents:
+        if not content:
+            continue
+        for favorite in parse_favorites(content):
+            key = " ".join(favorite["name"].casefold().split())
+            if key not in names:
+                names[key] = favorite["name"]
+                numbers[key] = set()
+                order.append(key)
+            numbers[key].add(favorite["number"])
+
+    result: list[str] = []
+    used_channels: set[str] = set()
+    for key in order:
+        if len(numbers[key]) != 1:
+            continue
+        number = next(iter(numbers[key]))
+        if number in used_channels:
+            continue
+        result.append(f"{names[key]}|{number}")
+        used_channels.add(number)
+        if len(result) == 100:
+            break
+    return "\n".join(result)
 
 def normalize_client_ip(value: str) -> str:
     """Use a private non-loopback IP to constrain the Android client API."""
