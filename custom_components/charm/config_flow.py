@@ -39,6 +39,7 @@ from .const import (
     CONF_TV_ENTITY,
     CONF_TV_SOURCE,
     CONF_UNAVAILABLE_IS_OFF,
+    CONF_TV_WAKE_VIA_STREAMER_CEC,
     DOMAIN,
     POWER_HYBRID,
     POWER_MODES,
@@ -131,6 +132,7 @@ def _schema(
         POWER_HYBRID,
     )
     required(CONF_UNAVAILABLE_IS_OFF, bool, False)
+    required(CONF_TV_WAKE_VIA_STREAMER_CEC, bool, False)
     required(
         CONF_HDMI_SETTLE_SECONDS,
         selector.NumberSelector(selector.NumberSelectorConfig(
@@ -179,6 +181,10 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
             return {"base": "invalid_remote"}
         if mode == STREAMER_ANDROID and remote_type != REMOTE_ANDROID:
             return {"base": "invalid_remote"}
+        if data.get(CONF_TV_WAKE_VIA_STREAMER_CEC) and (
+            mode != STREAMER_ANDROID or not data.get(CONF_TV_ENTITY)
+        ):
+            return {"base": "cec_wake_needs_external_tv"}
         if (
             data.get(CONF_POWER_MODE) == POWER_OBSERVED
             and not (data.get(CONF_TV_ENTITY) or mode == STREAMER_INTEGRATED)
