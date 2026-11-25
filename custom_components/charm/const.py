@@ -22,6 +22,22 @@ CONF_CHANNELS_APP = "channels_app"
 CONF_CHANNELS_SCHEME = "channels_scheme"
 CHANNELS_SCHEMES = ("channels", "channels-beta")
 CONF_FAVORITES = "favorites"
+# A single optional household config entry owns shared interface / voice
+# settings. Existing television entries remain independent and compatible.
+CONF_ENTRY_TYPE = "entry_type"
+ENTRY_HOUSEHOLD = "household"
+CONF_INTERFACE_MODE = "interface_mode"
+INTERFACE_AUTO = "auto"
+INTERFACE_SINGLE = "single"
+INTERFACE_NESTED = "nested"
+INTERFACE_MODES = (INTERFACE_AUTO, INTERFACE_SINGLE, INTERFACE_NESTED)
+CONF_HOUSEHOLD_FAVORITES = "household_favorites"
+CONF_FAVORITES_MODE = "favorites_mode"
+FAVORITES_INHERIT = "inherit"
+FAVORITES_CUSTOM = "custom"
+FAVORITES_MODES = (FAVORITES_INHERIT, FAVORITES_CUSTOM)
+CONF_ROOM_ORDER = "room_order"
+
 CONF_DEFAULT_CHANNEL = "default_channel"
 CONF_TV_SOURCE = "tv_source"
 CONF_HDMI_SETTLE_SECONDS = "hdmi_settle_seconds"
