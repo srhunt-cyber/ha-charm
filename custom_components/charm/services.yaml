@@ -1,0 +1,128 @@
+power_on:
+  name: Power on room
+  description: Wake the streamer and compatible TV using HA actions/HDMI-CEC.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+power_off:
+  name: Power off room
+  description: Suspend/turn off streamer, and TV if configured. May use HDMI-CEC.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+send_key:
+  name: Remote command
+  description: Send a portable navigation/playback key to an Apple TV or Android TV.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+    key:
+      required: true
+      name: Key
+      selector:
+        select:
+          options:
+            - up
+            - down
+            - left
+            - right
+            - select
+            - back
+            - menu
+            - home
+            - play
+            - pause
+            - play_pause
+            - skip_forward
+            - skip_backward
+            - channel_up
+            - channel_down
+tune:
+  name: Tune live Channels TV
+  description: Request a live channel; Android confirms exact channel with API, Apple TV confirms Channels playback only.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+    channel:
+      required: true
+      name: Channel number
+      example: "2.1"
+      selector:
+        text:
+watch:
+  name: Watch live Channels
+  description: Start the last live channel for this room, or its configured default channel.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+guide:
+  name: Open Channels guide
+  description: Open the Channels Guide in the selected room.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+channels_home:
+  name: Channels Home / Library
+  description: Open the Channels app Library without navigating to Android TV Home. On TiVo this mirrors the remapped TiVo button, not the circular Android Home button. Requires Channels client API on Android.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+launch_app:
+  name: Launch streaming app
+  description: Choose an app from the streamer's media player source list.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+    app:
+      required: true
+      name: App source name
+      selector:
+        text:
+volume_up:
+  name: Volume up
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+volume_down:
+  name: Volume down
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+mute:
+  name: Toggle mute
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:

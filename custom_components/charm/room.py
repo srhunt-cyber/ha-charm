@@ -1,0 +1,660 @@
+"""An independent CHaRM room orchestrates existing HA entities."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+
+from .channels import CHANNELS_APP_IDS, ChannelsClient
+from .const import (
+    CONF_AUDIO_ENTITY,
+    CONF_ANDROID_ADB_MEDIA,
+    CONF_ADB_NAVIGATION,
+    CONF_ALEXA_ECHO_EVENTS,
+    CONF_CEC_ONLY,
+    CONF_DEFAULT_CHANNEL,
+    CONF_FAVORITES,
+    CONF_HDMI_SETTLE_SECONDS,
+    CONF_NAME,
+    CONF_POWER_MODE,
+    CONF_REMOTE_PROFILE,
+    STREAMER_INTEGRATED,
+    REMOTE_ANDROID,
+    REMOTE_BRAVIA,
+    CONF_STREAMER_MEDIA,
+    CONF_STREAMER_REMOTE,
+    CONF_STREAMER_TYPE,
+    CONF_TV_ENTITY,
+    CONF_TV_SOURCE,
+    CONF_UNAVAILABLE_IS_OFF,
+    CONF_TV_WAKE_VIA_STREAMER_CEC,
+    POWER_HYBRID,
+    STREAMER_APPLE,
+    STREAMER_ANDROID,
+)
+from .favorites import normalize_channel, parse_favorites
+from .keymaps import translate
+from .power import observed_power, power_quality, resolved_power
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class CharmRoom:
+    """One of any number of configured TV rooms."""
+
+    def __init__(
+        self, hass: HomeAssistant, room_id: str, entry_id: str,
+        config: Mapping[str, Any],
+    ) -> None:
+        self.hass = hass
+        self.room_id = room_id
+        self.entry_id = entry_id
+        self.config = dict(config)
+        self.inferred_on: bool | None = None
+        self._listeners: list[Callable[[], None]] = []
+        self._tune_lock = asyncio.Lock()
+        # Last-request-wins: cancel the previous in-flight playback monitor
+        # before issuing another channel link to the same room.
+        self._active_tune_task: asyncio.Task | None = None
+        self.tune_status = "idle"
+        self.tune_detail = ""
+        self.last_channel: str | None = None
+        # A Channels app left idle overnight can reinitialize its guide on
+        # the next tune even when Android reports the TV is powered on.
+        self._last_android_verified_time: float | None = None
+
+    @property
+    def name(self) -> str:
+        return str(self.config[CONF_NAME])
+
+    @property
+    def streamer_type(self) -> str:
+        return str(self.config[CONF_STREAMER_TYPE])
+
+    @property
+    def tv_entity(self) -> str | None:
+        # Integrated Android TVs have no separate streaming box. Their
+        # media_player represents the physical TV as well.
+        return (
+            self.config.get(CONF_TV_ENTITY)
+            or (
+                self.config.get(CONF_STREAMER_MEDIA)
+                if self.streamer_type == STREAMER_INTEGRATED
+                else None
+            )
+        )
+
+    @property
+    def remote_profile(self) -> str:
+        return str(self.config.get(CONF_REMOTE_PROFILE, REMOTE_ANDROID))
+
+    @property
+    def is_integrated(self) -> bool:
+        return self.streamer_type == STREAMER_INTEGRATED
+
+    @property
+    def favorites(self) -> list[dict[str, str]]:
+        return parse_favorites(self.config.get(CONF_FAVORITES, ""))
+
+    @property
+    def observed(self) -> bool | None:
+        state = self.hass.states.get(self.tv_entity) if self.tv_entity else None
+        return observed_power(
+            state.state if state is not None else None,
+            unavailable_is_off=bool(self.config.get(CONF_UNAVAILABLE_IS_OFF, False)),
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        return resolved_power(
+            self.config.get(CONF_POWER_MODE, POWER_HYBRID),
+            self.observed, self.inferred_on,
+        )
+
+    @property
+    def quality(self) -> str:
+        return power_quality(
+            self.config.get(CONF_POWER_MODE, POWER_HYBRID),
+            self.observed, self.inferred_on,
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.room_id,
+            "name": self.name,
+            "type": self.streamer_type,
+            "remote_profile": self.remote_profile,
+            "tv_entity": self.tv_entity,
+            "streamer_media": self.config[CONF_STREAMER_MEDIA],
+            "streamer_remote": self.config[CONF_STREAMER_REMOTE],
+            "audio_entity": self.config.get(CONF_AUDIO_ENTITY, ""),
+            "android_adb_launcher": bool(self.config.get(CONF_ANDROID_ADB_MEDIA)),
+            # The panel may read a configured ADB *media_player* as a second
+            # metadata source. An ADB remote has no media metadata and is
+            # intentionally ignored by the UI. No additional polling or
+            # network commands are needed.
+            "android_adb_media_entity": self.config.get(CONF_ANDROID_ADB_MEDIA, ""),
+            "adb_navigation": bool(self.config.get(CONF_ADB_NAVIGATION, False)),
+            "alexa_echo_events": list(
+                self.config.get(CONF_ALEXA_ECHO_EVENTS) or []
+            ),
+            "alexa_voice_routing": (
+                "pilot_live" if self.config.get("alexa_live_enabled", False)
+                else "observe_only"
+            ),
+            "is_on": self.is_on,
+            "power_quality": self.quality,
+            "tune_status": self.tune_status,
+            "tune_detail": self.tune_detail,
+            "last_channel": self.last_channel,
+            "favorites": self.favorites,
+            "default_channel": self.config.get(CONF_DEFAULT_CHANNEL, ""),
+            "android_api_configured": bool(self.config.get("channels_ip")),
+        }
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(listener)
+
+        def unsubscribe() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return unsubscribe
+
+    def notify(self) -> None:
+        for listener in tuple(self._listeners):
+            listener()
+
+    def validate_adb_launcher(self, entity: str) -> None:
+        """Reject Android TV Remote entities passed as ADB launchers.
+
+        Both integrations create remote.* entities, but only Android Debug
+        Bridge can execute arbitrary shell input/event commands.
+        """
+        entry = er.async_get(self.hass).async_get(entity)
+        if entry is not None and entry.platform != "androidtv":
+            raise HomeAssistantError(
+                f"CHaRM ADB launcher {entity!r} belongs to integration "
+                f"{entry.platform!r}, not Android Debug Bridge (androidtv). "
+                "In CHaRM room options, select the Android Debug Bridge "
+                "remote in 'ADB app-launch remote' and keep the Android TV "
+                "Remote entity in 'Navigation remote'."
+            )
+
+    async def call_required(
+        self, domain: str, action: str, entity: str, **data: Any
+    ) -> None:
+        if not self.hass.services.has_service(domain, action):
+            raise HomeAssistantError(f"HA action {domain}.{action} is unavailable")
+        try:
+            await self.hass.services.async_call(
+                domain, action, {"entity_id": entity, **data}, blocking=True,
+            )
+        except Exception as err:
+            raise HomeAssistantError(f"{domain}.{action} failed: {err}") from err
+
+    async def call_optional(
+        self, domain: str, action: str, entity: str, **data: Any
+    ) -> None:
+        try:
+            await self.call_required(domain, action, entity, **data)
+        except HomeAssistantError as err:
+            _LOGGER.debug("Optional command for %s failed: %s", self.name, err)
+
+    async def _tv_action(self, operation: str) -> None:
+        tv = self.tv_entity
+        if not tv:
+            return
+        if tv.startswith("remote."):
+            await self.call_optional("remote", operation, tv)
+        elif tv.startswith("media_player."):
+            await self.call_optional("media_player", operation, tv)
+
+    async def async_power_on(self) -> None:
+        if self.is_integrated:
+            # Do not issue multiple redundant power commands to the SAME TV:
+            # some remotes or CEC chains interpret repeated power as a toggle.
+            await self.call_required(
+                "media_player", "turn_on", self.config[CONF_STREAMER_MEDIA]
+            )
+            self.inferred_on = True
+            self.notify()
+            return
+
+        # Some LG webOS televisions cannot be woken through the direct HA
+        # media_player when powered fully off (it reports unavailable).
+        # The household's proven Kitchen workaround powers the TiVo off,
+        # waits two seconds, then powers the TiVo back on: HDMI-CEC wakes
+        # the LG. Keep this explicitly opt-in so other TV rooms never pulse
+        # their streamers during an ordinary power-on.
+        via_cec = (
+            self.streamer_type == STREAMER_ANDROID
+            and bool(self.config.get(CONF_TV_WAKE_VIA_STREAMER_CEC, False))
+            and self.observed is not True
+        )
+        if via_cec:
+            remote = self.config[CONF_STREAMER_REMOTE]
+            if not self.tv_entity:
+                raise HomeAssistantError(
+                    f"{self.name}: CEC wake requires a separate TV status entity"
+                )
+            _LOGGER.info(
+                "CHaRM %s: waking cold TV using streaming-box HDMI-CEC "
+                "off/wait/on sequence", self.room_id,
+            )
+            await self.call_required("remote", "turn_off", remote)
+            await asyncio.sleep(2)
+            await self.call_required("remote", "turn_on", remote)
+            # The old Kitchen flow allowed up to 15s for the LG to wake.
+            # Observe actual TV state: the TiVo action being accepted alone
+            # is not proof that the screen came on.
+            for attempt in range(15):
+                if self.observed is True:
+                    break
+                await asyncio.sleep(1)
+            if self.observed is not True:
+                # Check once more after the final second. We do not
+                # claim successful power-on when the physical TV still
+                # reports off/unavailable after the complete CEC pulse.
+                self.inferred_on = None
+                self.notify()
+                raise HomeAssistantError(
+                    f"{self.name}: streaming-box HDMI-CEC wake was sent, "
+                    "but the television did not report on within 15s. "
+                    "Check CEC and whether the TV actually woke."
+                )
+        else:
+            await self._tv_action("turn_on")
+            await self.call_optional("remote", "turn_on", self.config[CONF_STREAMER_REMOTE])
+            await self.call_optional("media_player", "turn_on", self.config[CONF_STREAMER_MEDIA])
+        source = str(self.config.get(CONF_TV_SOURCE, "")).strip()
+        if source and self.tv_entity and self.tv_entity.startswith("media_player."):
+            await self.call_optional("media_player", "select_source", self.tv_entity, source=source)
+        self.inferred_on = True
+        self.notify()
+
+    async def async_power_off(self) -> None:
+        if self.is_integrated:
+            await self.call_required(
+                "media_player", "turn_off", self.config[CONF_STREAMER_MEDIA]
+            )
+            self.inferred_on = False
+            self.notify()
+            return
+        remote = self.config[CONF_STREAMER_REMOTE]
+        if self.streamer_type == STREAMER_APPLE:
+            await self.call_required("remote", "send_command", remote, command="suspend")
+        else:
+            await self.call_required("remote", "turn_off", remote)
+        await self._tv_action("turn_off")
+        self.inferred_on = False
+        self.notify()
+
+    @staticmethod
+    def _adb_navigation_keycode(key: str) -> int | None:
+        """The Android keycodes accepted by ADB shell `input keyevent`."""
+        return {
+            "up": 19,       # KEYCODE_DPAD_UP
+            "down": 20,     # KEYCODE_DPAD_DOWN
+            "left": 21,     # KEYCODE_DPAD_LEFT
+            "right": 22,    # KEYCODE_DPAD_RIGHT
+            "select": 23,   # KEYCODE_DPAD_CENTER
+            "back": 4,      # KEYCODE_BACK
+            "home": 3,      # KEYCODE_HOME
+        }.get(key)
+
+    async def _async_send_adb_navigation(self, key: str, adb: str) -> None:
+        """Send a fixed navigation key on an explicitly configured ADB entity."""
+        keycode = self._adb_navigation_keycode(key)
+        if keycode is None:
+            raise HomeAssistantError(f"No ADB navigation key for {key!r}")
+        self.validate_adb_launcher(adb)
+        command = f"input keyevent {keycode}"
+        if adb.startswith("remote."):
+            await self.call_required("remote", "send_command", adb, command=command)
+        elif adb.startswith("media_player."):
+            await self.call_required("androidtv", "adb_command", adb, command=command)
+        else:
+            raise HomeAssistantError(
+                "ADB navigation needs an Android Debug Bridge remote "
+                "or media_player entity"
+            )
+
+    @staticmethod
+    def _is_remote_keycode_error(error: HomeAssistantError) -> bool:
+        """Only fail over on known invalid/unsupported remote key errors.
+
+        An Android TV Remote command can be accepted yet have no effect on
+        screen; HA offers no movement acknowledgement. We cannot infer
+        a silent failure or make an unsolicited second navigation movement.
+        """
+        message = str(error).casefold()
+        return (
+            "remotekeycode" in message
+            or "invalid keycode" in message
+            or "invalid key code" in message
+            or "unknown keycode" in message
+            or "unsupported key" in message
+        )
+
+    def _remember_adb_navigation(self) -> None:
+        """Keep the successful ADB fallback active and save the room checkbox."""
+        if self.config.get(CONF_ADB_NAVIGATION, False):
+            return
+        self.config[CONF_ADB_NAVIGATION] = True
+        self.notify()
+        # Save the setting to HA's persistent per-room options, so the same
+        # choice is visible in Configure and survives restarting Home Assistant.
+        # This room already uses OptionsFlowWithReload for UI option edits.
+        entry = self.hass.config_entries.async_get_entry(self.entry_id)
+        if entry is not None and entry.options.get(CONF_ADB_NAVIGATION) is not True:
+            self.hass.config_entries.async_update_entry(
+                entry, options={**entry.options, CONF_ADB_NAVIGATION: True}
+            )
+        _LOGGER.info(
+            "CHaRM room %s: automatically enabled ADB navigation after "
+            "Android TV Remote rejected a keycode",
+            self.room_id,
+        )
+
+    async def async_send_key(self, key: str) -> None:
+        # The media-player toggle is portable across TV types.
+        if key == "play_pause":
+            await self.call_required(
+                "media_player", "media_play_pause",
+                self.config[CONF_STREAMER_MEDIA],
+            )
+            return
+
+        adb = str(self.config.get(CONF_ANDROID_ADB_MEDIA) or "")
+        is_android = (
+            self.streamer_type != STREAMER_APPLE
+            and self.remote_profile == REMOTE_ANDROID
+        )
+        is_adb_key = self._adb_navigation_keycode(key) is not None
+
+        # A remembered or manually enabled ADB navigation setting bypasses
+        # the rejected key protocol from the very next command onward.
+        if is_android and is_adb_key and adb and self.config.get(
+            CONF_ADB_NAVIGATION, False
+        ):
+            await self._async_send_adb_navigation(key, adb)
+            return
+
+        command = translate(
+            REMOTE_BRAVIA
+            if self.is_integrated and self.remote_profile == REMOTE_BRAVIA
+            else self.streamer_type,
+            key,
+        )
+        try:
+            await self.call_required(
+                "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
+                command=command,
+            )
+        except HomeAssistantError as original_error:
+            if not (
+                is_android and is_adb_key and adb
+                and self._is_remote_keycode_error(original_error)
+            ):
+                raise
+
+            # A rejected DPAD command did not reach the TV. Retry this
+            # ONE key on the already-selected ADB launcher. Persist only
+            # after HA accepts the ADB command. Do not change other rooms.
+            try:
+                await self._async_send_adb_navigation(key, adb)
+            except HomeAssistantError as adb_error:
+                raise HomeAssistantError(
+                    f"{self.name}: normal navigation failed "
+                    f"({original_error}); ADB fallback also failed "
+                    f"({adb_error}). Check both CHaRM remote fields."
+                ) from adb_error
+            self._remember_adb_navigation()
+
+    async def async_volume(self, operation: str) -> None:
+        entity = (
+            self.config.get(CONF_AUDIO_ENTITY)
+            or (
+                self.tv_entity
+                if self.tv_entity and self.tv_entity.startswith("media_player.")
+                else None
+            )
+            or self.config[CONF_STREAMER_MEDIA]
+        )
+        if not entity.startswith("media_player."):
+            raise HomeAssistantError("Select a media_player entity for room audio")
+        if operation == "mute":
+            state = self.hass.states.get(entity)
+            muted = bool(state.attributes.get("is_volume_muted", False)) if state else False
+            await self.call_required(
+                "media_player", "volume_mute", entity, is_volume_muted=not muted,
+            )
+        elif operation in ("volume_up", "volume_down"):
+            await self.call_required("media_player", operation, entity)
+        else:
+            raise HomeAssistantError("Invalid volume action")
+
+    async def async_tune(self, channel: str) -> None:
+        """Latest channel request wins; keep device actions serialized.
+
+        Verification may take 30+ seconds on Apple TV or 95 seconds on a
+        cold Android box. Holding off the *next* channel selection until the
+        previous monitor finishes makes channel surfing unusable. Cancel the
+        superseded monitor, then take the same lock before sending new device
+        commands. Unrelated rooms remain independent.
+        """
+        number = normalize_channel(channel)
+        current = asyncio.current_task()
+        previous = self._active_tune_task
+        if previous is not None and previous is not current and not previous.done():
+            previous.cancel()
+        self._active_tune_task = current
+        try:
+            async with self._tune_lock:
+                # A later request can supersede us while we wait for the
+                # older tune to release the lock. Never dispatch stale work.
+                if self._active_tune_task is not current:
+                    return
+                self.tune_status = "tuning"
+                self.tune_detail = f"Requesting live channel {number}"
+                self.notify()
+                try:
+                    # Delay only on cold/unknown starts. Channel changes in an
+                    # already-on room remain fast. The setting is per room, so
+                    # an AVR/projector/fiber HDMI chain doesn't slow other TVs.
+                    already_on = self.is_on is True
+                    # Do not re-wake an already-on TV/AVR, especially when
+                    # Alexa is changing channels on an Apple TV/CEC room.
+                    if not already_on:
+                        await self.async_power_on()
+                    delay = float(self.config.get(CONF_HDMI_SETTLE_SECONDS, 0))
+                    if not already_on and delay > 0:
+                        self.tune_detail = (
+                            f"Waiting {delay:g}s for room HDMI/AVR startup"
+                        )
+                        self.notify()
+                        await asyncio.sleep(delay)
+                    client = ChannelsClient(self)
+                    if self.streamer_type != STREAMER_APPLE:
+                        loop = asyncio.get_running_loop()
+                        last = self._last_android_verified_time
+                        # Cold = TV was off, first tune since HA started, or idle
+                        # >=3 hours. This changes retries only, not initial latency
+                        # when the client is already responsive.
+                        client.cold_start = (
+                            not already_on or last is None
+                            or loop.time() - last >= 3 * 60 * 60
+                        )
+                    result = await client.tune(number)
+                    if self.streamer_type != STREAMER_APPLE:
+                        self._last_android_verified_time = (
+                            asyncio.get_running_loop().time()
+                        )
+                except Exception as err:
+                    self.tune_status = "error"
+                    self.tune_detail = str(err)
+                    self.notify()
+                    raise HomeAssistantError(f"{self.name}: {err}") from err
+                self.last_channel = number
+                # Failed disk persistence must not turn a successful live tune
+                # into a false command failure. The in-memory channel still works.
+                store = getattr(self, "_last_channel_store", None)
+                if store is not None:
+                    try:
+                        await store.async_save({"last_channel": number})
+                    except Exception:
+                        _LOGGER.exception(
+                            "CHaRM %s: could not persist last live channel",
+                            self.room_id,
+                        )
+                self.tune_status = result
+                self.tune_detail = (
+                    f"Channel {number} verified live" if result == "verified_channel"
+                    else f"Channels playing after request {number}; exact channel unverified on Apple TV"
+                )
+                self.notify()
+
+        except asyncio.CancelledError:
+            # Another tune superseded this request, or HA is shutting down.
+            # Do not write an error that would mask the newer request's status.
+            raise
+        finally:
+            if self._active_tune_task is current:
+                self._active_tune_task = None
+
+    async def async_watch(self) -> None:
+        """One-button live TV: prefer current room's last live tune, then default."""
+        channel = self.last_channel or str(
+            self.config.get(CONF_DEFAULT_CHANNEL, "")
+        ).strip()
+        if not channel:
+            raise HomeAssistantError(
+                f"{self.name}: set a default channel or tune a favorite first"
+            )
+        await self.async_tune(channel)
+
+    async def async_guide(self) -> None:
+        await self.async_power_on()
+        try:
+            await ChannelsClient(self).guide()
+        except Exception as err:
+            raise HomeAssistantError(f"{self.name}: cannot open Channels guide: {err}") from err
+
+    async def async_channels_home(self) -> None:
+        """Return to Channels' Library, preserving native Android Home.
+
+        Physical TiVo Button Detector remapping is distinct from the HOME
+        key sent by Home Assistant's Android TV Remote integration. Using
+        the Channels client navigation API avoids exiting to the OS launcher
+        while the user is recovering from a guide navigation problem.
+        """
+        try:
+            await ChannelsClient(self).channels_home()
+        except Exception as err:
+            raise HomeAssistantError(
+                f"{self.name}: cannot open Channels Home/Library: {err}"
+            ) from err
+
+    def app_identifier(self, name: str) -> str:
+        """Map Channels' display label to the configured app launcher ID.
+
+        Bravia-native media players match app labels/URIs. Android TV Remote
+        media players normally need an installed package ID, not a title.
+        """
+        if name.casefold() != "channels":
+            return name
+        configured = str(self.config.get("channels_app", "") or "").strip()
+        if configured:
+            return configured
+        return (
+            "Channels"
+            if self.is_integrated and self.remote_profile == REMOTE_BRAVIA
+            else "com.getchannels.dvr.app"
+        )
+
+    async def async_launch_app(self, name: str) -> None:
+        """Open an application on the room's playback device.
+
+        Never switch a physical TV to HDMI for its native Android apps.
+        """
+        # An external Android room may already have been powered on by
+        # async_tune before the Channels foreground launcher runs. Avoid
+        # resending TV/CEC power and HDMI source changes unnecessarily.
+        if self.streamer_type != STREAMER_ANDROID or self.is_on is not True:
+            await self.async_power_on()
+        media = self.config[CONF_STREAMER_MEDIA]
+        app = self.app_identifier(name)
+
+        if self.streamer_type == STREAMER_APPLE:
+            state = self.hass.states.get(media)
+            choices = state.attributes.get("source_list", []) if state else []
+            if not isinstance(choices, list) or name not in choices:
+                raise HomeAssistantError(
+                    f"{self.name}: {name!r} is not in the Apple TV source list"
+                )
+            await self.call_required(
+                "media_player", "select_source", media, source=name
+            )
+            return
+
+        adb_media = self.config.get(CONF_ANDROID_ADB_MEDIA)
+        if name.casefold() == "channels" and adb_media:
+            self.validate_adb_launcher(adb_media)
+            # Optional and explicitly selected per room. This calls HA's
+            # Android Debug Bridge integration, NOT the Android TV Remote
+            # market://launch path broken by recent Google Play versions.
+            # Verified on Sony XBR-49X800H: package launcher via Android's
+            # leanback intent (no assumption about an internal activity name).
+            # Command is fixed: never interpolate user-supplied shell text.
+            package = app if app in CHANNELS_APP_IDS else "com.getchannels.dvr.app"
+            command = (
+                f"monkey -p {package} "
+                "-c android.intent.category.LEANBACK_LAUNCHER 1"
+            )
+            if adb_media.startswith("remote."):
+                # Home Assistant 2026 Android Debug Bridge can expose a
+                # remote entity only; its remote.send_command accepts
+                # raw ADB shell commands. Do not confuse it with the
+                # separate Android TV Remote integration's key commands.
+                await self.call_required(
+                    "remote", "send_command", adb_media, command=command,
+                )
+            elif adb_media.startswith("media_player."):
+                # Preserve previous HA ADB media-player setups.
+                await self.call_required(
+                    "androidtv", "adb_command", adb_media, command=command,
+                )
+            else:
+                raise HomeAssistantError(
+                    "ADB launcher must be a remote or media_player entity"
+                )
+            return
+
+        if (name.casefold() == "channels"
+                and self.streamer_type == STREAMER_ANDROID
+                and app in CHANNELS_APP_IDS):
+            # TiVo Stream 4K's Android TV Remote supports activity-based
+            # remote.turn_on, as used by the household's proven TiVo scripts.
+            # This bypasses the Android TV Remote market://launch method,
+            # which can fail after Google Play Store updates. The caller
+            # verifies the foreground app BEFORE sending live tune/Guide.
+            await self.call_required(
+                "remote", "turn_on",
+                self.config[CONF_STREAMER_REMOTE], activity=app,
+            )
+            return
+
+        # Other Android devices may use the standard package app launcher.
+        # Some Play Store versions silently reject it; tune will verify
+        # actual foreground identity and fail closed if launch did not work.
+        await self.call_required(
+            "media_player", "play_media", media,
+            media_content_type="app", media_content_id=app,
+        )
