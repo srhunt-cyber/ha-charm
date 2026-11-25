@@ -1,5 +1,8 @@
 # Android TV / Google TV setup for CHaRM
 
+For the complete Home Assistant integration and optional ADB requirements,
+start with the [prerequisite checklist](PREREQUISITES.md).
+
 Use this guide when the **Channels app** runs on an Android TV/Google TV **streaming device** or directly on an Android/Google smart TV. Android TV and Google TV refer to compatible application platforms, not a specific manufacturer.
 
 ## 1. Which devices qualify?
