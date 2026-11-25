@@ -24,6 +24,7 @@ from .const import (
     CONF_FAVORITES_MODE,
     CONF_HDMI_SETTLE_SECONDS,
     CONF_NAME,
+    CONF_ROOM_ICON,
     CONF_POWER_MODE,
     CONF_REMOTE_PROFILE,
     STREAMER_INTEGRATED,
@@ -134,6 +135,7 @@ class CharmRoom:
         return {
             "id": self.room_id,
             "name": self.name,
+            "room_icon": self.config.get(CONF_ROOM_ICON, ""),
             "type": self.streamer_type,
             "remote_profile": self.remote_profile,
             "tv_entity": self.tv_entity,
