@@ -2,7 +2,25 @@
 
 **Channels Home Automation Remote Manager** — an independent Home Assistant custom integration for controlling the [Channels DVR](https://getchannels.com/) app on multiple TVs.
 
-**Alpha v0.2.0a20 household form readability preview (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+**Alpha v0.2.0a21 room-card UI preview (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+
+## Uniform television cards and room icons — v0.2.0a21 preview
+
+The Nested/Single room overview grid now uses **146px uniform-height
+tiles**, including its last incomplete row, instead of allowing a
+wrapped two-line room name to make one row taller than the next.
+Long room labels are limited to two display lines, with the full
+name available on hover. The mobile overview keeps smaller, comfortable
+touch rows rather than fixed-height desktop tiles.
+
+Each TV tile displays a native Home Assistant MDI icon. Existing rooms
+automatically receive contextual defaults based on their room name
+(kitchen, bedroom, family/living, media/theater, bar, outdoor/walkout,
+office); unknown names receive a television icon. A **Room icon**
+field in the TV's Configure screen uses Home Assistant's native icon
+picker, and overrides the automatic suggestion. Icons are display
+metadata only — they do not change TV control, favorites, power state,
+room ordering or Alexa behavior. Existing TV entries require no edits.
 
 ## Clear household setup — v0.2.0a20 preview
 
