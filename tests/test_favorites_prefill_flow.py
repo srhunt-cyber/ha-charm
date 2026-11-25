@@ -84,7 +84,7 @@ class Form:
     def _abort_if_unique_id_configured(self):
         return None
 
-    def async_create_entry(self, *, title, data):
+    def async_create_entry(self, *, data, title=None):
         return {"title": title, "data": data}
 
     def _async_current_entries(self):
