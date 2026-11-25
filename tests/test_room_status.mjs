@@ -137,4 +137,66 @@ function check(states, room) {
   assert.deepEqual(short.classList.classes, []);
 }
 
+{
+  // No DOM renderer is required to test that the panel provides the same
+  // drill-down behavior and stable control placement across device types.
+  const panel = new Panel();
+  panel.shadowRoot.querySelector = () => null;
+  panel.shadowRoot.querySelectorAll = () => [];
+  const family = {
+    ...mkRoom("family", "apple_tv", true),
+    name: "Family Room", power_quality: "observed",
+    tune_status: "idle", favorites: [{ name: "ABC", number: "7.1" }],
+    last_channel: "7.1", default_channel: "2.1",
+  };
+  const kitchen = {
+    ...mkRoom("kitchen", "android_tv", false),
+    name: "Kitchen", power_quality: "observed",
+    tune_status: "idle", favorites: [{ name: "CBS", number: "2.1" }],
+    last_channel: "2.1", default_channel: "2.1", android_api_configured: true,
+  };
+  panel._rooms = [family, kitchen];
+  panel._selected = "family";
+  panel._hass = { states: {
+    "media_player.family": entity("playing", {
+      source_list: ["Channels", "Netflix", "Prime Video"],
+      app_name: "Channels", media_title: "Live game",
+    }),
+  }};
+  panel._render();
+  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-list"/);
+  assert.match(panel.shadowRoot.innerHTML, /TV off/);
+  assert.match(panel.shadowRoot.innerHTML, /Netflix/);
+  assert.match(panel.shadowRoot.innerHTML, /Prime Video/);
+  assert.match(panel.shadowRoot.innerHTML, /data-action="app"/);
+  assert.match(panel.shadowRoot.innerHTML, /class="transport"/);
+  assert.match(panel.shadowRoot.innerHTML, /class="level-stack" role="group" aria-label="Volume controls"/);
+  assert.match(panel.shadowRoot.innerHTML, /class="level-stack" role="group" aria-label="Channel controls"/);
+  const transportBlock = panel.shadowRoot.innerHTML.split('class="transport"')[1].split('</div>')[0];
+  assert.ok(transportBlock.indexOf('skip_backward') < transportBlock.indexOf('key" data-value="play"'));
+  assert.ok(transportBlock.indexOf('key" data-value="play"') < transportBlock.indexOf('key" data-value="pause"'));
+  assert.ok(transportBlock.indexOf('key" data-value="pause"') < transportBlock.indexOf('skip_forward'));
+
+  const click = (dataset) => panel._click({
+    target: { closest: () => ({ dataset, disabled: false }) },
+  });
+  click({ room: "family" });
+  assert.equal(panel._mobileView, "remote");
+  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-detail"/);
+  assert.match(panel.shadowRoot.innerHTML, /data-action="rooms-back"/);
+  assert.ok(!panel.shadowRoot.innerHTML.includes('aria-label="Directional navigation"'),
+    "Advanced D-pad should be collapsed on first opening");
+  click({ action: "advanced-toggle" });
+  assert.equal(panel._advancedOpen, true);
+  assert.match(panel.shadowRoot.innerHTML, /aria-label="Directional navigation"/);
+  assert.match(panel.shadowRoot.innerHTML, /data-channel-input/);
+  click({ action: "rooms-back" });
+  assert.equal(panel._mobileView, "rooms");
+  assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-list"/);
+  click({ room: "kitchen" });
+  assert.match(panel.shadowRoot.innerHTML, /CH Home opens Channels Library/);
+  assert.match(panel.shadowRoot.innerHTML, /Open Channels/);
+  assert.match(panel.shadowRoot.innerHTML, /data-action="power_on"/);
+}
+
 console.log("CHaRM room sidebar status tests passed");
