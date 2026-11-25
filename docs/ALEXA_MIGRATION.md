@@ -87,6 +87,27 @@ before all rooms are configured in CHaRM, TV voice control may not work
 in those rooms. This is an expected cutover state, not grounds for
 re-enabling the old router.
 
+### Kitchen LG cold-wake migration (CHaRM v0.2.0a11)
+
+The Kitchen LG could not wake directly from a cold/off state. The retired
+whole-house YAML used its TiVo remote's HDMI-CEC power cycle instead:
+turn TiVo OFF → wait 2 seconds → turn TiVo ON → wait up to 15 seconds
+for the physical LG TV to appear online. CHaRM now reproduces this
+behind **Cold TV: wake using streaming box HDMI-CEC (TiVo)** in Kitchen
+room options.
+
+Configure the separate TV entity as
+`media_player.lg_webos_tv_43un7300aud`, streamer navigation remote as
+`remote.kitchen4k_tivo`, **Treat unavailable TV as off = checked**,
+and the **CEC cold-wake checkbox = checked**. This is **not enabled by
+default**, and it must not be turned on for Apple TV, built-in Android TV,
+or another room that has a working TV power command.
+
+The new CHaRM implementation verifies the LG power state after the
+15-second window; unlike the old YAML it reports failure if the TV
+still reports off/unavailable. Inspect the TV state in HA if a wake
+appears to work physically but CHaRM raises this error.
+
 ### Acceptance tests, room by room
 
 For **each** room:
