@@ -1,261 +1,103 @@
-# CHaRM alpha — installation and practical testing
+# CHaRM alpha — first-household installation guide
 
-> **Experimental development branch.** Back up your existing working
-> Home Assistant scripts and custom integration directory. CHaRM can be
-> installed alongside your existing TV setup; do not replace that setup
-> until real multi-room testing is successful.
+CHaRM is an **unofficial Home Assistant custom integration** for controlling Channels DVR playback across Apple TV and Android TV / Google TV rooms. It is an **alpha**, so install it alongside your normal TV integrations and test one room before adding the rest.
 
-## Start with your hardware type
+**Prerequisites:** An operating Home Assistant installation (tested against the 2026.11 family), Channels DVR and a working Channels app on your streaming device, and a paired Home Assistant device integration for that streamer. Make a backup before installing third-party components.
 
-| Where Channels runs | Setup instructions |
+## 1. Identify where Channels runs
+
+| Device | CHaRM setup selection | HA entities to use |
+| --- | --- | --- |
+| Apple TV | Apple TV + television | Apple TV media player + Apple TV remote |
+| Android/Google TV streaming **box** (NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K, etc.) | Android / Google TV streaming box | Android TV Remote media player + Android TV Remote remote |
+| Smart TV running Channels **as an installed Android/Google TV app** (Sony, TCL, etc.) | Built-in Android / Google TV | Android TV Remote or compatible Sony Bravia TV media player + remote |
+| LG webOS, Samsung Tizen, Roku or other TV using a separate Apple TV/Android streamer | Select the **external streamer** type | The streamer's media player/remote; optionally the physical TV power/volume entities |
+
+**Do not confuse Google Cast with Android TV Remote.** A Chromecast *with Google TV* runs Android/Google TV apps. A Google Cast `media_player` is a casting endpoint and should not be the CHaRM playback player when the same device has an Android TV Remote entity. A cast-only Chromecast that cannot install Channels is not a supported playback streamer.
+
+## 2. Install the integration
+
+1. With access to the GitHub repository, download the tested alpha source from its main branch. For developer builds, use the separately identified development branch.
+2. Copy the entire `custom_components/charm/` folder into `/config/custom_components/charm/` on your Home Assistant machine. For upgrades, replace all files in this folder to avoid mixed versions.
+3. Restart **Home Assistant Core** (not the physical computer/VM).
+4. Open **Settings → Devices & services → Add integration** and choose **CHaRM**. If it doesn't appear, check that `manifest.json` exists in the target folder and inspect HA logs.
+5. Add your first room and open **CHaRM** in the Home Assistant sidebar.
+
+The GitHub repository is currently private: another tester must be granted GitHub access to download its files. This is a manual custom-integration installation; a public Marketplace listing is not assumed.
+
+## 3. Fill in the room configuration
+
+The configuration is organized by what each device **does**, not its brand:
+
+| Field | Meaning |
 | --- | --- |
-| Apple TV connected to a television/AVR | Apple TV section below |
-| External Android TV / Google TV box (including TiVo Stream 4K) | [Android TV and ADB guide](ANDROID_TV_SETUP.md) |
-| **Channels installed directly on an Android/Google smart TV**, including Sony | **[Android TV and ADB guide](ANDROID_TV_SETUP.md)** |
+| Room name | Your own label such as Living Room |
+| Where Channels is installed | Apple TV, Android/Google TV streaming box, or integrated Android/Google TV |
+| Playback media player | The actual streamer running Channels — not the separate television, AVR, or Google Cast entity |
+| Normal navigation remote | The matching Apple TV / Android TV Remote / Sony Bravia remote; not ADB |
+| Physical TV power/status (optional) | For external streaming boxes, a separate television remote or media_player |
+| Volume control (optional) | TV speakers or AV receiver media_player |
+| Remote command type | Standard for Apple TV and Android TV Remote; Sony direct only for the Sony Bravia TV HA integration |
+| Power-state policy | Hybrid recommended initially; Observed and Inferred also available |
+| Android Channels device IP | Private LAN IP of the *client box or TV running Channels*, not DVR server |
+| Android Channels app package | Usually leave blank if defaults work; beta package is `com.getchannels.dvr.app.beta` |
+| ADB app launcher (optional) | A **separate** Android Debug Bridge integration entity if ordinary app launch fails |
+| HDMI-CEC cold TV wake (optional) | Only for **external Android boxes** when the TV's own HA power command cannot wake it and CEC wake has been tested |
+| Favorites | Bulk `Name|number` entries plus optional quick-add name selector/custom input + channel number |
 
-The Android guide also includes a **TV and streaming-device compatibility
-risk table** explaining why ADB may be needed after the August 2026 Google
-Play Store app-launch change; there is no reliable model-year cutoff.
-It explains how to test app launching before enabling ADB.
+The streamer can be a different device from the physical TV. A built-in Android/Google TV usually needs **no separate TV entity** and **no HDMI source**.
 
-The Android guide explains how to distinguish **Android TV Remote**
-(everyday navigation), **Android Debug Bridge** (optional app launcher),
-and **Sony Bravia TV** (alternative Sony-native control integration).
-All three can create entities called `remote.*`.
+### Android/Google TV app launch
 
-## Install CHaRM
+Try opening Channels from the CHaRM panel. Some Google Play versions block Android TV Remote's app-launch mechanism. If app launching fails, configure the **Android Debug Bridge** integration separately, then choose its remote/media player in CHaRM's ADB field. Keep the regular navigation remote unchanged. See [Android/Google TV setup](ANDROID_TV_SETUP.md) for pairing, launch checks and security.
 
-1. Download the code from the development branch
-   [feat/initial-integration-foundation](https://github.com/srhunt-cyber/ha-charm/tree/feat/initial-integration-foundation).
-2. Copy only `custom_components/charm/` into
-   `/config/custom_components/charm/` in Home Assistant. Replace prior
-   alpha files if you are updating.
-3. Restart Home Assistant. If the sidebar UI seems outdated, perform a
-   hard refresh of the browser.
-4. **Settings → Devices & services → Add integration → CHaRM**.
-5. Give the room a name and choose where Channels runs. Select the
-   corresponding Home Assistant playback media player, normal navigation
-   remote and optional power/volume entities.
-6. For an Android TV or box, enter the **Channels client IP**, *not* the
-   DVR server IP. Add the optional **ADB app-launch remote** only if needed
-   and only after confirming that entity can launch Channels.
-7. Enter favorites one per line with the format `Name|number`, for example:
-   ```text
-   CBS|2.1
-   NBC|5.1
-   ESPN|9068
-   ```
-   These are examples, not a detected lineup.
-8. Repeat **Add integration → CHaRM** for each additional room. All rooms
-   appear in the **CHaRM** sidebar panel without hand-written dashboard YAML.
+### Why the cold TV wake option is separate
 
-To edit a room later, go to **Settings → Devices & services → CHaRM → room
-entry → Configure**.
+Some TVs stop answering IP-control requests while powered off or appear `unavailable` to HA. **This is a device/power-settings behavior, not an LG-only limitation.** With an external Android/Google TV box, CHaRM can pulse that box's CEC power (OFF → 2 seconds → ON), then wait for the physical TV to report on. Use this only when verified to work and when normal power commands cannot wake your screen. Avoid enabling `unavailable = off` unless you have confirmed what the TV reports when off and when the network is down.
 
-## Apple TV rooms
+### Favorite channels — dropdown or text
 
-Choose **Apple TV + television**, the Apple TV `media_player` and `remote`
-from its HA integration, and an optional separate TV and AVR media player.
+The Favorites multiline text remains the fastest way to paste a whole lineup:
 
-- The navigation profile uses standard Apple TV commands; **do not select
-  Sony Bravia native just because the attached TV is made by Sony**.
-- For tvOS Channels choose `channels` (App Store) or `channels-beta`
-  (TestFlight).
-- Leave Android client IP and ADB launcher blank.
-- Leave HDMI source blank to preserve physical remote/HDMI-CEC switching
-  unless explicitly configuring a known source. CHaRM does not need to
-  continually force an AVR input.
-- A per-room **cold-start HDMI settle delay** (0–20 sec) can help slow
-  projector/AVR connections.
-- A per-room **Apple TV post-tune playback watch** (0–30 sec) can detect
-  a late pause after Sony/AVR/CEC handshake. It only tries Play when HA
-  reports paused twice and limits retries; an intentional pause during
-  that watch might be resumed. It is not yet proven safe for every AVR
-  source-switching scenario.
+```text
+PBS|11.1
+Sports Network|404
+```
 
-tvOS deep links request a live channel, but HA can't reliably verify the
-**exact** channel number from Apple TV playback state. CHaRM labels
-that uncertainty explicitly. Physical remote HDMI-CEC behavior should
-remain independent of CHaRM.
+You can also use **Quick add: choose a channel name or type your own**. The same control permits a preset station name or free text. Enter your **actual** channel number in the adjacent quick-add field and save. The resulting pair is stored in Favorites; the helper itself is not persisted. Existing rooms can supply a pre-filled list to new rooms. If a channel number is already present, edit the corresponding multiline entry instead of creating a duplicate.
 
-## Integrated Android/Google TV rooms
+**There is no universal channel number mapping.** The names in the selector are examples, not channels automatically available on your DVR.
 
-Choose **Smart TV with built-in Android / Google TV**. The television is
-both display and streamer—**no HDMI input switching is required**.
+## 4. Verify the first room
 
-- Normal navigation remote and playback media player come from the
-  **Android TV Remote** integration, *or* both from the **Sony Bravia TV**
-  integration if deliberately chosen.
-- **Do not** pick a Sony Bravia navigation profile when the selected
-  entities belong to the **Android TV Remote** integration.
-- If Channels is already open, CHaRM can tune live via the client's
-  local HTTP API (TCP 57000).
-- If HA cannot foreground Channels, configure a **separate optional**
-  Android Debug Bridge remote as the app launcher (details and YAML
-  test in [Android TV guide](ANDROID_TV_SETUP.md)).
-- TV state can default to the built-in playback media player; separate
-  TV entity/HDMI source are left blank.
-- App power and remote control do not require the separate MQTT companion.
+1. Power the TV on and off using CHaRM. Confirm the physical screen (not just the streaming box) responds, especially when `unavailable`.
+2. Navigate with arrows, OK, Back and, on Android boxes, test **Channels Home** versus **Android Home** separately.
+3. Open Channels from Android/Google TV home or the Apple TV app selector.
+4. Tune a known **live** favorite and inspect the video on screen. On Android/Google TV, CHaRM requires the exact requested channel and `playing` reported twice by the Channels app API. On Apple TV, the deep link and playback are verified but the precise channel ID cannot be confirmed from HA.
+5. Check volume through the actual TV or AVR. Test physical remote HDMI-CEC switching if an AVR is involved.
+6. Check sidebar ON/OFF/app/program status. TiVo or other Android streamers may keep playing while their physical TV is off; this must not display as TV ON.
+7. Restart Home Assistant Core and confirm the room's configuration and last live channel persist.
+8. Add your next room; CHaRM should suggest the nonconflicting favorite union from rooms already configured.
 
-## External Android box rooms
+## 5. Reloading, upgrading and troubleshooting
 
-Select **Android / Google TV streaming box**, its HA Android TV Remote
-media player and navigation remote, and optionally the physical TV and
-AVR. Enter the Android **box's** IP for Channels. An optional ADB launcher
-also applies if package app launching is unreliable. TiVo Stream 4K is
-one Android TV example, not its own CHaRM platform.
-
-## What the current alpha supports
-
-| Feature | Implementation and caveat |
+| Situation | Recommended action |
 | --- | --- |
-| Multiple rooms | Independent HA config entries, one CHaRM sidebar UI |
-| Remote power, arrows, Home, volume | Routes to the selected HA device entities |
-| Live channel tuning — Android | Channels client API verifies actual channel twice |
-| Live channel tuning — Apple TV | tvOS deep link; confirms app playback, not exact channel |
-| Android foreground app launching | Optional HA Android Debug Bridge remote/media player, using a known package launch command |
-| Guide, favorites, channel keypad | Per-room actions; Guide requires platform-specific control |
-| Power-state quality | Observed, inferred or hybrid, clearly labeled |
-| Audio source / HDMI | Optional configuration, preserves existing CEC when left blank |
-| Now-playing telemetry panel | **Not yet implemented**; Android API can supply title, channel, episode and artwork without MQTT |
-| Storage watchdog, Button Detector recovery | Not included; optional Channels Android MQTT companion still handles this separately |
-| Automatic physical remote interception | Not provided by CHaRM |
+| Favorite edit or changing ADB/remote entities | Save CHaRM room Configure; the room reloads |
+| One room disconnected | Settings → Devices & services → CHaRM → room menu → Reload |
+| Installed a new CHaRM Python version | Replace the folder and restart Home Assistant Core |
+| Dashboard shows older buttons/text after upgrade | Hard refresh the browser (cached JavaScript) |
+| Android app launch reports launcher instead of Channels | Test ADB app launcher; confirm the configured ADB entity belongs to Android Debug Bridge |
+| Android API fails at port 57000 | Confirm the client box IP, Channels app running, and `http://DEVICE_IP:57000/api/status` from your LAN |
+| No exact channel confirmation | Confirm a real live channel number, the Channels app's access to its DVR, and correct client IP |
+| TV can only wake from the physical remote | Check device IP control/standby settings and HDMI-CEC before enabling the cold-wake workaround |
 
-## Multi-room alpha validation
+CHaRM is deliberately not a DVR setup wizard, device-pairing replacement or native application for non-Android TVs.
 
-Test at least **one Apple TV** and **one Android TV** room, and ideally an
-integrated Android smart TV as a third. Confirm room isolation, app launch,
-Guide, favorites, volume, power state, and that an AVR source change made
-with a physical remote is not unexpectedly overridden. Test with TV on,
-off, and with Channels backgrounded; verify observed channel versus screen
-output. Restart HA and confirm room configuration persists.
+## Alpha testing and issue reports
 
-We have **successfully tested** an integrated Sony Android TV's CHaRM
-power and channel tuning (when Channels was foreground), its Channels
-local HTTP API, and manual app launching via ADB, including through
-Home Assistant's ADB remote entity. **End-to-end CHaRM app launch followed
-by live tuning from the Home screen remains to be tested** on the updated
-branch. CI covers syntax and offline mocked tests; full HA/hardware
-regression coverage is still required before production release.
+Please report: CHaRM version, HA Core version, streaming platform, actual HA integration names (Apple TV, Android TV Remote, Sony Bravia TV, Android Debug Bridge), whether Channels is built-in or runs on an HDMI streamer, and the observed error. Never share authentication tokens, device credentials or full public IP information.
 
-For the precise Bar Sony entities and ADB action tests, use
-[Android TV setup — tested example](ANDROID_TV_SETUP.md#6-tested-example-bar-sony-xbr-49x800h).
-Old exploratory attempts are preserved in
-[historical alpha field notes](ALPHA_FIELD_NOTES.md); do not follow their
-superseded commands.
+The independent [Channels Android MQTT companion](ANDROID_COMPANION.md) is optional; it contributes playback metadata and maintenance telemetry but is not needed for basic TV control.
 
-## Problems and fixes
-
-- **No CHaRM integration:** confirm folder name
-  `/config/custom_components/charm`, restart, and check HA logs.
-- **New options or dashboard labels don't appear:** replace the full
-  development folder, restart HA, and hard-refresh.
-- **Android package launch returns a `market://launch` error:** use
-  optional ADB and the [Android setup guide](ANDROID_TV_SETUP.md).
-- **Android Channels API refused:** check the *client* IP/port 57000,
-  open Channels once, and test `/api/status`.
-- **ADB can launch from Linux but HA cannot connect:** authorize HA
-  separately, disconnect only that TV from the old ADB client if needed.
-- **CHaRM thread-safety errors from `remote.py`:** older alpha builds
-  lack the HA event-loop callback fix. Replace the integration folder.
-- **Apple TV pauses after AVR handshake:** try the optional per-room
-  post-tune playback watch only during a controlled test and verify
-  that physical remote/CEC input switching still works.
-
-**Reference:** Home Assistant
-[Android TV Remote](https://www.home-assistant.io/integrations/androidtv_remote/),
-[Android Debug Bridge](https://www.home-assistant.io/integrations/androidtv/),
-and [Sony Bravia TV](https://www.home-assistant.io/integrations/braviatv/).
-
-Unofficial community software, not affiliated with Home Assistant, Channels,
-Apple, Google, Sony or TiVo.
-
-
-## Current Sony Bar alpha checks (navigation / Guide / keypad)
-
-The experimental build includes three targeted improvements in response
-to real Sony XBR-49X800H reports:
-
-- A new optional, **per-room ADB navigation** checkbox for remotes where
-  the ordinary Android TV Remote arrow/OK key commands don't work.
-- Android Guide first foregrounds Channels (using ADB when configured);
-  the HTTP Guide navigation command alone may act in the background.
-- On Android, the numeric keypad automatically tunes short OTA majors
-  after a 3-second pause, e.g. `32` or `32.` → `32.1`. Exact integer
-  favorites take priority for the no-dot input; longer cable numbers
-  still need explicit Tune LIVE or Enter.
-
-Test the underlying remotes with direct Home Assistant actions before
-enabling ADB navigation. Full commands and caveats are in
-[Android TV setup — Navigation, Guide and keypad](ANDROID_TV_SETUP.md#navigation-guide-and-keypad-alpha-tests).
-
-### Config warning: `KEYCODE_DOWN` on navigation
-The normal Android TV Remote and the separate Android Debug Bridge
-integrations both create `remote.*` entities. `Enum RemoteKeyCode
-has no value defined for name KEYCODE_DOWN` usually indicates that the
-ADB navigation action was accidentally sent to the normal Android TV
-Remote. Newer CHaRM checks the ADB entity's Home Assistant registry
-platform and sends explicit Android numeric keycodes. Confirm the field
-selection by owning integration; see
-[Android TV setup troubleshooting](ANDROID_TV_SETUP.md#troubleshooting-remotekeycode-keycode_down-from-charmsend_key).
-
-### Auto-selecting ADB navigation when keycodes fail
-
-The latest alpha tries the normal Android TV Remote first. If a known
-remote-keycode error occurs, and the optional separate ADB launcher is
-configured, CHaRM retries through ADB. When Home Assistant accepts
-the retry, it saves the **Use ADB for navigation** checkbox for that
-room automatically. If the remote silently ignores commands while
-reporting success, it cannot be detected safely; manually enable
-the checkbox instead. ADB and MQTT are not prerequisites for Apple TV.
-See [Android setup](ANDROID_TV_SETUP.md#automatic-adb-navigation-selection).
-
-## iPhone / narrow-screen dashboard navigation
-
-The CHaRM panel now places the **Home Assistant navigation (☰)** button
-at the **top left** on iPhone-sized layouts, beside a compact **CHaRM**
-heading. Tap it to open Home Assistant's sidebar, then choose
-**Overview** or another dashboard. The **Rooms ⚙** button is now
-separate at the **top right**, with a full-sized **Manage rooms** label
-on desktop. The Rooms button opens the CHaRM integration's own
-configuration page rather than the full integrations directory.
-
-The mobile header uses a single, non-wrapping row with accessible
-44-pixel minimum tap targets and hides the long alpha subtitle only
-on narrow layouts. The existing TV room selector, remote controls,
-tuning behavior and Alexa automations are unchanged.
-
-**On-device check:** Open CHaRM from the Home Assistant iOS app in
-portrait and landscape. Verify the ☰ navigation button is left,
-CHaRM title stays centered between controls, Rooms ⚙ is right,
-Overview can be selected from the HA navigation, and Rooms ⚙
-opens CHaRM's configuration entries. Confirm desktop header unchanged.
-If iOS still shows an old header, refresh/reload the app's frontend
-asset after installing the new development branch. Hardware layout
-validation is still pending.
-
-## Alexa Phase 1 publisher (v0.2.0a2)
-
-This build includes an **opt-in, observe-only** scene inventory for one
-global favorite per name plus six TV controls; it does not change
-existing Alexa behavior. To test safely, enable **Create household
-Alexa scenes (observe-only pilot)** on the Bar room only,
-find the created `scene.*` entities, and activate one while
-listening for the `charm_alexa_intent_observed` event. No
-TV should change. Do not replace existing production Alexa Routines.
-See [Alexa Phase 1](ALEXA_PHASE1.md) for full setup, caveats, and
-the required Bar Echo router validation before live voice control.
-
-## Alexa Echo-to-room selection (v0.2.0a3)
-
-The existing CHaRM **Configure** screen now includes
-**Alexa: Echo devices assigned to this TV (voice events)** — a
-multi-select listing Alexa Devices `event.*_voice_event` entities.
-Choose **Office Echo Voice event** in the **Bar** room to save
-`event.office_echo_voice_event`. One Echo can be assigned to
-one room only; multiple distinct Echos may point to one room.
-The persisted mapping is **observe-only** in this alpha:
-it does not invoke TV actions or replace the production Alexa router.
-The global **Create household Alexa scenes (observe-only pilot)**
-checkbox is an independent setting and remains off by default.
-See [Alexa Phase 1](ALEXA_PHASE1.md#assign-echo-sources-in-the-charm-gui-v020a3).
+Unofficial community software, not affiliated with Channels DVR/Fancy Bits, Apple, Google, Sony, TiVo or Home Assistant.
