@@ -419,218 +419,366 @@ class CharmHousePanel extends HTMLElement {
     const channelStatus = room && room.tune_status !== "idle"
       ? '<div class="hint">' + this._escape(room.tune_detail || room.tune_status) + "</div>" : "";
 
+    const currentStatus = room ? this._roomStatus(room) : null;
+    const platformLabel = room?.type === "apple_tv" ? "Apple TV"
+      : room?.type === "integrated_android_tv"
+        ? "Built-in Android / Google TV" : "Android / Google TV";
+    const featuredApps = sources.filter((name) =>
+      /^(netflix|prime video|amazon prime video)$/i.test(name)
+    ).slice(0, 2);
+    const featuredTiles = room?.type === "apple_tv"
+      ? featuredApps.map((name) =>
+          '<button type="button" class="app-tile" data-action="app" data-value="' +
+          this._escape(name) + '" aria-label="Open ' + this._escape(name) + '">' +
+          '<span class="app-brand ' + (/netflix/i.test(name) ? "netflix" : "prime") + '">' +
+          this._escape(name) + '</span><span class="app-caption">' +
+          this._escape(name) + '</span></button>'
+        ).join("")
+      : this._button("▶  Open Channels", "app", "Channels", "open-channels");
+    const appPicker = room?.type === "apple_tv" && sources.length
+      ? '<button type="button" class="control app-toggle" data-action="apps-toggle" aria-expanded="' +
+        this._appsOpen + '">' + (this._appsOpen ? "Hide" : "Browse") +
+        ' installed apps (' + sources.length + ') ' +
+        (this._appsOpen ? "▴" : "▾") + '</button>' +
+        (this._appsOpen
+          ? '<div class="app-list" data-app-list role="group" aria-label="Installed Apple TV apps">' +
+            sources.map((name) => this._button(name, "app", name, "app-choice")).join("") +
+            '</div>'
+          : "")
+      : "";
     const oldAppScroll = this.shadowRoot.querySelector("[data-app-list]")?.scrollTop || 0;
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display:block; min-height:100%; box-sizing:border-box; padding:16px;
-          color:var(--primary-text-color); background:var(--primary-background-color);
-          font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif); }
+        :host {
+          display:block; min-height:100%; padding:18px; box-sizing:border-box;
+          background:var(--primary-background-color); color:var(--primary-text-color);
+          font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif);
+        }
         * { box-sizing:border-box; }
-        header { display:grid; grid-template-columns:minmax(0,1fr) auto;
-          gap:12px; align-items:center; margin-bottom:16px; }
-        .header-brand { min-width:0; }
-        .header-actions { display:flex; justify-content:flex-end; align-items:center; gap:8px; }
-        .header-menu { display:none; align-items:center; justify-content:center; }
-        .manage-rooms { white-space:nowrap; }
+        button { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; }
+        button:focus-visible, input:focus-visible {
+          outline:3px solid var(--primary-color,#039be5); outline-offset:2px;
+        }
+        button:disabled { opacity:.42; cursor:not-allowed; }
+        header {
+          max-width:1120px; margin:0 auto 16px;
+          display:flex; justify-content:space-between; align-items:center; gap:12px;
+        }
+        header h1 { margin:0; font-size:clamp(21px,3vw,27px); font-weight:750; letter-spacing:-.025em; }
+        .header-subtitle { margin-top:2px; }
+        .muted,.hint { color:var(--secondary-text-color); font-size:13px; }
+        .header-actions { display:flex; gap:8px; align-items:center; }
+        .header-menu { display:none; padding:8px; }
         .manage-short { display:none; }
-        header h1 { margin:0; font-size:22px; }
-        .muted, .hint { color:var(--secondary-text-color); font-size:13px; }
-        .layout { display:grid; grid-template-columns:minmax(160px,230px) minmax(0,1fr);
-          gap:18px; max-width:1100px; margin:0 auto; }
-        .card { background:var(--card-background-color,var(--ha-card-background,#222));
-          padding:16px; border-radius:16px; box-shadow:var(--ha-card-box-shadow,0 1px 4px #0002); }
+        .layout { max-width:1120px; margin:auto; display:grid;
+          grid-template-columns:minmax(190px,250px) minmax(0,1fr);
+          align-items:start; gap:16px; }
+        .card {
+          background:var(--card-background-color,var(--ha-card-background,#222));
+          border:1px solid var(--divider-color,#8883);
+          border-radius:20px; padding:18px;
+          box-shadow:var(--ha-card-box-shadow,0 3px 15px #0000000c);
+          min-width:0;
+        }
+        .room-rail { position:sticky; top:16px; max-height:calc(100vh - 112px);
+          overflow-y:auto; }
+        .rail-head { display:flex; align-items:center; justify-content:space-between;
+          gap:8px; margin-bottom:12px; padding:0 2px; }
+        .rail-head strong { font-size:14px; }
+        .rail-head span { font-size:12px; color:var(--secondary-text-color); }
         .sidebar { display:flex; flex-direction:column; gap:8px; }
-        button { font:inherit; cursor:pointer; }
-        button:focus-visible, input:focus-visible, select:focus-visible {
-          outline:2px solid var(--primary-color,#03a9f4); outline-offset:2px; }
-        button:disabled { opacity:.45; cursor:not-allowed; }
-        .room { display:block; width:100%; min-width:0; text-align:left;
-          border:1px solid var(--divider-color,#5554);
-          background:transparent; color:inherit; border-radius:10px; padding:12px; }
-        .room-heading { display:flex; align-items:center; justify-content:space-between;
-          gap:8px; min-width:0; }
-        .room-name { min-width:0; font-weight:600; overflow-wrap:anywhere; }
-        .room-power { display:inline-flex; align-items:center; flex:none;
-          gap:5px; font-size:10px; font-weight:700; letter-spacing:.03em;
+        .room {
+          display:block; width:100%; min-width:0; text-align:left; padding:13px 12px;
+          border-radius:13px; border:1px solid var(--divider-color,#8884);
+          background:var(--secondary-background-color,#8881);
+          transition:background .12s,border-color .12s;
+        }
+        .room:hover { background:var(--primary-background-color); }
+        .room.selected { border-color:var(--primary-color,#03a9f4);
+          box-shadow:inset 3px 0 0 var(--primary-color,#03a9f4); }
+        .room-heading { display:flex; justify-content:space-between;
+          align-items:center; min-width:0; gap:7px; }
+        .room-name { font-weight:680; min-width:0; overflow-wrap:anywhere; }
+        .room-power { display:inline-flex; flex:none; align-items:center; gap:5px;
+          font-size:10px; letter-spacing:.05em; font-weight:700;
           color:var(--secondary-text-color); }
-        .room-dot { width:7px; height:7px; flex:none; border-radius:50%;
-          background:var(--secondary-text-color); }
-        .room-power.on { color:var(--success-color,#2e9b62); }
-        .room-power.on .room-dot { background:var(--success-color,#2e9b62); }
+        .room-dot { width:8px; height:8px; border-radius:50%; background:currentColor; }
+        .room-power.on { color:var(--success-color,#279a59); }
         .room-power.off .room-dot { opacity:.45; }
-        .room-now-viewport { display:block; width:100%; min-width:0;
-          margin-top:4px; overflow:hidden; white-space:nowrap;
-          color:var(--secondary-text-color); font-size:12px; line-height:1.4;
-          text-overflow:ellipsis; }
+        .room-now-viewport { display:block; min-width:0; width:100%;
+          overflow:hidden; white-space:nowrap; margin-top:5px; line-height:1.45;
+          color:var(--secondary-text-color); font-size:12px; }
         .room-now-text { display:inline-block; width:max-content; white-space:nowrap; }
         .room-now-text.scrolling { animation:room-now-ticker 16s ease-in-out infinite; }
         @keyframes room-now-ticker {
-          0%, 16% { transform:translateX(0); }
-          62%, 82% { transform:translateX(var(--ticker-travel)); }
+          0%,16% { transform:translateX(0); }
+          62%,82% { transform:translateX(var(--ticker-travel)); }
           100% { transform:translateX(0); }
         }
-        @media(prefers-reduced-motion:reduce) {
-          .room-now-text.scrolling { animation:none; }
+        .error { max-width:1120px; margin:0 auto 12px; border-left:3px solid
+          var(--error-color,#e53935); padding:12px; border-radius:8px;
+          background:var(--secondary-background-color); font-weight:600; }
+        .remote-stage { width:100%; }
+        .room-topbar { display:flex; align-items:center; justify-content:space-between;
+          flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+        .room-topbar h2 { font-size:22px; margin:0 0 3px; letter-spacing:-.02em; }
+        .power-pill { border:1px solid var(--divider-color,#8885); border-radius:99px;
+          padding:7px 11px; font-size:12px; font-weight:750; letter-spacing:.03em; }
+        .power-pill.on { color:var(--success-color,#279a59); }
+        .section-label { font-size:14px; font-weight:720; letter-spacing:.01em; margin:21px 0 9px; }
+        .playback-card { display:flex; align-items:center; gap:13px; min-width:0;
+          border:1px solid var(--divider-color,#8884); border-radius:16px;
+          background:var(--secondary-background-color,#8881); padding:15px; }
+        .playback-icon { display:grid; place-items:center; flex:none; width:43px; height:43px;
+          border-radius:50%; background:var(--primary-color,#039be5); color:white;
+          font-size:17px; }
+        .playback-info { min-width:0; flex:1; }
+        .playback-info strong { display:block; font-size:14px; margin-bottom:4px; }
+        .playback-title { font-size:13px; color:var(--secondary-text-color);
+          overflow-wrap:anywhere; line-height:1.45; }
+        .control {
+          min-height:46px; padding:12px 10px; border:1px solid var(--divider-color,#8885);
+          border-radius:13px; background:var(--secondary-background-color,#8881);
+          color:var(--primary-text-color); font-weight:650;
+          transition:filter .12s,transform .09s;
         }
-        .room.selected { border-color:var(--primary-color); background:var(--secondary-background-color); font-weight:700; }
-        .topbar { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:12px; }
-        .status { font-size:14px; padding:7px 11px; border:1px solid var(--divider-color);
-          border-radius:20px; }
-        .control { padding:12px 9px; min-height:42px; color:var(--primary-text-color);
-          background:var(--secondary-background-color,#454545); border:1px solid var(--divider-color,#8885);
-          border-radius:10px; font-weight:600; }
-        .control:active { filter:brightness(1.15); }
-        .control.primary { color:#fff; background:var(--primary-color,#03a9f4); }
-        .control.poweroff { border-color:#c55; }
-        .actions, .transport, .navigation, .number-grid, .favorites { display:grid; gap:8px; }
-        .actions { grid-template-columns:repeat(4,minmax(0,1fr)); margin:14px 0; }
-        .transport { grid-template-columns:repeat(6,minmax(0,1fr)); margin:14px 0; }
-        .navigation {
-          grid-template-columns:repeat(3,minmax(0,1fr));
-          grid-template-areas:
-            ". up ."
-            "left ok right"
-            ". down ."
-            "back . home";
-          max-width:306px;
-          margin:12px auto 18px;
-          gap:8px;
-        }
-        .navigation .control { min-height:60px; font-size:18px; }
-        .navigation .dpad-up { grid-area:up; }
-        .navigation .dpad-left { grid-area:left; }
-        .navigation .dpad-ok { grid-area:ok; border-radius:50%; font-size:15px; font-weight:700; }
-        .navigation .dpad-right { grid-area:right; }
-        .navigation .dpad-down { grid-area:down; }
-        .navigation .dpad-back { grid-area:back; font-size:14px; min-height:42px; }
-        .navigation .dpad-home { grid-area:home; font-size:14px; min-height:42px; }
-        .android-home-row { display:flex; justify-content:center; margin:-6px 0 12px; }
-        .android-home-row button { min-height:36px; font-size:13px; }
-        .favorites { grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); }
-        .number-grid { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:260px; }
-        .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(245px,280px); gap:16px; }
-        .control.favorite { text-align:left; }
-        .app-toggle { width:100%; text-align:left; }
-        .app-list { display:grid; gap:5px; max-height:230px; overflow-y:auto;
-          overscroll-behavior:contain; border:1px solid var(--divider-color,#8885);
-          border-radius:10px; padding:6px; margin-bottom:10px; }
-        .app-choice { text-align:left; min-height:38px; padding:8px 12px; font-weight:500; }
-        h2 { font-size:16px; margin:18px 0 8px; }
-        .field { width:100%; padding:11px; margin-bottom:8px; border:1px solid var(--divider-color);
-          border-radius:8px; background:var(--primary-background-color); color:inherit; }
-        .error { color:var(--error-color,#e53935); margin:10px 0; font-weight:600; }
-        .empty { text-align:center; padding:30px; }
-        @media(max-width:780px) {
+        .control:active,.app-tile:active { filter:brightness(.97); transform:scale(.985); }
+        .control.primary { background:var(--primary-color,#039be5); color:white;
+          border-color:var(--primary-color,#039be5); }
+        .control.poweroff { border-color:var(--divider-color,#8885); }
+        .power-grid,.transport,.utility-grid,.advanced-actions,.watch-grid { display:grid; gap:10px; }
+        .power-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:13px; }
+        .power-grid .control { min-height:59px; }
+        .transport { grid-template-columns:repeat(4,minmax(0,1fr)); }
+        .transport .control { min-height:60px; font-size:24px; font-weight:500; }
+        .level-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+          gap:12px; margin-top:12px; }
+        .level-col { min-width:0; }
+        .level-label { margin-bottom:6px; font-size:12px; font-weight:700;
+          color:var(--secondary-text-color); }
+        .level-stack { display:grid; gap:8px; }
+        .level-stack .control { min-height:59px; text-align:left; padding-left:17px; }
+        .utility-grid,.advanced-actions { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:12px; }
+        .utility-grid .control { min-height:54px; }
+        .watch-grid { grid-template-columns:1fr; margin-top:12px; }
+        .app-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+        .app-tile { display:flex; min-height:105px; padding:13px; min-width:0;
+          flex-direction:column; align-items:center; justify-content:center; gap:12px;
+          border:1px solid var(--divider-color,#8885); border-radius:16px;
+          background:var(--secondary-background-color,#8881);
+          transition:filter .12s,transform .09s; }
+        .app-tile .app-brand { font-size:19px; font-weight:850; letter-spacing:-.045em; }
+        .app-brand.netflix { color:#e50914; text-transform:uppercase; font-size:16px; }
+        .app-brand.prime { color:#02a8e6; }
+        .app-caption { font-size:13px; font-weight:680; }
+        .open-channels { width:100%; min-height:64px; }
+        .app-toggle { display:block; width:100%; text-align:left; margin-top:9px; }
+        .app-list { margin-top:7px; max-height:235px; overflow:auto; display:grid; gap:6px;
+          border:1px solid var(--divider-color,#8884); border-radius:13px; padding:7px; }
+        .app-choice { min-height:40px; text-align:left; font-weight:500; }
+        .favorites { display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:8px; }
+        .favorite { text-align:left; font-size:13px; line-height:1.3; overflow-wrap:anywhere; }
+        .advanced-actions .control { min-height:48px; }
+        .advanced-panel { background:var(--secondary-background-color,#8881);
+          border:1px solid var(--divider-color,#8884); border-radius:15px;
+          padding:14px; margin-top:12px; }
+        .advanced-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,255px);
+          gap:16px; }
+        .navigation { display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+          grid-template-areas:". up ." "left ok right" ". down ." "back . home";
+          gap:7px; max-width:312px; margin:auto; }
+        .navigation .control { min-height:54px; }
+        .dpad-up { grid-area:up; } .dpad-left { grid-area:left; }
+        .dpad-ok { grid-area:ok; border-radius:50%; }
+        .dpad-right { grid-area:right; } .dpad-down { grid-area:down; }
+        .dpad-back { grid-area:back; } .dpad-home { grid-area:home; }
+        .android-home-row { text-align:center; margin-top:9px; }
+        .android-home-row .control { font-size:13px; }
+        .field { width:100%; padding:10px; margin:0 0 8px; border-radius:10px;
+          background:var(--primary-background-color); border:1px solid var(--divider-color,#8886);
+          color:inherit; font:inherit; }
+        .number-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+        .number-grid .control { min-height:44px; }
+        .number-actions { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:8px; }
+        .hint { margin-top:9px; line-height:1.5; }
+        .mobile-back { display:none; }
+        .mobile-room-button { display:none; }
+        .empty { text-align:center; padding:28px; }
+
+        @media (max-width:780px) {
           :host { padding:10px; }
-          header { grid-template-columns:44px minmax(0,1fr) auto; gap:8px;
-            margin-bottom:12px; }
-          header .header-menu { display:flex; width:44px; height:44px;
-            padding:0; font-size:23px; line-height:1; }
-          header .header-brand h1 { font-size:20px; }
-          header .header-subtitle { display:none; }
-          header .manage-rooms { min-height:44px; padding:10px 11px; }
-          header .manage-long { display:none; }
-          header .manage-short { display:inline; }
+          header { margin-bottom:12px; }
+          header h1 { font-size:22px; }
+          .header-menu { display:inline-flex; min-width:43px; min-height:43px; align-items:center; justify-content:center; }
+          .header-brand { flex:1; min-width:0; }
+          .header-subtitle { display:none; }
+          .manage-rooms { min-height:43px; }
+          .manage-long { display:none; }
+          .manage-short { display:inline; }
           .layout { display:block; }
-          .sidebar { flex-direction:row; flex-wrap:wrap; margin-bottom:12px; }
-          .room { flex:1 1 120px; }
-          .cols { grid-template-columns:1fr; }
-          .actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
-          .transport { grid-template-columns:repeat(3,minmax(0,1fr)); }
+          .layout.mobile-list .remote-stage { display:none; }
+          .layout.mobile-detail .room-rail { display:none; }
+          .room-rail { position:static; max-height:none; overflow:visible; }
+          .rail-head { margin-bottom:10px; }
+          .room { min-height:70px; }
+          .card { padding:14px; border-radius:17px; }
+          .mobile-back { display:inline-flex; align-items:center;
+            min-height:39px; margin-bottom:12px; }
+          .mobile-room-button { display:block; }
+          .remote-stage { padding:14px; }
+          .room-topbar h2 { font-size:20px; }
+          .transport .control { min-height:61px; padding:9px 3px; }
+          .app-tile { min-height:100px; }
+          .advanced-grid { grid-template-columns:1fr; }
+          .navigation { max-width:280px; }
+          .level-stack .control { padding-left:13px; }
+        }
+        @media (max-width:350px) {
+          .room-topbar { align-items:start; }
+          .app-tiles { grid-template-columns:1fr 1fr; }
+          .level-grid { gap:7px; }
+          .control { padding:10px 6px; }
+        }
+        @media (prefers-reduced-motion:reduce) {
+          .room-now-text.scrolling { animation:none; }
+          .control,.app-tile { transition:none; }
         }
       </style>
       <header>
         <button type="button" class="control header-menu" data-action="menu"
-          aria-label="Open Home Assistant navigation to reach Overview"
-          title="Open Home Assistant menu">☰</button>
-        <div class="header-brand"><h1>CHaRM</h1>
-          <div class="muted header-subtitle">Channels Home Automation Remote Manager · alpha</div>
+          aria-label="Open Home Assistant navigation" title="Home Assistant menu">☰</button>
+        <div class="header-brand">
+          <h1>CHaRM</h1>
+          <div class="muted header-subtitle">Channels · whole-home remote</div>
         </div>
         <div class="header-actions">
           <button type="button" class="control manage-rooms" data-action="settings"
-            aria-label="Manage CHaRM rooms" title="Manage CHaRM rooms">
-            <span class="manage-long">Manage rooms</span>
-            <span class="manage-short">Rooms</span>
-            <span aria-hidden="true"> ⚙</span>
+            aria-label="Manage CHaRM configuration" title="Configure CHaRM rooms">
+            <span class="manage-long">Configure rooms</span>
+            <span class="manage-short">Setup</span> ⚙
           </button>
         </div>
       </header>
-      <div class="layout">
-        <aside class="card sidebar" aria-label="TV rooms">
-          ${rooms || '<div class="hint">Add a room from Settings → Devices & services.</div>'}
+      ${this._error ? '<div class="error" role="alert">' + this._escape(this._error) + '</div>' : ""}
+      <div class="layout ${this._mobileView === "rooms" ? "mobile-list" : "mobile-detail"}">
+        <aside class="room-rail card" aria-label="Televisions">
+          <div class="rail-head"><strong>Televisions</strong>
+            <span>${this._rooms.length} rooms</span></div>
+          <nav class="sidebar" aria-label="Select a television">
+            ${rooms || '<div class="hint">No rooms yet. Add your first TV in Setup.</div>'}
+          </nav>
         </aside>
-        <section class="card">
-          ${this._error ? '<div class="error" role="alert">' + this._escape(this._error) + '</div>' : ""}
-          ${!room ? '<div class="empty"><h2>No rooms yet</h2><p>Add your first Apple TV or Android TV through the CHaRM integration.</p></div>' : `
-            <div class="topbar">
-              <div><h1>${this._escape(room.name)}</h1>
-                <div class="muted">${room.type === "apple_tv" ? "Apple TV" :
-                    room.type === "integrated_android_tv" ? "Built-in Android / Google TV" : "Android TV"}</div></div>
-              <div class="status" aria-label="TV power state">TV ${powered} · ${this._escape(quality)}</div>
-            </div>
-            <div class="actions">
-              ${this._button("TV ON","power_on","","primary",busy)}
-              ${this._button("TV OFF","power_off","","poweroff",busy)}
-              ${this._button("Watch LIVE","watch","","primary",isAndroidNoApi||!(room.last_channel||room.default_channel))}
-              ${this._button("Guide","guide","","",busy||isAndroidNoApi)}
-            </div>
-            <div class="cols">
+        <section class="remote-stage card" aria-label="Selected TV controls">
+          ${!room ? '<div class="empty"><h2>No rooms yet</h2><p>Add a TV from CHaRM configuration.</p></div>' : `
+            <button type="button" class="control mobile-back" data-action="rooms-back"
+              aria-label="Back to list of televisions">← All rooms</button>
+            <div class="room-topbar">
               <div>
-                <h2>Remote</h2>
-                <div class="navigation">${keys}</div>
-                ${isExternalAndroid ? `<div class="android-home-row">
-                  ${this._button("○ Android Home", "key", "home")}
-                </div>
-                <p class="hint">CH Home opens Channels Library (like the remapped TiVo button).
-                  ○ Android Home opens the TiVo system launcher.</p>` : ""}
-                <div class="transport">
-                  ${this._button("⏮","key","skip_backward")}
-                  ${this._button("▶","key","play")}
-                  ${this._button("Ⅱ","key","pause")}
-                  ${this._button("⏭","key","skip_forward")}
-                  ${this._button("CH +","key","channel_up")}
-                  ${this._button("CH −","key","channel_down")}
-                </div>
-                <div class="actions">
-                  ${this._button("Vol +","volume_up")}
-                  ${this._button("Vol −","volume_down")}
-                  ${this._button("Mute","mute")}
-                  ${this._button("Play/Pause","key","play_pause")}
-                </div>
-                ${room.type !== "apple_tv"
-                  ? '<h2>TV apps</h2>' +
-                    this._button("Open Channels", "app", "Channels") +
-                    '<p class="hint">If app launching fails, configure a separate Android Debug Bridge launcher in CHaRM room options.</p>'
-                  : sources.length
-                    ? `<h2>Apps</h2>
-                       <button type="button" class="control app-toggle" data-action="apps-toggle"
-                         aria-expanded="${this._appsOpen}">${this._appsOpen ? "Hide" : "Choose"} installed apps
-                         (${sources.length}) ${this._appsOpen ? "▴" : "▾"}</button>
-                       ${this._appsOpen ? `<div class="app-list" data-app-list role="group"
-                         aria-label="Installed Apple TV apps">${sources.map(name =>
-                           this._button(name, "app", name, "app-choice")).join("")}</div>` : ""}`
-                    : '<h2>Apps</h2><p class="hint">The Apple TV has not supplied its installed-app list yet.</p>'}
-                <h2>Favorite channels</h2>
-                ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
-                  '<p class="hint">Add favorites in the room’s CHaRM integration options as Name|number.</p>'}
-                ${isAndroidNoApi ? '<p class="hint">For Android live tuning and Guide, set the Android Channels client IP in room options.</p>' : ""}
-                ${channelStatus}
+                <h2>${this._escape(room.name)}</h2>
+                <div class="muted">${this._escape(platformLabel)}</div>
               </div>
-              <div>
-                <h2>Numeric channel keypad</h2>
-                <input class="field" data-channel-input aria-label="Channel number"
-                  inputmode="decimal" placeholder="2.1 or 6073" value="${this._escape(this._digits)}">
-                <div class="number-grid">${numberButtons}</div>
-                <div class="actions" style="grid-template-columns:1fr 1fr">
-                  ${this._button("Clear","clear")}
-                  ${this._button("Tune LIVE","tune","","primary",isAndroidNoApi)}
-                </div>
-                <div class="hint">${room.type === "apple_tv"
-                  ? "Apple TV: enter the full Channels number (such as 2.1 or 6073), then press Tune LIVE or Enter."
-                  : "Android: typing a 1–2 digit OTA number (such as 32) tunes 32.1 after 3 seconds unless 32 is an exact favorite. Longer channels need Tune LIVE or Enter."}
-                  Tuning always requests live playback, never a recording.</div>
+              <span class="power-pill ${powered.toLowerCase()}" title="Power quality: ${this._escape(quality)}">
+                TV ${powered}</span>
+            </div>
+            <div class="playback-card">
+              <div class="playback-icon" aria-hidden="true">${currentStatus.power === "OFF" ? "◯" : "▶"}</div>
+              <div class="playback-info">
+                <strong>TV ${powered} · ${state?.state === "paused" ? "Paused" :
+                    state?.state === "playing" ? "Playing" : "Status"}</strong>
+                <div class="playback-title">${this._escape(currentStatus.detail)}</div>
               </div>
             </div>
+            <div class="power-grid">
+              ${this._button("⏻  TV ON","power_on","","primary",busy)}
+              ${this._button("◯  TV OFF","power_off","","poweroff",busy)}
+            </div>
+
+            <h3 class="section-label">Apps</h3>
+            ${featuredTiles ? '<div class="app-tiles">' + featuredTiles + '</div>' :
+              '<p class="muted">Browse available apps below.</p>'}
+            ${appPicker}
+            ${room.type !== "apple_tv"
+              ? '<p class="hint">App launch may require a separate ADB launcher configured for this room.</p>'
+              : !sources.length ? '<p class="hint">No app list was supplied by the Apple TV integration.</p>' : ""}
+
+            <h3 class="section-label">Playback</h3>
+            <div class="transport" role="group" aria-label="Playback transport controls">
+              ${this._button("◀◀","key","skip_backward","transport-back")}
+              ${this._button("▶","key","play","transport-play")}
+              ${this._button("Ⅱ","key","pause","transport-pause")}
+              ${this._button("▶▶","key","skip_forward","transport-forward")}
+            </div>
+            <div class="level-grid">
+              <div class="level-col">
+                <div class="level-label">VOLUME</div>
+                <div class="level-stack" role="group" aria-label="Volume controls">
+                  ${this._button("🔊  VOL +","volume_up")}
+                  ${this._button("🔉  VOL −","volume_down")}
+                </div>
+              </div>
+              <div class="level-col">
+                <div class="level-label">CHANNEL</div>
+                <div class="level-stack" role="group" aria-label="Channel controls">
+                  ${this._button("▣  CH +","key","channel_up")}
+                  ${this._button("▣  CH −","key","channel_down")}
+                </div>
+              </div>
+            </div>
+            <div class="utility-grid">
+              ${this._button("🔇  MUTE","mute")}
+              ${this._button("▤  OPEN GUIDE","guide","","",busy||isAndroidNoApi)}
+            </div>
+            <div class="watch-grid">
+              ${this._button("▶  WATCH LIVE","watch","","primary",
+                isAndroidNoApi||!(room.last_channel||room.default_channel))}
+            </div>
+
+            <h3 class="section-label">Favorite channels</h3>
+            ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
+              '<p class="hint">Configure favorites as Name|number in this room’s CHaRM settings.</p>'}
+            ${isAndroidNoApi ? '<p class="hint">Android live tuning and Guide need the Channels client IP in room settings.</p>' : ""}
+            ${channelStatus}
+
+            <div class="advanced-actions">
+              <button type="button" class="control" data-action="advanced-toggle"
+                aria-expanded="${this._advancedOpen}">${this._advancedOpen ? "▴  Hide" : "▦  Advanced"} remote</button>
+              <button type="button" class="control mobile-room-button"
+                data-action="rooms-back">▦  Select room</button>
+            </div>
+            ${this._advancedOpen ? `
+              <div class="advanced-panel">
+                <div class="advanced-grid">
+                  <div>
+                    <h3 class="section-label">Navigation</h3>
+                    <div class="navigation" role="group" aria-label="Directional navigation">
+                      ${keys}
+                    </div>
+                    ${isExternalAndroid ? `
+                      <div class="android-home-row">
+                        ${this._button("○ Android Home","key","home")}
+                        <div class="hint">CH Home opens Channels Library; Android Home opens the device launcher.</div>
+                      </div>` : ""}
+                    <div class="watch-grid">
+                      ${this._button("Play / Pause","key","play_pause")}
+                    </div>
+                  </div>
+                  <div>
+                    <h3 class="section-label">Numeric keypad</h3>
+                    <input class="field" data-channel-input aria-label="Channel number"
+                      inputmode="decimal" placeholder="2.1 or 6073"
+                      value="${this._escape(this._digits)}">
+                    <div class="number-grid">${numberButtons}</div>
+                    <div class="number-actions">
+                      ${this._button("Clear","clear")}
+                      ${this._button("Tune LIVE","tune","","primary",isAndroidNoApi)}
+                    </div>
+                    <div class="hint">${room.type === "apple_tv"
+                      ? "Enter the full channel number and press Tune LIVE or Enter."
+                      : "Short OTA numbers can auto-tune as .1; longer numbers need Tune LIVE or Enter."}
+                      Live channels only; no recording playback.</div>
+                  </div>
+                </div>
+              </div>` : ""}
           `}
         </section>
       </div>
