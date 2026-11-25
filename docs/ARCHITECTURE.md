@@ -43,7 +43,7 @@ No recording URL or recording playback is treated as a successful live tune.
 
 ## Favorites and setup helpers
 
-Persisted favorites use a validated per-room multiline `Name|number` representation, maximum 100 items. New rooms can inherit an editable conflict-safe union of other CHaRM room lists. Configuration UI also offers a station-name dropdown with **custom text enabled** and a separate **user-supplied numeric channel** quick-add field; these temporary helper fields are converted to a normal favorite and are not persisted.
+Persisted favorites use a validated per-room multiline `Name|number` representation, maximum 100 items. New rooms can inherit an editable conflict-safe union of other CHaRM room lists. A previous generic station-name quick-add picker was removed from the GUI; no misleading guessed channel names or lineup numbers are presented. The Android **app-package** selector, separately, supports Stable/Beta or a validated custom package ID.
 
 Channel numbers are explicitly user-entered; CHaRM does not assume a universal lineup. Existing saved favorites and per-room differences are preserved.
 
