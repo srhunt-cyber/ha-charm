@@ -323,3 +323,72 @@ def test_no_echo_diagnostics_distinguish_old_event_from_missing_event():
     hass.registry = {}
     diag = router._diagnose_no_echo(time.time())
     assert diag["observed_echo_states"][0]["reason"] == "missing_registry_entry"
+
+
+
+def test_household_owns_scene_publisher_and_shared_favorites_refresh():
+    scene = _load_scene()
+    hass = DummyHass({
+        "bar": _room(("ABC", "7.1")),
+        "kitchen": _room(),
+    })
+    hass.data["charm"]["household"] = {
+        "entry_type": "household",
+        "household_favorites": "CBS|2.1",
+        "alexa_scenes": True,
+    }
+    added = []
+    def add(entities):
+        for entity in entities:
+            entity.hass = hass
+            added.append(entity)
+    old_room_publisher = types.SimpleNamespace(
+        entry_id="bar", data={"alexa_scenes": True}, options={},
+    )
+    household_publisher = types.SimpleNamespace(
+        entry_id="global", data={"entry_type": "household",
+                                 "alexa_scenes": True}, options={},
+    )
+
+    async def run():
+        # A stale per-TV publisher flag is ignored after household exists.
+        await scene.async_setup_entry(hass, old_room_publisher, add)
+        assert added == []
+        await scene.async_setup_entry(hass, household_publisher, add)
+        manager = hass.data["charm"]["alexa_scene_manager"]
+        assert manager.entry_id == "global"
+        cbs = next(x for x in added if x._attr_name == "CHaRM Watch CBS")
+        assert cbs.extra_state_attributes["charm_room_channels"] == {
+            "bar": "2.1", "kitchen": "2.1",
+        }
+        assert len({x._attr_unique_id for x in added}) == len(added)
+
+        # Global favorite updates reconcile immediately; no TV entry reload.
+        hass.data["charm"]["household"]["household_favorites"] = "ESPN|9068"
+        await manager.async_refresh()
+        assert cbs.removed
+        espn = next(x for x in added if x._attr_name == "CHaRM Watch ESPN")
+        assert dict(espn.intent.room_channels) == {
+            "bar": "9068", "kitchen": "9068",
+        }
+        # Switching off household publishing can retire old manager scenes.
+        await manager.async_remove_all()
+        assert espn.removed
+    asyncio.run(run())
+
+
+def test_legacy_publisher_still_works_without_global_household():
+    scene = _load_scene()
+    hass = DummyHass({"bar": _room(("WGN", "9.1"))})
+    added = []
+    legacy = types.SimpleNamespace(
+        entry_id="bar", data={"alexa_scenes": True}, options={},
+    )
+    asyncio.run(scene.async_setup_entry(
+        hass, legacy,
+        lambda entities: [
+            setattr(entity, "hass", hass) or added.append(entity)
+            for entity in entities
+        ],
+    ))
+    assert any(x._attr_name == "CHaRM Watch WGN" for x in added)
