@@ -120,6 +120,121 @@ class CharmHousePanel extends HTMLElement {
     return this._rooms.find((room) => room.id === this._selected);
   }
 
+  _firstText(attrs, ...keys) {
+    for (const key of keys) {
+      const v = attrs?.[key];
+      if (typeof v !== "string") continue;
+      const str = v.trim();
+      if (str && !["unknown", "unavailable", "none", "null"].includes(str.toLowerCase())) {
+        return str;
+      }
+    }
+    return "";
+  }
+
+  _appLabel(raw) {
+    const value = String(raw || "").trim();
+    const lower = value.toLowerCase();
+    if (!value) return "";
+    if (lower === "channels" || lower === "channels beta"
+        || lower.startsWith("com.getchannels.dvr")) return "Channels";
+    if (["com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",
+         "com.android.tv.launcher", "launcher"].includes(lower)) return "Android Home";
+    const known = {
+      "com.netflix.ninja": "Netflix",
+      "com.google.android.youtube.tv": "YouTube",
+      "com.amazon.amazonvideo.livingroom": "Prime Video",
+      "com.disney.disneyplus": "Disney+",
+      "com.hulu.livingroomplus": "Hulu",
+      "com.wbd.stream": "Max",
+    };
+    if (known[lower]) return known[lower];
+    return /^(com|org|net)\.[a-z0-9_.]+$/i.test(value) ? "" : value;
+  }
+
+  _tivoPlaybackSensor(room) {
+    if (room.type !== "android_tv") return null;
+    const key = String(room.id || "").replace(/-/g, "_");
+    // MQTT's default_entity_id uses its configured device ID. Allow the
+    // first word for room names such as "Master Bedroom"/"Florence Studio".
+    for (const id of new Set([key, key.split("_")[0]])) {
+      const state = this._hass?.states?.[`sensor.${id}_tivo_mqtt_playback`];
+      if (state && !["unknown", "unavailable"].includes(state.state)) return state;
+    }
+    return null;
+  }
+
+  _roomStatus(room) {
+    const power = room.is_on === true ? "ON" :
+      room.is_on === false ? "OFF" : "UNKNOWN";
+    // TiVo's Channels client can keep buffering for hours after the LG
+    // panel turns OFF. Hide old metadata whenever TV power is known OFF.
+    if (power === "OFF") return { power, detail: "TV off" };
+
+    const states = this._hass?.states || {};
+    const media = states[room.streamer_media];
+    const remote = states[room.streamer_remote];
+    const attrs = media?.attributes || {};
+    const activity = this._firstText(remote?.attributes, "current_activity");
+    const appId = this._firstText(attrs, "app_id");
+    const appName = this._firstText(attrs, "app_name", "source");
+    // Prefer explicit Android foreground activity over stale app metadata.
+    const isApple = room.type === "apple_tv";
+    const foreground = !isApple && activity ? activity : (appName || appId);
+    const app = this._appLabel(foreground) ||
+      this._appLabel(appName) || this._appLabel(appId);
+    const channels = app === "Channels" ||
+      (!activity && appId.startsWith("com.getchannels.dvr"));
+    const mediaTitle = this._firstText(
+      attrs, "media_title", "media_series_title", "media_channel"
+    );
+    const artist = this._firstText(attrs, "media_artist");
+
+    if (app === "Android Home") return { power, detail: "Android Home" };
+    if (channels) {
+      const sensor = this._tivoPlaybackSensor(room);
+      if (sensor && ["playing", "paused"].includes(sensor.state)) {
+        const channel = this._firstText(
+          sensor.attributes, "channel", "channel_name", "channel_number"
+        );
+        const program = this._firstText(sensor.attributes, "program_title");
+        const parts = [channel, program].filter(Boolean);
+        if (parts.length) {
+          return {
+            power,
+            detail: (sensor.state === "paused" ? "Paused · " : "") +
+              parts.join(" · "),
+          };
+        }
+      }
+    }
+    if (mediaTitle) {
+      const suffix = artist && !mediaTitle.includes(artist) ? " · " + artist : "";
+      return { power, detail: (app ? app + " · " : "") + mediaTitle + suffix };
+    }
+    if (app) return { power, detail: app };
+    if (media?.state === "playing") {
+      return { power, detail: "Playing · details unavailable" };
+    }
+    if (media?.state === "paused") return { power, detail: "Paused" };
+    return { power, detail: power === "ON" ? "No playback details" : "TV state unconfirmed" };
+  }
+
+  _setupStatusTickers() {
+    // Reuse one global animation phase to keep scroll positions smooth across
+    // the panel's periodic 3-second refresh.
+    const phaseSeconds = -((Date.now() % 16000) / 1000);
+    for (const track of this.shadowRoot.querySelectorAll(".room-now-text")) {
+      const viewport = track.parentElement;
+      const overflow = track.scrollWidth - viewport.clientWidth;
+      if (overflow > 3) {
+        track.style.setProperty("--ticker-travel", `-${Math.ceil(overflow + 3)}px`);
+        track.style.animationDelay = `${phaseSeconds}s`;
+        track.classList.add("scrolling");
+      }
+    }
+  }
+
   _button(label, action, value = "", extraClass = "", disabled = false) {
     return '<button type="button" class="control ' + extraClass +
       '" data-action="' + this._escape(action) +
@@ -261,12 +376,21 @@ class CharmHousePanel extends HTMLElement {
         ? this._button("⌫", "backspace")
         : this._button(digit, "append", digit)).join("");
 
-    const rooms = this._rooms.map((item) =>
-      '<button type="button" class="room ' +
-      (item.id === this._selected ? "selected" : "") +
-      '" data-room="' + this._escape(item.id) + '">' +
-      this._escape(item.name) + '</button>'
-    ).join("");
+    const rooms = this._rooms.map((item) => {
+      const status = this._roomStatus(item);
+      return '<button type="button" class="room ' +
+        (item.id === this._selected ? "selected" : "") +
+        '" data-room="' + this._escape(item.id) + '">' +
+        '<span class="room-heading"><span class="room-name">' +
+        this._escape(item.name) + '</span>' +
+        '<span class="room-power ' + status.power.toLowerCase() +
+        '"><span class="room-dot"></span>' +
+        status.power + '</span></span>' +
+        '<span class="room-now-viewport" title="' +
+        this._escape(status.detail) + '">' +
+        '<span class="room-now-text">' +
+        this._escape(status.detail) + '</span></span></button>';
+    }).join("");
 
     const channelStatus = room && room.tune_status !== "idle"
       ? '<div class="hint">' + this._escape(room.tune_detail || room.tune_status) + "</div>" : "";
@@ -296,8 +420,34 @@ class CharmHousePanel extends HTMLElement {
         button:focus-visible, input:focus-visible, select:focus-visible {
           outline:2px solid var(--primary-color,#03a9f4); outline-offset:2px; }
         button:disabled { opacity:.45; cursor:not-allowed; }
-        .room { text-align:left; border:1px solid var(--divider-color,#5554);
+        .room { display:block; width:100%; min-width:0; text-align:left;
+          border:1px solid var(--divider-color,#5554);
           background:transparent; color:inherit; border-radius:10px; padding:12px; }
+        .room-heading { display:flex; align-items:center; justify-content:space-between;
+          gap:8px; min-width:0; }
+        .room-name { min-width:0; font-weight:600; overflow-wrap:anywhere; }
+        .room-power { display:inline-flex; align-items:center; flex:none;
+          gap:5px; font-size:10px; font-weight:700; letter-spacing:.03em;
+          color:var(--secondary-text-color); }
+        .room-dot { width:7px; height:7px; flex:none; border-radius:50%;
+          background:var(--secondary-text-color); }
+        .room-power.on { color:var(--success-color,#2e9b62); }
+        .room-power.on .room-dot { background:var(--success-color,#2e9b62); }
+        .room-power.off .room-dot { opacity:.45; }
+        .room-now-viewport { display:block; width:100%; min-width:0;
+          margin-top:4px; overflow:hidden; white-space:nowrap;
+          color:var(--secondary-text-color); font-size:12px; line-height:1.4;
+          text-overflow:ellipsis; }
+        .room-now-text { display:inline-block; width:max-content; white-space:nowrap; }
+        .room-now-text.scrolling { animation:room-now-ticker 16s ease-in-out infinite; }
+        @keyframes room-now-ticker {
+          0%, 16% { transform:translateX(0); }
+          62%, 82% { transform:translateX(var(--ticker-travel)); }
+          100% { transform:translateX(0); }
+        }
+        @media(prefers-reduced-motion:reduce) {
+          .room-now-text.scrolling { animation:none; }
+        }
         .room.selected { border-color:var(--primary-color); background:var(--secondary-background-color); font-weight:700; }
         .topbar { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:12px; }
         .status { font-size:14px; padding:7px 11px; border:1px solid var(--divider-color);
@@ -463,6 +613,7 @@ class CharmHousePanel extends HTMLElement {
     `;
     const appList = this.shadowRoot.querySelector("[data-app-list]");
     if (appList) appList.scrollTop = oldAppScroll;
+    this._setupStatusTickers();
   }
 }
 customElements.define("charm-house-panel", CharmHousePanel);
