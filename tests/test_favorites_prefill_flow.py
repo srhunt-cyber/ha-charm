@@ -18,7 +18,7 @@ def _source_functions():
     tree = ast.parse((ROOT / "config_flow.py").read_text())
     function_names = (
         "_inherited_favorites", "_favorite_choices", "_apply_quick_favorite",
-        "_household_entry",
+        "_household_entry", "_validate_household",
     )
     functions = [
         next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
@@ -35,6 +35,10 @@ def _source_functions():
     flow = next(
         n for n in cls_new.body
         if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_step_room"
+    )
+    household = next(
+        n for n in cls_new.body
+        if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_step_household"
     )
     options = next(
         n for n in cls_opts.body
@@ -63,6 +67,20 @@ def _source_functions():
         "CONF_CHANNELS_IP": "channels_ip",
         "CONF_CHANNELS_APP": "channels_app",
         "CONF_DEFAULT_CHANNEL": "default_channel",
+        "CONF_HOUSEHOLD_FAVORITES": "household_favorites",
+        "CONF_INTERFACE_MODE": "interface_mode",
+        "INTERFACE_AUTO": "auto",
+        "INTERFACE_MODES": ("auto", "single", "nested"),
+        "CONF_ROOM_ORDER": "room_order",
+        "CONF_ENTRY_TYPE": "entry_type",
+        "ENTRY_HOUSEHOLD": "household",
+        "household_defaults": lambda: {
+            "interface_mode": "auto", "household_favorites": "",
+            "room_order": "", "alexa_scenes": False,
+        },
+        "room_order_ids": lambda value: tuple(str(value).splitlines()),
+        "_schema_household": lambda defaults: (defaults, {}),
+
         "CONF_FAVORITES_MODE": "favorites_mode",
         "FAVORITES_INHERIT": "inherit",
         "FAVORITES_CUSTOM": "custom",
@@ -77,7 +95,7 @@ def _source_functions():
         body=[
             ast.ImportFrom(
                 module="__future__", names=[ast.alias(name="annotations")], level=0
-            ), *functions, flow, options,
+            ), *functions, flow, household, options,
         ], type_ignores=[],
     )
     exec(compile(ast.fix_missing_locations(mini), str(ROOT / "config_flow.py"), "exec"), scope)
@@ -103,6 +121,9 @@ class Form:
 
     def async_create_entry(self, *, data, title=None):
         return {"title": title, "data": data}
+
+    def async_abort(self, *, reason):
+        return {"type": "abort", "reason": reason}
 
     def _async_current_entries(self):
         return self.entries
@@ -222,3 +243,63 @@ def test_edit_room_quick_add_preserves_existing_favorites_and_no_helper_keys():
     assert data["data"]["favorites"] == "CBS|2.1\nESPN|9068"
     assert "quick_favorite_name" not in data["data"]
     assert "quick_favorite_number" not in data["data"]
+
+
+
+def test_household_creation_seeds_union_and_prior_scene_publisher():
+    scope = _source_functions()
+    form = Form([
+        _entry("kitchen", "CBS|2.1"),
+        _entry("bar", "ABC|7.1", options={"alexa_scenes": True}),
+    ])
+    form.entries[0].data["name"] = "Kitchen"
+    form.entries[1].data["name"] = "Bar"
+    data = asyncio.run(scope["async_step_household"](form))
+    assert data["step"] == "household"
+    assert data["defaults"]["household_favorites"] == "CBS|2.1\nABC|7.1"
+    assert data["defaults"]["alexa_scenes"] is True
+    assert data["defaults"]["interface_mode"] == "auto"
+    assert scope["_validate_household"]({
+        "interface_mode": "nested", "household_favorites": "CBS|2.1",
+    }) == {}
+
+
+def test_household_entry_is_unique_and_saved_independently():
+    scope = _source_functions()
+    form = Form([])
+    data = asyncio.run(scope["async_step_household"](form, {
+        "interface_mode": "nested",
+        "household_favorites": "CBS|2.1",
+        "alexa_scenes": True,
+        "room_order": "kitchen\nfamily_room",
+    }))
+    assert data["title"] == "CHaRM Household"
+    assert data["data"]["entry_type"] == "household"
+    assert data["data"]["room_order"] == "kitchen\nfamily_room"
+    form.entries.append(_entry("household", "", options={}))
+    form.entries[-1].data["entry_type"] = "household"
+    assert asyncio.run(scope["async_step_household"](form)) == {
+        "type": "abort", "reason": "household_already_configured",
+    }
+
+
+def test_new_room_inherits_shared_favorites_without_copying():
+    scope = _source_functions()
+    household = _entry("household", "")
+    household.data["entry_type"] = "household"
+    form = Form([household, _entry("bar", "CBS|2.1")])
+    data = asyncio.run(scope["async_step_room"](form))
+    assert data["step"] == "room"
+    assert data["defaults"] == {"favorites_mode": "inherit"}
+
+
+def test_old_room_without_mode_remains_custom_after_household_creation():
+    scope = _source_functions()
+    family = _entry("family", "CBS|2.1")
+    household = _entry("household", "")
+    household.data["entry_type"] = "household"
+    form = Form([family, household])
+    form.config_entry = family
+    data = asyncio.run(scope["async_step_init"](form))
+    assert data["defaults"]["favorites_mode"] == "custom"
+    assert data["defaults"]["favorites"] == "CBS|2.1"
