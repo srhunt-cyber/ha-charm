@@ -302,27 +302,42 @@ class ChannelsClient:
         """
         media = self.room.config[CONF_STREAMER_MEDIA]
         remote = self.room.config[CONF_STREAMER_REMOTE]
-        await self.room.call_optional("remote", "turn_on", remote)
-        await self.room.call_optional("media_player", "turn_on", media)
         state = self.room.hass.states.get(media)
-        source_list = state.attributes.get("source_list", []) if state else []
         scheme = self.room.config.get(CONF_CHANNELS_SCHEME, "channels")
-        wanted_source = "Channels Beta" if scheme == "channels-beta" else "Channels"
-        if isinstance(source_list, list) and wanted_source in source_list:
-            await self.room.call_optional(
-                "media_player", "select_source", media, source=wanted_source
+        warm_channels = bool(
+            state and state.state == "playing"
+            and apple_channels_active(state.attributes)
+        )
+        if warm_channels:
+            # Changing channels while already watching LIVE must not first
+            # stop playback, reselect the app or reissue TV/AVR CEC wake
+            # commands. A new Channels deep link can change the live stream
+            # directly. In particular, the old stop-before-play sequence
+            # could leave Apple TV paused with no HDMI handshake involved.
+            ready_for_link = True
+        else:
+            await self.room.call_optional("remote", "turn_on", remote)
+            await self.room.call_optional("media_player", "turn_on", media)
+            source_list = state.attributes.get("source_list", []) if state else []
+            wanted_source = (
+                "Channels Beta" if scheme == "channels-beta" else "Channels"
             )
-
-        # A single stop/deep-link avoids repeated channel changes caused
-        # merely by a slowly stabilizing HDMI path.
-        await self.room.call_optional("media_player", "media_stop", media)
-        stopped_or_paused = False
-        for _ in range(4):
-            await asyncio.sleep(1)
-            previous = self.room.hass.states.get(media)
-            if previous and previous.state in ("idle", "paused", "standby", "on", "off"):
-                stopped_or_paused = True
-                break
+            if isinstance(source_list, list) and wanted_source in source_list:
+                await self.room.call_optional(
+                    "media_player", "select_source", media, source=wanted_source
+                )
+            # Cold start or switching back from a different app: preserve
+            # the existing bounded stop/deep-link recovery behavior.
+            await self.room.call_optional("media_player", "media_stop", media)
+            ready_for_link = False
+            for _ in range(4):
+                await asyncio.sleep(1)
+                previous = self.room.hass.states.get(media)
+                if previous and previous.state in (
+                    "idle", "paused", "standby", "on", "off"
+                ):
+                    ready_for_link = True
+                    break
 
         await self.room.call_required(
             "media_player", "play_media", media,
@@ -352,7 +367,7 @@ class ChannelsClient:
             decision = guard.observe(
                 observed, now=loop.time(), channels_active=is_channels
             )
-            if decision == "success" and stopped_or_paused:
+            if decision == "success" and ready_for_link:
                 return "playback_confirmed_channel_unverified"
             if decision != "resume":
                 continue
