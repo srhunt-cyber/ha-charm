@@ -89,3 +89,18 @@ def test_household_prefill_limited_to_hundred():
     result = module.household_favorite_superset([a, b])
     assert len(module.parse_favorites(result)) == 100
     assert result.splitlines()[0] == "Room A 1|1"
+
+
+
+def test_quick_add_favorite_name_and_number():
+    assert module.add_quick_favorite("CBS|2.1", "  HGTV  ", "6104") == "CBS|2.1\nHGTV|6104"
+    assert module.add_quick_favorite("CBS|2.1", "", "") == "CBS|2.1"
+
+
+@pytest.mark.parametrize("name,number", [
+    ("CBS", ""), ("", "2.1"), ("Network|Bad", "6.1"),
+    ("Fictional", "incorrect"), ("CBS", "2.1"),
+])
+def test_invalid_quick_add_never_overwrites_existing(name, number):
+    with pytest.raises(ValueError):
+        module.add_quick_favorite("CBS|2.1", name, number)
