@@ -684,8 +684,11 @@ class CharmHousePanel extends HTMLElement {
             <div class="playback-card">
               <div class="playback-icon" aria-hidden="true">${currentStatus.power === "OFF" ? "◯" : "▶"}</div>
               <div class="playback-info">
-                <strong>TV ${powered} · ${state?.state === "paused" ? "Paused" :
-                    state?.state === "playing" ? "Playing" : "Status"}</strong>
+                <strong>${powered === "OFF" ? "TV OFF" :
+                  "TV " + powered + " · " + (
+                    state?.state === "paused" ? "Paused" :
+                    state?.state === "playing" ? "Playing" : "Status"
+                  )}</strong>
                 <div class="playback-title">${this._escape(currentStatus.detail)}</div>
               </div>
             </div>
