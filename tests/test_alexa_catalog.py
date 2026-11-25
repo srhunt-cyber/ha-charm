@@ -69,3 +69,37 @@ def test_same_room_ambiguous_favorite_is_not_exposed():
     assert conflicts == ("nbc",)
     assert "CHaRM Watch NBC" not in [intent.name for intent in intents]
     assert "CHaRM Watch CBS" in [intent.name for intent in intents]
+
+
+
+def test_unique_favorite_added_in_one_room_works_via_every_mapped_echo():
+    rooms = {
+        "bar": room([{"name": "CBS", "number": "2.1"}]),
+        "media": room([{"name": "Food Network", "number": "6102"}]),
+        "guest": room([]),
+    }
+    entries, conflicts = module.build_voice_catalog(rooms)
+    assert conflicts == ()
+    food = next(x for x in entries if x.name == "CHaRM Watch Food Network")
+    assert dict(food.room_channels) == {
+        "bar": "6102", "media": "6102", "guest": "6102",
+    }
+    # Alexa should not alter the room-specific dashboard favorites.
+    assert rooms["bar"].favorites == [{"name": "CBS", "number": "2.1"}]
+    assert rooms["guest"].favorites == []
+
+
+def test_different_numbers_use_local_room_overrides_without_guessing():
+    rooms = {
+        "bar": room([{"name": "ESPN", "number": "9068"}]),
+        "guest": room([]),
+        "vacation": room([{"name": "ESPN", "number": "206"}]),
+    }
+    entries, conflicts = module.build_voice_catalog(rooms)
+    assert conflicts == ()
+    espn = next(x for x in entries if x.name == "CHaRM Watch ESPN")
+    assert dict(espn.room_channels) == {
+        "bar": "9068", "vacation": "206",
+    }
+    # Never choose a global "master" channel when numbers conflict.
+    assert "guest" not in dict(espn.room_channels)
