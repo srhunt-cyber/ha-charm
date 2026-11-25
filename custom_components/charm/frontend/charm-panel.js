@@ -439,10 +439,10 @@ class CharmHousePanel extends HTMLElement {
                   ${this._button("Clear","clear")}
                   ${this._button("Tune LIVE","tune","","primary",isAndroidNoApi)}
                 </div>
-                <div class="hint">Android keypad: entering 32 automatically tunes 32.1 after 3 seconds
-                  unless 32 is configured as an exact favorite. Entering 32. also
-                  completes 32.1. Longer channel numbers require Tune LIVE or Enter.
-                  Tuning never deliberately starts a recording.</div>
+                <div class="hint">${room.type === "apple_tv"
+                  ? "Apple TV: enter the full Channels number (such as 2.1 or 6073), then press Tune LIVE or Enter."
+                  : "Android: typing a 1–2 digit OTA number (such as 32) tunes 32.1 after 3 seconds unless 32 is an exact favorite. Longer channels need Tune LIVE or Enter."}
+                  Tuning always requests live playback, never a recording.</div>
               </div>
             </div>
           `}
