@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from pathlib import Path
@@ -73,7 +74,11 @@ def get_room(hass: HomeAssistant, name: str) -> CharmRoom:
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Register actions and the room-list API exactly once, even with zero rooms."""
-    hass.data.setdefault(DOMAIN, {"rooms": {}, "panel_ready": False})
+    data = hass.data.setdefault(DOMAIN, {"rooms": {}, "panel_ready": False})
+    # Global UI resources are independent of individual TV config entries.
+    # Initialize once here, before HA sets up room entries concurrently.
+    data.setdefault("panel_registration_lock", asyncio.Lock())
+    data.setdefault("panel_static_ready", False)
     websocket_api.async_register_command(hass, ws_rooms)
 
     async def _dispatch(call: ServiceCall, action: str) -> None:
@@ -147,29 +152,48 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         DOMAIN, "legacy_voice", legacy_voice_handler,
         schema=SCHEMA_LEGACY_VOICE,
     )
+    await _register_panel(hass)
     return True
 
 
 async def _register_panel(hass: HomeAssistant) -> None:
-    """Publish a built-in CHaRM multi-room remote sidebar page once."""
+    """Register the global CHaRM web panel once per Home Assistant process.
+
+    Home Assistant may initialize several CHaRM room config entries at the
+    same time. Static GET routes and the sidebar panel are process-global,
+    never room-owned. A second registration crashes with aiohttp's
+    "method GET is already registered" error and makes that room fail setup.
+
+    The lock also protects against future callers or re-entrant setup. Track
+    the static route separately: if sidebar registration fails after its
+    route was installed, a retry must not register the GET route again.
+    """
     data = hass.data[DOMAIN]
-    if data["panel_ready"]:
-        return
-    panel_file = Path(__file__).parent / "frontend" / "charm-panel.js"
-    await hass.http.async_register_static_paths([
-        StaticPathConfig("/charm_static/charm-panel.js", str(panel_file), cache_headers=False)
-    ])
-    await panel_custom.async_register_panel(
-        hass,
-        webcomponent_name="charm-house-panel",
-        frontend_url_path="charm",
-        sidebar_title="CHaRM",
-        sidebar_icon="mdi:remote-tv",
-        module_url="/charm_static/charm-panel.js",
-        embed_iframe=False,
-        require_admin=False,
-    )
-    data["panel_ready"] = True
+    lock = data.setdefault("panel_registration_lock", asyncio.Lock())
+    async with lock:
+        if data.get("panel_ready", False):
+            return
+        if not data.get("panel_static_ready", False):
+            panel_file = Path(__file__).parent / "frontend" / "charm-panel.js"
+            await hass.http.async_register_static_paths([
+                StaticPathConfig(
+                    "/charm_static/charm-panel.js",
+                    str(panel_file),
+                    cache_headers=False,
+                )
+            ])
+            data["panel_static_ready"] = True
+        await panel_custom.async_register_panel(
+            hass,
+            webcomponent_name="charm-house-panel",
+            frontend_url_path="charm",
+            sidebar_title="CHaRM",
+            sidebar_icon="mdi:remote-tv",
+            module_url="/charm_static/charm-panel.js",
+            embed_iframe=False,
+            require_admin=False,
+        )
+        data["panel_ready"] = True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -195,7 +219,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     rooms[room_id] = room
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-        await _register_panel(hass)
+        # The global panel was registered once by async_setup, never per TV.
         # A single opted-in scene publisher exposes global favorites.
         # Each newly added room can contribute favorites to that catalog.
         manager = hass.data[DOMAIN].get("alexa_scene_manager")
