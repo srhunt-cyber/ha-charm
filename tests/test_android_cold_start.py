@@ -255,6 +255,98 @@ def test_tivo_launch_does_not_tune_if_activity_stays_launcher(monkeypatch):
     asyncio.run(scenario())
 
 
+def test_tivo_activity_appears_after_old_four_second_window(monkeypatch):
+    """A cold TiVo launcher taking >4s must now pass bounded verification."""
+    channels = _module()
+    original_sleep = asyncio.sleep
+    ticks = {"elapsed": 0.0, "launches": 0}
+
+    async def advance(seconds):
+        ticks["elapsed"] += seconds
+        await original_sleep(0)
+
+    monkeypatch.setattr(channels.asyncio, "sleep", advance)
+
+    class States:
+        def get(self, entity):
+            if entity == "remote.kitchen4k_tivo":
+                app = (
+                    "com.getchannels.dvr.app.beta"
+                    if ticks["elapsed"] >= 8
+                    else "com.google.android.tvlauncher"
+                )
+                return types.SimpleNamespace(attributes={"current_activity": app})
+            return types.SimpleNamespace(attributes={})
+
+    async def scenario():
+        room = FakeRoom()
+        room.streamer_type = "android_tv"
+        room.config = {
+            "streamer_media": "media_player.kitchen4k_tivo",
+            "streamer_remote": "remote.kitchen4k_tivo",
+            "channels_app": "com.getchannels.dvr.app.beta",
+        }
+        room.hass = types.SimpleNamespace(states=States())
+        async def launch(name):
+            assert name == "Channels"
+            ticks["launches"] += 1
+        room.async_launch_app = launch
+        adapter = channels.ChannelsClient(room)
+        assert await adapter.ensure_android_foreground() is True
+        assert ticks["elapsed"] >= 8
+        assert ticks["launches"] == 1
+        assert room.tune_detail.startswith("Waiting for Channels Beta")
+
+    asyncio.run(scenario())
+
+
+def test_tivo_launcher_persists_entire_window_and_fails_safely(monkeypatch):
+    channels = _module()
+    original_sleep = asyncio.sleep
+    ticks = {"elapsed": 0}
+
+    async def advance(seconds):
+        ticks["elapsed"] += seconds
+        await original_sleep(0)
+
+    monkeypatch.setattr(channels.asyncio, "sleep", advance)
+
+    class States:
+        def get(self, entity):
+            if entity == "remote.kitchen4k_tivo":
+                return types.SimpleNamespace(attributes={
+                    "current_activity": "com.google.android.tvlauncher",
+                })
+            # Even if media reports Channels, the remote's explicit
+            # foreground launcher identity wins. Never blind tune.
+            return types.SimpleNamespace(attributes={
+                "app_id": "com.getchannels.dvr.app.beta",
+            })
+
+    async def scenario():
+        room = FakeRoom()
+        room.streamer_type = "android_tv"
+        room.config = {
+            "streamer_media": "media_player.kitchen4k_tivo",
+            "streamer_remote": "remote.kitchen4k_tivo",
+            "channels_app": "com.getchannels.dvr.app.beta",
+        }
+        room.hass = types.SimpleNamespace(states=States())
+        calls = []
+        async def launch(name):
+            calls.append(name)
+        room.async_launch_app = launch
+        adapter = channels.ChannelsClient(room)
+        with pytest.raises(RuntimeError, match="after ~13 seconds") as exc:
+            await adapter.ensure_android_foreground()
+        assert "com.google.android.tvlauncher" in str(exc.value)
+        assert "media_player.kitchen4k_tivo" in str(exc.value)
+        assert ticks["elapsed"] >= 12.5
+        assert calls == ["Channels"]
+
+    asyncio.run(scenario())
+
+
 def test_apple_live_channel_change_skips_stop_and_rewake(monkeypatch):
     """Warm Channels deep links must not stop the stream or retrigger HDMI/CEC."""
     channels = _module()
