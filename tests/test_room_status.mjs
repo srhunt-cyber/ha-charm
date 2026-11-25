@@ -152,6 +152,43 @@ function check(states, room) {
 }
 
 {
+  const panel = new Panel();
+  assert.equal(panel._roomIcon({ id: "kitchen", name: "Kitchen" }), "mdi:chef-hat");
+  assert.equal(panel._roomIcon({ id: "media_room", name: "Media Room" }), "mdi:theater");
+  assert.equal(panel._roomIcon({ id: "family_room", name: "Family Room" }), "mdi:sofa-outline");
+  assert.equal(panel._roomIcon({ id: "bar", name: "Bar" }), "mdi:glass-cocktail");
+  assert.equal(panel._roomIcon({ id: "florence_bedroom", name: "Florence Bedroom" }), "mdi:bed-outline");
+  assert.equal(panel._roomIcon({ id: "walkout", name: "walkout" }), "mdi:door-open");
+  assert.equal(panel._roomIcon({ id: "anything", name: "Workshop" }), "mdi:television");
+  assert.equal(
+    panel._roomIcon({ id: "kitchen", name: "Kitchen", room_icon: "mdi:coffee" }),
+    "mdi:coffee", "user-configured icon should override heuristics"
+  );
+  assert.equal(
+    panel._roomIcon({ id: "kitchen", name: "Kitchen", room_icon: 'mdi:home" onclick="bad' }),
+    "mdi:chef-hat", "invalid icon must not inject HTML attributes"
+  );
+  panel._rooms = [
+    { ...mkRoom("kitchen", "android_tv", false), name: "Kitchen", tune_status:"idle", favorites:[] },
+    { ...mkRoom("florence_bedroom", "android_tv", false), name: "Florence Bedroom", tune_status:"idle", favorites:[], room_icon:"mdi:flower" },
+  ];
+  panel._selected = "kitchen";
+  panel._mobileView = "rooms";
+  panel._household = { interface_mode:"nested", configured:true };
+  panel._hass = {states:{}};
+  panel.shadowRoot.querySelector = () => null;
+  panel.shadowRoot.querySelectorAll = () => [];
+  panel._render();
+  assert.match(panel.shadowRoot.innerHTML, /<ha-icon icon="mdi:chef-hat"><\/ha-icon>/);
+  assert.match(panel.shadowRoot.innerHTML, /<ha-icon icon="mdi:flower"><\/ha-icon>/);
+  assert.match(panel.shadowRoot.innerHTML, /grid-auto-rows:146px/,
+    "every overview grid row must have the same tile height");
+  assert.match(panel.shadowRoot.innerHTML, /grid-template-columns:repeat\(auto-fill,minmax\(min\(100%,210px\),1fr\)\)/);
+  assert.match(panel.shadowRoot.innerHTML, /height:auto; min-height:90px/,
+    "phone cards must retain touch-friendly sizing without forcing 146px tiles");
+}
+
+{
   // No DOM renderer is required to test that the panel provides the same
   // drill-down behavior and stable control placement across device types.
   const panel = new Panel();
