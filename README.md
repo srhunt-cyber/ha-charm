@@ -2,7 +2,42 @@
 
 **Channels Home Automation Remote Manager** — an independent Home Assistant custom integration for controlling the [Channels DVR](https://getchannels.com/) app on multiple TVs.
 
-**Alpha v0.2.0a17.** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+**Alpha v0.2.0a18 UI preview (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+
+## Mobile remote redesign — v0.2.0a18 preview
+
+The refreshed CHaRM panel uses a **room-list → controls drill-down** on
+phone-sized screens. The list shows each television's power/app/playback
+status, and tapping one room opens its remote. **All rooms** returns to
+the list. On desktop, the room sidebar and selected remote are visible
+together.
+
+The remote's primary page groups transport in fixed
+**rewind / play / pause / fast-forward** order, then has two fixed columns:
+**Volume Up / Down on the left** and **Channel Up / Down on the right**.
+Mute, Guide, Watch LIVE and Channels Home remain immediately available.
+The D-pad, Android system Home and numeric keypad sit under an expandable
+**Advanced remote**. Android Home is intentionally separate from Channels
+Home. Apple TV shows its installed Netflix/Prime Video apps as featured
+tiles only when those apps appear in Home Assistant's actual Apple TV
+source list; other apps remain available in Browse.
+
+Configuration UX now uses **Channels Stable / Channels Beta** in a
+dropdown with an optional typed package ID. The unrelated generic
+station-name Quick Add picker has been removed from the setup form:
+favorites retain the existing multiline Name|number editor and inherited
+nonconflicting household defaults.
+
+**Status/verification:** The existing tuning, room power, AVR and
+navigation service actions have not been remapped by the visual redesign.
+Custom Android app-package identifiers are syntactically validated before
+being used in ADB shell commands. The native Sony Bravia app-title option
+remains supported when no ADB launcher is configured. Automated tests
+cover room-list navigation, button placement, status and safe package
+handling. Live handset/hardware acceptance is still required.
+
+This update is staged on `feat/mobile-remote-polish` until accepted;
+the existing v0.2.0a17 Alpha remains on `main`.
 
 ## What it does
 
