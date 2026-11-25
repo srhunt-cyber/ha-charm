@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a12 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a13 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -110,6 +110,35 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## Kitchen TiVo Channels Beta foreground timeout (v0.2.0a13)
+
+On the first Kitchen test after a cold LG wake, CHaRM correctly declined to
+tune because `remote.kitchen4k_tivo` reported
+`com.google.android.tvlauncher`, not the expected
+`com.getchannels.dvr.app.beta`. The older YAML had allowed **10 seconds**
+for TiVo's `current_activity` to switch; CHaRM v0.2.0a12 allowed only
+**about 4.25 seconds** before rejecting the launch.
+
+The foreground verification window is now ~13 seconds, without adding any
+mandatory delay when Android reports Channels promptly. The same proven
+`remote.turn_on(activity=com.getchannels.dvr.app.beta)` action is used,
+and CHaRM still refuses to send blind live tuning commands while the TV
+continues to report its launcher.
+
+If foreground verification fails after the longer window, the error now
+identifies the precise `remote.*` and `media_player.*` entities, their
+reported foreground/activity attributes, and whether they disagree.
+This distinguishes slow Home Assistant state updates from a failed launch
+or an incorrectly selected duplicate TiVo media player. Do not confuse
+TiVo Home Assistant media_player duplicates with the physical LG webOS TV.
+
+For isolated hardware diagnosis, use HA Developer Tools → Actions:
+`remote.turn_on` with entity `remote.kitchen4k_tivo` and activity
+`com.getchannels.dvr.app.beta`. Check whether the LG physically shows
+Channels Beta and whether Developer Tools → States subsequently updates
+`remote.kitchen4k_tivo` `current_activity` to that package. This is
+a control-only app launch test; it does not tune any live channel.
 
 ## Multi-room startup and reload fix (v0.2.0a12)
 
