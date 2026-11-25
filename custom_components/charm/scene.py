@@ -19,7 +19,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .alexa_catalog import VoiceIntent, build_voice_catalog
-from .const import CONF_ALEXA_LIVE_ENABLED, CONF_ALEXA_SCENES, DOMAIN
+from .const import (
+    CONF_ALEXA_LIVE_ENABLED, CONF_ALEXA_SCENES, CONF_HOUSEHOLD_FAVORITES, DOMAIN
+)
+from .household import is_household_entry
+from .favorites import parse_favorites
 from .alexa_voice import AlexaVoiceRouter
 
 _LOGGER = logging.getLogger(__name__)
@@ -122,7 +126,11 @@ class AlexaSceneManager:
         """Reconcile global favorites without creating duplicate scenes."""
         async with self._lock:
             rooms = self.hass.data[DOMAIN]["rooms"]
-            intents, conflicts = build_voice_catalog(rooms)
+            household = self.hass.data[DOMAIN].get("household") or {}
+            shared = parse_favorites(
+                household.get(CONF_HOUSEHOLD_FAVORITES, "")
+            )
+            intents, conflicts = build_voice_catalog(rooms, shared)
             for name in conflicts:
                 _LOGGER.warning(
                     "CHaRM Alexa scenes: ambiguous favorite %r within one "
@@ -146,19 +154,33 @@ class AlexaSceneManager:
             if new:
                 self._add_entities(new)
 
+    async def async_remove_all(self) -> None:
+        """Retire legacy room-owned scenes before household takes ownership."""
+        async with self._lock:
+            for entity in list(self._entities.values()):
+                if entity.hass is not None:
+                    await entity.async_remove()
+            self._entities.clear()
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """One opted-in room publishes scenes for ALL CHaRM rooms."""
+    """Household owns Alexa scenes when configured, legacy room otherwise."""
+    data = hass.data[DOMAIN]
+    household = data.get("household")
+    is_household = is_household_entry(entry)
+    if household is not None and not is_household:
+        # A household entry owns publishing even if the old room still has
+        # its legacy publisher option. No duplicate scene platforms.
+        return
     enabled = entry.options.get(
         CONF_ALEXA_SCENES, entry.data.get(CONF_ALEXA_SCENES, False)
     )
     if not enabled:
         return
 
-    data = hass.data[DOMAIN]
     manager = data.get("alexa_scene_manager")
     if manager is not None:
         if manager.entry_id != entry.entry_id:
