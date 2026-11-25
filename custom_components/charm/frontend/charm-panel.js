@@ -135,7 +135,7 @@ class CharmHousePanel extends HTMLElement {
     const isTune = action === "tune" || action === "watch";
     const count = this._pending.get(room.id) || 0;
     if (count > 0 && !isTune &&
-        ["power_on", "power_off", "guide", "launch_app"].includes(action)) return;
+        ["power_on", "power_off", "guide", "channels_home", "launch_app"].includes(action)) return;
     this._clearKeypadTimer();
     if (action === "tune" && !/^\d{1,6}(\.\d{1,3})?$/.test(String(values.channel || ""))) {
       this._error = "Enter a channel number such as 2.1 or 6073.";
@@ -234,6 +234,7 @@ class CharmHousePanel extends HTMLElement {
     const quality = room?.power_quality || "unknown";
     const busy = room ? (this._pending.get(room.id) || 0) > 0 : false;
     const isAndroidNoApi = room?.type === "android_tv" && !room.android_api_configured;
+    const isExternalAndroid = room?.type === "android_tv";
     const state = room && this._hass.states[room.streamer_media];
     const sources = Array.isArray(state?.attributes?.source_list)
       ? state.attributes.source_list.filter((name) => typeof name === "string")
@@ -248,8 +249,12 @@ class CharmHousePanel extends HTMLElement {
       ["↑", "up", "dpad-up"], ["←", "left", "dpad-left"],
       ["OK", "select", "dpad-ok"], ["→", "right", "dpad-right"],
       ["↓", "down", "dpad-down"], ["Back", "back", "dpad-back"],
-      ["Home", "home", "dpad-home"],
-    ].map(([label, key, position]) => this._button(label, "key", key, position)).join("");
+      [isExternalAndroid ? "CH Home" : "Home", isExternalAndroid ? "channels_home" : "home", "dpad-home"],
+    ].map(([label, key, position]) => (
+      key === "channels_home"
+        ? this._button(label, "channels_home", "", position, isAndroidNoApi)
+        : this._button(label, "key", key, position)
+    )).join("");
 
     const numberButtons = ["1","2","3","4","5","6","7","8","9",".","0","⌫"]
       .map((digit) => digit === "⌫"
@@ -325,6 +330,8 @@ class CharmHousePanel extends HTMLElement {
         .navigation .dpad-down { grid-area:down; }
         .navigation .dpad-back { grid-area:back; font-size:14px; min-height:42px; }
         .navigation .dpad-home { grid-area:home; font-size:14px; min-height:42px; }
+        .android-home-row { display:flex; justify-content:center; margin:-6px 0 12px; }
+        .android-home-row button { min-height:36px; font-size:13px; }
         .favorites { grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); }
         .number-grid { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:260px; }
         .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(245px,280px); gap:16px; }
@@ -397,6 +404,11 @@ class CharmHousePanel extends HTMLElement {
               <div>
                 <h2>Remote</h2>
                 <div class="navigation">${keys}</div>
+                ${isExternalAndroid ? `<div class="android-home-row">
+                  ${this._button("○ Android Home", "key", "home")}
+                </div>
+                <p class="hint">CH Home opens Channels Library (like the remapped TiVo button).
+                  ○ Android Home opens the TiVo system launcher.</p>` : ""}
                 <div class="transport">
                   ${this._button("⏮","key","skip_backward")}
                   ${this._button("▶","key","play")}
