@@ -50,6 +50,11 @@ def _source_functions():
         "QUICK_FAVORITE_NUMBER": "quick_favorite_number",
         "CONF_FAVORITES": "favorites",
         "CONF_NAME": "name",
+        "CONF_STREAMER_MEDIA": "streamer_media",
+        "CONF_ALEXA_SCENES": "alexa_scenes",
+        "slugify": lambda s: s.lower().replace(" ", "_"),
+        "_validate": lambda data: {},
+        "_validate_alexa_room_assignments": lambda *args: {},
         "DOMAIN": "charm",
         "_schema": lambda defaults, **kwargs: (defaults, kwargs),
     }
@@ -67,6 +72,20 @@ def _source_functions():
 class Form:
     def __init__(self, entries):
         self.entries = entries
+        self.hass = SimpleNamespace(
+            config_entries=SimpleNamespace(
+                async_entries=lambda domain: self.entries
+            )
+        )
+
+    async def async_set_unique_id(self, room_id):
+        self.unique_id = room_id
+
+    def _abort_if_unique_id_configured(self):
+        return None
+
+    def async_create_entry(self, *, title, data):
+        return {"title": title, "data": data}
 
     def _async_current_entries(self):
         return self.entries
@@ -138,3 +157,51 @@ def test_existing_custom_favorites_are_not_overwritten():
     )
     data = asyncio.run(scope["async_step_init"](form))
     assert data["defaults"]["favorites"] == "Only Family|6088"
+
+
+
+def test_new_room_quick_selector_custom_name_is_persisted_only_as_favorite():
+    scope = _source_functions()
+    form = Form([_entry("bar", "CBS|2.1")])
+    data = asyncio.run(scope["async_step_user"](form, {
+        "name": "Family Room",
+        "streamer_media": "media_player.family",
+        "favorites": "PBS|11.1",
+        "quick_favorite_name": "Custom Local News",
+        "quick_favorite_number": "50.1",
+    }))
+    assert data["title"] == "Family Room"
+    assert data["data"]["favorites"] == "PBS|11.1\nCustom Local News|50.1"
+    assert "quick_favorite_name" not in data["data"]
+    assert "quick_favorite_number" not in data["data"]
+
+
+def test_invalid_quick_pair_is_not_saved_or_merged_into_existing_favorites():
+    scope = _source_functions()
+    form = Form([])
+    data = asyncio.run(scope["async_step_user"](form, {
+        "name": "Family Room",
+        "streamer_media": "media_player.family",
+        "favorites": "PBS|11.1",
+        "quick_favorite_name": "Custom News",
+    }))
+    assert data["step"] == "user"
+    assert data["errors"] == {"base": "invalid_quick_favorite"}
+    assert data["defaults"]["favorites"] == "PBS|11.1"
+
+
+def test_edit_room_quick_add_preserves_existing_favorites_and_no_helper_keys():
+    scope = _source_functions()
+    family = _entry("family", "CBS|2.1")
+    family.data["streamer_media"] = "media_player.family"
+    form = Form([family])
+    form.config_entry = family
+    data = asyncio.run(scope["async_step_init"](form, {
+        "streamer_media": "media_player.family",
+        "favorites": "CBS|2.1",
+        "quick_favorite_name": "ESPN",
+        "quick_favorite_number": "9068",
+    }))
+    assert data["data"]["favorites"] == "CBS|2.1\nESPN|9068"
+    assert "quick_favorite_name" not in data["data"]
+    assert "quick_favorite_number" not in data["data"]
