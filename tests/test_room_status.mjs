@@ -194,7 +194,7 @@ function check(states, room) {
   assert.equal(panel._mobileView, "rooms");
   assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-list"/);
   click({ room: "kitchen" });
-  assert.match(panel.shadowRoot.innerHTML, /CH Home opens Channels Library/);
+  assert.match(panel.shadowRoot.innerHTML, /data-action="channels_home"/);
   assert.match(panel.shadowRoot.innerHTML, /Open Channels/);
   assert.match(panel.shadowRoot.innerHTML, /data-action="power_on"/);
 }
