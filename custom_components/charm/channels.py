@@ -43,6 +43,10 @@ COLD_MAX_ATTEMPTS = 6
 COLD_VERIFY_READS = 9
 APPLE_VERIFY_BASE_SECONDS = 18.0
 POLL_SECONDS = 1.5
+# Old TiVo room script allowed 10s for Android TV Remote current_activity.
+# Cold launches/HA event delivery can take longer than the previous 4.25s.
+ANDROID_LAUNCH_READS = 17
+ANDROID_LAUNCH_POLL_SECONDS = 0.75
 
 
 def android_is_live(status: dict[str, Any], channel: str) -> bool:
@@ -146,38 +150,53 @@ class ChannelsClient:
                     "Bridge launcher; otherwise open Channels manually."
                 )
             await self.room.async_launch_app("Channels")
-            # Allow Android activity manager and HA state to catch up.
-            await asyncio.sleep(1.25)
-            # ADB launch and TiVo remote activity launch both require an
-            # observed foreground match before any API play command is sent.
-            # If the remote has no current_activity, inspect the media
-            # player for an app ID/name rather than assuming success.
-            for attempt in range(5):
-                updated = self.room.hass.states.get(remote)
-                current = str(
-                    updated.attributes.get("current_activity", "")
-                    if updated else ""
+            self._stage("Waiting for Channels Beta to become foreground on Android TV")
+            # The old working TiVo script waited up to ten seconds for
+            # current_activity. The earlier ~4.25-second CHaRM check was
+            # too short for a freshly CEC-woken box or HA state delivery.
+            # Allow ~13 seconds, with bounded polling and no blind tune.
+            await asyncio.sleep(1)
+            last_remote_activity = ""
+            last_media_app = []
+            for attempt in range(ANDROID_LAUNCH_READS):
+                updated_remote = self.room.hass.states.get(remote)
+                last_remote_activity = str(
+                    updated_remote.attributes.get("current_activity", "")
+                    if updated_remote else ""
                 )
-                observed = [current]
-                if not current:
-                    updated_media = self.room.hass.states.get(media)
-                    if updated_media:
-                        observed.extend(str(v) for v in (
-                            updated_media.attributes.get("app_id"),
-                            updated_media.attributes.get("app_name"),
-                            updated_media.attributes.get("source"),
-                        ) if v is not None)
-                if any(v in CHANNELS_APP_IDS
-                       or v.casefold() in ("channels", "channels beta")
-                       for v in observed):
+                updated_media = self.room.hass.states.get(media)
+                last_media_app = [
+                    str(v) for v in (
+                        updated_media.attributes.get("app_id"),
+                        updated_media.attributes.get("app_name"),
+                        updated_media.attributes.get("source"),
+                    ) if updated_media and v is not None
+                ] if updated_media else []
+                # A nonempty remote current_activity is the authoritative
+                # foreground identity. Don't treat a possibly stale media
+                # app_id as success when remote still says TV launcher.
+                if last_remote_activity:
+                    observed = [last_remote_activity]
+                else:
+                    observed = last_media_app
+                if any(
+                    value in CHANNELS_APP_IDS
+                    or value.casefold() in ("channels", "channels beta")
+                    for value in observed
+                ):
                     break
-                if attempt < 4:
-                    await asyncio.sleep(0.75)
+                if attempt < ANDROID_LAUNCH_READS - 1:
+                    await asyncio.sleep(ANDROID_LAUNCH_POLL_SECONDS)
             else:
                 raise RuntimeError(
                     "Channels launch requested but foreground app could "
-                    f"not be verified (observed={observed!r}); no "
-                    "background live tune attempted."
+                    "not be verified after ~13 seconds; "
+                    f"remote={remote!r} current_activity={last_remote_activity!r}, "
+                    f"media={media!r} app_values={last_media_app!r}. "
+                    "No background live tune attempted. If the TV visibly "
+                    "shows Channels Beta, the Android TV Remote activity "
+                    "state may be stale; otherwise the launcher did not "
+                    "open the app."
                 )
         # Inform the caller that Channels had to be launched. A newly
         # foregrounded Android app is still initializing even if its API
