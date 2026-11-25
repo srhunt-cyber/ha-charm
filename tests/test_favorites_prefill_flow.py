@@ -1,0 +1,134 @@
+"""Test favorites prefill in actual config-flow methods without HA runtime.
+
+Extracting methods into an AST-backed module lets us exercise initial form
+rendering and options defaults in CI without a full Home Assistant install.
+"""
+from __future__ import annotations
+
+import ast
+import asyncio
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "charm"
+
+
+def _source_functions():
+    tree = ast.parse((ROOT / "config_flow.py").read_text())
+    inherited = next(
+        n for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == "_inherited_favorites"
+    )
+    cls_new = next(
+        n for n in tree.body if isinstance(n, ast.ClassDef)
+        and n.name == "CharmConfigFlow"
+    )
+    cls_opts = next(
+        n for n in tree.body if isinstance(n, ast.ClassDef)
+        and n.name == "CharmOptionsFlow"
+    )
+    flow = next(
+        n for n in cls_new.body
+        if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_step_user"
+    )
+    options = next(
+        n for n in cls_opts.body
+        if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_step_init"
+    )
+    favs = ROOT / "favorites.py"
+    spec = spec_from_file_location("charm_favs_gui_prefill", favs)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    scope = {
+        "household_favorite_superset": module.household_favorite_superset,
+        "CONF_FAVORITES": "favorites",
+        "CONF_NAME": "name",
+        "DOMAIN": "charm",
+        "_schema": lambda defaults, **kwargs: (defaults, kwargs),
+    }
+    mini = ast.Module(
+        body=[
+            ast.ImportFrom(
+                module="__future__", names=[ast.alias(name="annotations")], level=0
+            ), inherited, flow, options,
+        ], type_ignores=[],
+    )
+    exec(compile(ast.fix_missing_locations(mini), str(ROOT / "config_flow.py"), "exec"), scope)
+    return scope
+
+
+class Form:
+    def __init__(self, entries):
+        self.entries = entries
+
+    def _async_current_entries(self):
+        return self.entries
+
+    def async_show_form(self, *, step_id, data_schema, errors=None):
+        return {
+            "step": step_id,
+            "defaults": data_schema[0],
+            "errors": errors,
+        }
+
+
+def _entry(entry_id, favorites, options=None):
+    return SimpleNamespace(
+        entry_id=entry_id,
+        data={"favorites": favorites},
+        options=options or {},
+    )
+
+
+def test_new_room_favorites_prefill_from_all_existing_room_options():
+    scope = _source_functions()
+    flow = Form([
+        _entry("bar", "CBS|2.1\nNBC|5.1"),
+        _entry("kitchen", "None|999", options={
+            "favorites": "Food Network|6102\nABC|7.1",
+        }),
+        _entry("media", "CBS|2.1\nWGN|9.1"),
+    ])
+    data = asyncio.run(scope["async_step_user"](flow))
+    assert data["step"] == "user"
+    assert data["defaults"]["favorites"] == (
+        "CBS|2.1\nNBC|5.1\nFood Network|6102\nABC|7.1\nWGN|9.1"
+    )
+
+
+def test_existing_empty_room_prefills_from_others_excluding_itself():
+    scope = _source_functions()
+    other = _entry("bar", "CBS|2.1\nESPN|9068")
+    family = _entry("family", "")
+    form = Form([other, family])
+    form.config_entry = family
+    form.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(async_entries=lambda domain: form.entries)
+    )
+    data = asyncio.run(scope["async_step_init"](form))
+    assert data["defaults"]["favorites"] == "CBS|2.1\nESPN|9068"
+
+
+def test_explicitly_cleared_favorites_are_not_autofilled_back_in():
+    scope = _source_functions()
+    family = _entry("family", "ABC|7.1", options={"favorites": ""})
+    form = Form([_entry("bar", "CBS|2.1"), family])
+    form.config_entry = family
+    form.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(async_entries=lambda domain: form.entries)
+    )
+    data = asyncio.run(scope["async_step_init"](form))
+    assert data["defaults"]["favorites"] == ""
+
+
+def test_existing_custom_favorites_are_not_overwritten():
+    scope = _source_functions()
+    family = _entry("family", "Only Family|6088")
+    form = Form([_entry("bar", "CBS|2.1"), family])
+    form.config_entry = family
+    form.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(async_entries=lambda domain: form.entries)
+    )
+    data = asyncio.run(scope["async_step_init"](form))
+    assert data["defaults"]["favorites"] == "Only Family|6088"
