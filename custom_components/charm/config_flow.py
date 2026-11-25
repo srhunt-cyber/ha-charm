@@ -7,6 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.util import slugify
 
@@ -254,31 +255,97 @@ def _household_entry(entries: list[Any]) -> Any | None:
     return next((entry for entry in entries if is_household_entry(entry)), None)
 
 
+# UI-only sections allow readable, prominent titles above the fields.
+# They do not change the flat household values already persisted by CHaRM.
+HOUSEHOLD_FORM_SECTIONS = {
+    "display_preferences": (CONF_INTERFACE_MODE, CONF_ROOM_ORDER),
+    "shared_favorites": (CONF_HOUSEHOLD_FAVORITES,),
+    "voice_control": (CONF_ALEXA_SCENES,),
+}
+
+
+def _flatten_household_form(
+    user_input: dict[str, Any],
+) -> dict[str, Any]:
+    """Accept HA section submission while keeping stored settings flat.
+
+    HA returns nested dictionaries for native form sections. Legacy
+    flat-form callers and existing household config entries must continue
+    to work unchanged. Reject unexpected nested fields instead of silently
+    losing settings on Save.
+    """
+    values = dict(user_input)
+    if not any(key in values for key in HOUSEHOLD_FORM_SECTIONS):
+        return values
+    result = {
+        key: value for key, value in values.items()
+        if key not in HOUSEHOLD_FORM_SECTIONS
+    }
+    for group, accepted in HOUSEHOLD_FORM_SECTIONS.items():
+        selected = values.get(group, {})
+        if not isinstance(selected, dict):
+            raise ValueError(f"Invalid household section: {group}")
+        if set(selected).difference(accepted):
+            raise ValueError(f"Unsupported household setting in {group}")
+        result.update(selected)
+    return result
+
+
 def _schema_household(
     values: dict[str, Any] | None = None,
 ) -> vol.Schema:
-    current = {**household_defaults(), **(values or {})}
+    # Normalize nested submissions before suggesting values so fields
+    # remain populated if Home Assistant redisplays an invalid form.
+    current = {
+        **household_defaults(),
+        **_flatten_household_form(values or {}),
+    }
     return vol.Schema({
-        vol.Required(
-            CONF_INTERFACE_MODE, description={"suggested_value": current[CONF_INTERFACE_MODE]}
-        ): selector.SelectSelector(selector.SelectSelectorConfig(
-            options=[
-                {"value": "auto", "label": "Auto: one TV opens its remote; multiple TVs show overview"},
-                {"value": "single", "label": "Single: open one remote, switch TVs when needed"},
-                {"value": "nested", "label": "Nested: always start with the household TV overview"},
-            ],
-            mode=selector.SelectSelectorMode.DROPDOWN,
-        )),
-        vol.Optional(
-            CONF_HOUSEHOLD_FAVORITES,
-            description={"suggested_value": current.get(CONF_HOUSEHOLD_FAVORITES, "")},
-        ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
-        vol.Required(
-            CONF_ALEXA_SCENES, description={"suggested_value": current.get(CONF_ALEXA_SCENES, False)}
-        ): bool,
-        vol.Optional(
-            CONF_ROOM_ORDER, description={"suggested_value": current.get(CONF_ROOM_ORDER, "")},
-        ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+        vol.Required("display_preferences"): section(
+            vol.Schema({
+                vol.Required(
+                    CONF_INTERFACE_MODE,
+                    description={"suggested_value": current[CONF_INTERFACE_MODE]},
+                ): selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=[
+                        {"value": "auto",
+                         "label": "Auto — one TV opens its remote; multiple TVs show overview"},
+                        {"value": "single",
+                         "label": "Single — open a TV remote first"},
+                        {"value": "nested",
+                         "label": "Nested — always open the whole-house overview"},
+                    ],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )),
+                vol.Optional(
+                    CONF_ROOM_ORDER,
+                    description={"suggested_value": current.get(CONF_ROOM_ORDER, "")},
+                ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+            }),
+            {"collapsed": False},
+        ),
+        vol.Required("shared_favorites"): section(
+            vol.Schema({
+                vol.Optional(
+                    CONF_HOUSEHOLD_FAVORITES,
+                    description={
+                        "suggested_value": current.get(CONF_HOUSEHOLD_FAVORITES, "")
+                    },
+                ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+            }),
+            {"collapsed": False},
+        ),
+        vol.Required("voice_control"): section(
+            vol.Schema({
+                vol.Required(
+                    CONF_ALEXA_SCENES,
+                    description={
+                        "suggested_value": current.get(CONF_ALEXA_SCENES, False)
+                    },
+                ): bool,
+            }),
+            {"collapsed": False},
+        ),
     })
 
 
@@ -413,13 +480,18 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = _validate_household(user_input)
+            try:
+                persisted = _flatten_household_form(user_input)
+                errors = _validate_household(persisted)
+            except (ValueError, TypeError):
+                persisted = None
+                errors = {"base": "invalid_household"}
             if not errors:
                 await self.async_set_unique_id("charm_household")
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title="CHaRM Household",
-                    data={**user_input, CONF_ENTRY_TYPE: ENTRY_HOUSEHOLD},
+                    data={**persisted, CONF_ENTRY_TYPE: ENTRY_HOUSEHOLD},
                 )
         return self.async_show_form(
             step_id="household",
@@ -609,14 +681,19 @@ class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
     ) -> config_entries.ConfigFlowResult:
         existing = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
-            errors = _validate_household(user_input)
+            try:
+                persisted = _flatten_household_form(user_input)
+                errors = _validate_household(persisted)
+            except (ValueError, TypeError):
+                persisted = None
+                errors = {"base": "invalid_household"}
             if not errors:
                 return self.async_create_entry(data={
                     **existing,
-                    CONF_INTERFACE_MODE: user_input[CONF_INTERFACE_MODE],
-                    CONF_HOUSEHOLD_FAVORITES: user_input.get(CONF_HOUSEHOLD_FAVORITES, ""),
-                    CONF_ROOM_ORDER: user_input.get(CONF_ROOM_ORDER, ""),
-                    CONF_ALEXA_SCENES: user_input.get(CONF_ALEXA_SCENES, False),
+                    CONF_INTERFACE_MODE: persisted[CONF_INTERFACE_MODE],
+                    CONF_HOUSEHOLD_FAVORITES: persisted.get(CONF_HOUSEHOLD_FAVORITES, ""),
+                    CONF_ROOM_ORDER: persisted.get(CONF_ROOM_ORDER, ""),
+                    CONF_ALEXA_SCENES: persisted.get(CONF_ALEXA_SCENES, False),
                 })
             return self.async_show_form(
                 step_id="init", data_schema=_schema_household(user_input), errors=errors,
