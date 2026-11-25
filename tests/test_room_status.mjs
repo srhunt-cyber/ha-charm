@@ -97,6 +97,22 @@ function check(states, room) {
   assert.equal(check(states, room).power, "UNKNOWN");
 }
 {
+  // An ADB media_player can supplement Android TV Remote metadata, but its
+  // presence does not override an explicit non-Channels foreground activity.
+  const room = mkRoom("bedroom", "android_tv", true);
+  room.android_adb_media_entity = "media_player.bedroom_adb";
+  const states = {
+    [room.streamer_media]: entity("on", {}),
+    [room.streamer_remote]: entity("on", {}),
+    "media_player.bedroom_adb": entity("playing", {
+      app_id: "com.netflix.ninja", media_title: "Sample Episode",
+    }),
+  };
+  assert.equal(check(states, room).detail, "Netflix · Sample Episode");
+  states[room.streamer_remote].attributes.current_activity = "com.google.android.tvlauncher";
+  assert.equal(check(states, room).detail, "Android Home");
+}
+{
   const panel = new Panel();
   const slow = {
     parentElement: { clientWidth: 100 },
