@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
+from .android_package import normalize_android_package
 from .channels import CHANNELS_APP_IDS, ChannelsClient
 from .const import (
     CONF_AUDIO_ENTITY,
@@ -612,8 +613,10 @@ class CharmRoom:
             # market://launch path broken by recent Google Play versions.
             # Verified on Sony XBR-49X800H: package launcher via Android's
             # leanback intent (no assumption about an internal activity name).
-            # Command is fixed: never interpolate user-supplied shell text.
-            package = app if app in CHANNELS_APP_IDS else "com.getchannels.dvr.app"
+            # Validate any custom package before placing it into ADB shell
+            # text. The selector supports custom package IDs, but never
+            # arbitrary commands or unescaped shell characters.
+            package = normalize_android_package(app) or "com.getchannels.dvr.app"
             command = (
                 f"monkey -p {package} "
                 "-c android.intent.category.LEANBACK_LAUNCHER 1"
@@ -639,7 +642,7 @@ class CharmRoom:
 
         if (name.casefold() == "channels"
                 and self.streamer_type == STREAMER_ANDROID
-                and app in CHANNELS_APP_IDS):
+                and bool(normalize_android_package(app))):
             # TiVo Stream 4K's Android TV Remote supports activity-based
             # remote.turn_on, as used by the household's proven TiVo scripts.
             # This bypasses the Android TV Remote market://launch method,
