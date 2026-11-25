@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a14 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a15 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -110,6 +110,36 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## Pre-filled room favorites from the existing household (v0.2.0a15)
+
+When adding a CHaRM room, its editable **Favorite channels** field is
+pre-filled with the union of favorites already saved in other CHaRM rooms
+(including the latest per-room Configure/options changes). Each existing
+room is an independent source; rooms do **not** have to be loaded or
+online. The saved lists are not modified, and the user can edit or
+remove any suggested lines before saving a new room.
+
+If a CHaRM room already exists **without saved favorites**, opening its
+Configure form also suggests favorites from *other* rooms. Existing
+custom lists are preserved. If a user explicitly saves an empty list
+to opt out, later Configure visits respect that choice.
+
+To avoid bad channel mappings, the suggestions preserve first appearance
+order, use the standard `Name|number` syntax, deduplicate by channel,
+skip any favorite label that has conflicting channel numbers across
+rooms, and cap the result at the normal 100-favorite limit. A
+conflicted channel is not silently guessed for a new room.
+
+This seeds a room's **dashboard presets only**. Existing independent
+room favorites and the global Alexa favorites catalog continue to
+work unchanged. Creating another room doesn't retroactively rewrite
+existing ones.
+
+For Family Room now: install v0.2.0a15 and restart Home Assistant Core.
+If the Family Room entry is not yet created, open Add Integration
+to see the suggested favorites. If already added with no favorites,
+open that room's Configure form. No old YAML is required.
 
 ## TiVo remapped Home versus Android circle Home (v0.2.0a14)
 
