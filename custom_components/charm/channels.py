@@ -116,15 +116,21 @@ class ChannelsClient:
         remote = self.room.config[CONF_STREAMER_REMOTE]
         state_media = self.room.hass.states.get(media)
         state_remote = self.room.hass.states.get(remote)
-        current_ids = tuple(
+        remote_activity = str(
+            state_remote.attributes.get("current_activity", "")
+            if state_remote else ""
+        )
+        media_app_ids = tuple(
             str(value) for value in (
                 state_media.attributes.get("app_id") if state_media else None,
                 state_media.attributes.get("app_name") if state_media else None,
                 state_media.attributes.get("source") if state_media else None,
-                state_remote.attributes.get("current_activity") if state_remote else None,
-            )
-            if value is not None
+            ) if value is not None
         )
+        # Trust explicit Android TV Remote foreground over potentially stale
+        # media_player metadata. Otherwise an old media app_id=Channels
+        # could bypass foreground checking while TV actually shows launcher.
+        current_ids = (remote_activity,) if remote_activity else media_app_ids
         channels_foreground = (
             any(value in CHANNELS_APP_IDS for value in current_ids)
             or any(value.casefold() in ("channels", "channels beta") for value in current_ids)
