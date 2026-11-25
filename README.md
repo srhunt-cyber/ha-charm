@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a8 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a9 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -110,6 +110,34 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## Apple TV warm-tune and remote usability refinements (v0.2.0a9)
+
+Basement Media room testing identified three issues in v0.2.0a8:
+- **Warm channel changes:** CHaRM stopped Channels, waited for Apple TV to
+  report stopped/paused, and then sent a new deep link. On a confirmed
+  *already-playing Channels* session, it now goes straight to the requested
+  live-channel deep link and skips redundant power/CEC and app re-selection.
+  Cold-start stop/deep-link logic and paused-playback recovery remain.
+- **Channel surfing lockout:** verification can take tens of seconds, but a
+  newer tune now cancels the previous per-room monitor, waits for its
+  lock to release, then sends the latest channel request. Old results do not
+  overwrite the last successful tune. The native panel keeps favorite and
+  number-tune controls available while that monitor runs and does not
+  surface obsolete cancellation errors.
+- **Apple TV app picker:** a native select popup was replaced by a persistent
+  scrolling app list sourced from the Apple TV's actual `source_list`. It
+  preserves scroll position across frequent HA updates; a separate
+  no-sources explanation appears if the integration has not supplied apps.
+  The panel now shows Apple-specific keypad instructions.
+- **Configuration UX:** simpler labels distinguish streaming player,
+  playback remote, physical TV power and sound/AVR volume, with clearer
+  choices for Standard vs Sony-native keys and the power mode.
+
+**Live hardware acceptance remains required.** Watch for whether a direct
+Channels deep link still launches paused in the Media Room; if so, collect
+Apple TV media_player state around the tune. Do not increase the HDMI
+pause guard simply because playback pauses without an HDMI handshake.
 
 ## TiVo Channels Beta activity launching (v0.2.0a8)
 
