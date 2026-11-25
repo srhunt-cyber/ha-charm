@@ -47,7 +47,8 @@ from .const import (
     STREAMER_APPLE,
     STREAMER_TYPES,
 )
-from .favorites import normalize_channel, normalize_client_ip, parse_favorites
+from .favorites import (household_favorite_superset, normalize_channel,
+                        normalize_client_ip, parse_favorites)
 from .alexa_echo_mapping import validate_echo_assignments
 
 
@@ -170,6 +171,14 @@ def _schema(
     return vol.Schema(fields)
 
 
+
+def _inherited_favorites(entries: list[Any]) -> str:
+    """Snapshot configured room favorites, with latest entry options winning."""
+    return household_favorite_superset(
+        str(({**entry.data, **entry.options}.get(CONF_FAVORITES) or ""))
+        for entry in entries
+    )
+
 def _validate(data: dict[str, Any]) -> dict[str, str]:
     """Validation is per room and does not require other rooms online."""
     if data.get(CONF_ALEXA_LIVE_ENABLED) and not data.get(CONF_ALEXA_ECHO_EVENTS):
@@ -275,8 +284,15 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(room_id)
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(title=name, data=user_input)
+        # The first time a new room opens, show the safe household union
+        # as EDITABLE defaults. Never override a user's submitted list when
+        # this form is re-rendered after a validation error.
+        defaults = user_input
+        if defaults is None:
+            inherited = _inherited_favorites(self._async_current_entries())
+            defaults = {CONF_FAVORITES: inherited} if inherited else None
         return self.async_show_form(
-            step_id="user", data_schema=_schema(user_input), errors=errors,
+            step_id="user", data_schema=_schema(defaults), errors=errors,
         )
 
     @staticmethod
@@ -341,6 +357,18 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
             merged.pop(CONF_NAME, None)
             # OptionsFlowWithReload reloads this entry only after saving.
             return self.async_create_entry(data=merged)
+        # A room configured before this feature may have no favorites.
+        # Seed its first Configure form from OTHER rooms, but respect an
+        # explicitly saved empty list (user chose to clear presets).
+        defaults = dict(existing)
+        if (not defaults.get(CONF_FAVORITES)
+                and CONF_FAVORITES not in self.config_entry.options):
+            inherited = _inherited_favorites([
+                entry for entry in self.hass.config_entries.async_entries(DOMAIN)
+                if entry.entry_id != self.config_entry.entry_id
+            ])
+            if inherited:
+                defaults[CONF_FAVORITES] = inherited
         return self.async_show_form(
-            step_id="init", data_schema=_schema(existing, show_name=False),
+            step_id="init", data_schema=_schema(defaults, show_name=False),
         )
