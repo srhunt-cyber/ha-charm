@@ -13,7 +13,9 @@ class CharmHousePanel extends HTMLElement {
     this._error = "";
     this._timer = null;
     this._keypadTimer = null;
-    this._pending = new Set();
+    this._pending = new Map();
+    this._tuneSeq = new Map();
+    this._appsOpen = false;
     this.shadowRoot.addEventListener("click", (event) => this._click(event));
     this.shadowRoot.addEventListener("change", (event) => this._change(event));
     this.shadowRoot.addEventListener("input", (event) => this._input(event));
@@ -127,23 +129,37 @@ class CharmHousePanel extends HTMLElement {
 
   async _send(action, values = {}) {
     const room = this._room();
-    if (!room || this._pending.has(room.id)) return;
+    if (!room) return;
+    // Transport/volume can always respond during a slow tune. Prevent only
+    // duplicate power/app/guide requests while a room command is pending.
+    const isTune = action === "tune" || action === "watch";
+    const count = this._pending.get(room.id) || 0;
+    if (count > 0 && !isTune &&
+        ["power_on", "power_off", "guide", "launch_app"].includes(action)) return;
     this._clearKeypadTimer();
     if (action === "tune" && !/^\d{1,6}(\.\d{1,3})?$/.test(String(values.channel || ""))) {
       this._error = "Enter a channel number such as 2.1 or 6073.";
       this._render();
       return;
     }
-    this._pending.add(room.id);
+    const seq = isTune ? (this._tuneSeq.get(room.id) || 0) + 1 : null;
+    if (seq !== null) this._tuneSeq.set(room.id, seq);
+    this._pending.set(room.id, count + 1);
     this._error = "";
     this._render();
     try {
       await this._hass.callService("charm", action, { room: room.id, ...values });
-      if (action === "tune") this._digits = "";
+      if (action === "tune" && this._tuneSeq.get(room.id) === seq) this._digits = "";
     } catch (error) {
-      this._error = room.name + ": " + (error.message || String(error));
+      // Superseded channel requests are expected when channel surfing.
+      // Don't show an obsolete cancellation over the newer request.
+      if (!isTune || this._tuneSeq.get(room.id) === seq) {
+        this._error = room.name + ": " + (error.message || String(error));
+      }
     } finally {
-      this._pending.delete(room.id);
+      const remaining = (this._pending.get(room.id) || 1) - 1;
+      if (remaining > 0) this._pending.set(room.id, remaining);
+      else this._pending.delete(room.id);
       await this._loadRooms();
       this._render();
     }
@@ -155,6 +171,7 @@ class CharmHousePanel extends HTMLElement {
     if (button.dataset.room) {
       this._clearKeypadTimer();
       this._selected = button.dataset.room;
+      this._appsOpen = false;
       this._digits = "";
       this._error = "";
       this._render();
@@ -179,7 +196,11 @@ class CharmHousePanel extends HTMLElement {
       this._send("tune", { channel: value || this._resolveKeypadChannel(this._digits) });
     } else if (action === "key") {
       this._send("send_key", { key: value });
+    } else if (action === "apps-toggle") {
+      this._appsOpen = !this._appsOpen;
+      this._render();
     } else if (action === "app") {
+      this._appsOpen = false;
       this._send("launch_app", { app: value });
     } else if (action === "settings") {
       window.location.assign("/config/integrations/integration/charm");
@@ -211,17 +232,17 @@ class CharmHousePanel extends HTMLElement {
     const powered = room?.is_on === true ? "ON" :
       room?.is_on === false ? "OFF" : "UNKNOWN";
     const quality = room?.power_quality || "unknown";
-    const busy = room ? this._pending.has(room.id) : false;
+    const busy = room ? (this._pending.get(room.id) || 0) > 0 : false;
     const isAndroidNoApi = room?.type === "android_tv" && !room.android_api_configured;
     const state = room && this._hass.states[room.streamer_media];
     const sources = Array.isArray(state?.attributes?.source_list)
       ? state.attributes.source_list.filter((name) => typeof name === "string")
       : [];
-    const sourceOptions = sources.map(
-      (name) => '<option value="' + this._escape(name) + '">' + this._escape(name) + "</option>"
-    ).join("");
+    // Native <select> popups were destroyed by HA's frequent panel rerenders,
+    // making long app lists impossible to scroll or select. Use a persistent
+    // scrollable list of regular buttons instead.
     const favoriteButtons = room?.favorites?.map(
-      (fav) => this._button(fav.name + " · " + fav.number, "tune", fav.number, "favorite", busy || isAndroidNoApi)
+      (fav) => this._button(fav.name + " · " + fav.number, "tune", fav.number, "favorite", isAndroidNoApi)
     ).join("") || "";
     const keys = [
       ["↑", "up", "dpad-up"], ["←", "left", "dpad-left"],
@@ -245,6 +266,7 @@ class CharmHousePanel extends HTMLElement {
     const channelStatus = room && room.tune_status !== "idle"
       ? '<div class="hint">' + this._escape(room.tune_detail || room.tune_status) + "</div>" : "";
 
+    const oldAppScroll = this.shadowRoot.querySelector("[data-app-list]")?.scrollTop || 0;
     this.shadowRoot.innerHTML = `
       <style>
         :host { display:block; min-height:100%; box-sizing:border-box; padding:16px;
@@ -307,6 +329,11 @@ class CharmHousePanel extends HTMLElement {
         .number-grid { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:260px; }
         .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(245px,280px); gap:16px; }
         .control.favorite { text-align:left; }
+        .app-toggle { width:100%; text-align:left; }
+        .app-list { display:grid; gap:5px; max-height:230px; overflow-y:auto;
+          overscroll-behavior:contain; border:1px solid var(--divider-color,#8885);
+          border-radius:10px; padding:6px; margin-bottom:10px; }
+        .app-choice { text-align:left; min-height:38px; padding:8px 12px; font-weight:500; }
         h2 { font-size:16px; margin:18px 0 8px; }
         .field { width:100%; padding:11px; margin-bottom:8px; border:1px solid var(--divider-color);
           border-radius:8px; background:var(--primary-background-color); color:inherit; }
@@ -363,7 +390,7 @@ class CharmHousePanel extends HTMLElement {
             <div class="actions">
               ${this._button("TV ON","power_on","","primary",busy)}
               ${this._button("TV OFF","power_off","","poweroff",busy)}
-              ${this._button("Watch LIVE","watch","","primary",busy||isAndroidNoApi||!(room.last_channel||room.default_channel))}
+              ${this._button("Watch LIVE","watch","","primary",isAndroidNoApi||!(room.last_channel||room.default_channel))}
               ${this._button("Guide","guide","","",busy||isAndroidNoApi)}
             </div>
             <div class="cols">
@@ -389,8 +416,14 @@ class CharmHousePanel extends HTMLElement {
                     this._button("Open Channels", "app", "Channels") +
                     '<p class="hint">If app launching fails, configure a separate Android Debug Bridge launcher in CHaRM room options.</p>'
                   : sources.length
-                    ? '<h2>Apps</h2><select aria-label="Launch app" class="field" data-app-select><option value="">Choose an installed app</option>' + sourceOptions + '</select>'
-                    : ""}
+                    ? `<h2>Apps</h2>
+                       <button type="button" class="control app-toggle" data-action="apps-toggle"
+                         aria-expanded="${this._appsOpen}">${this._appsOpen ? "Hide" : "Choose"} installed apps
+                         (${sources.length}) ${this._appsOpen ? "▴" : "▾"}</button>
+                       ${this._appsOpen ? `<div class="app-list" data-app-list role="group"
+                         aria-label="Installed Apple TV apps">${sources.map(name =>
+                           this._button(name, "app", name, "app-choice")).join("")}</div>` : ""}`
+                    : '<h2>Apps</h2><p class="hint">The Apple TV has not supplied its installed-app list yet.</p>'}
                 <h2>Favorite channels</h2>
                 ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
                   '<p class="hint">Add favorites in the room’s CHaRM integration options as Name|number.</p>'}
@@ -404,7 +437,7 @@ class CharmHousePanel extends HTMLElement {
                 <div class="number-grid">${numberButtons}</div>
                 <div class="actions" style="grid-template-columns:1fr 1fr">
                   ${this._button("Clear","clear")}
-                  ${this._button("Tune LIVE","tune","","primary",busy||isAndroidNoApi)}
+                  ${this._button("Tune LIVE","tune","","primary",isAndroidNoApi)}
                 </div>
                 <div class="hint">Android keypad: entering 32 automatically tunes 32.1 after 3 seconds
                   unless 32 is configured as an exact favorite. Entering 32. also
@@ -416,6 +449,8 @@ class CharmHousePanel extends HTMLElement {
         </section>
       </div>
     `;
+    const appList = this.shadowRoot.querySelector("[data-app-list]");
+    if (appList) appList.scrollTop = oldAppScroll;
   }
 }
 customElements.define("charm-house-panel", CharmHousePanel);
