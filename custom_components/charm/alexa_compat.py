@@ -60,7 +60,7 @@ def legacy_voice_intent(
     inherited = next((
         dict(intent.room_channels) for intent in catalog
         if intent.kind == "favorite"
-        and intent.name.removeprefix("CHaRM Watch ").casefold() == label
+        and " ".join(intent.name.removeprefix("CHaRM Watch ").split()).casefold() == label
     ), {})
     selections = []
     for room_id, room in sorted(rooms.items()):
