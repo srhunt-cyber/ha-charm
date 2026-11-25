@@ -58,6 +58,9 @@ class CharmRoom:
         self.inferred_on: bool | None = None
         self._listeners: list[Callable[[], None]] = []
         self._tune_lock = asyncio.Lock()
+        # Last-request-wins: cancel the previous in-flight playback monitor
+        # before issuing another channel link to the same room.
+        self._active_tune_task: asyncio.Task | None = None
         self.tune_status = "idle"
         self.tune_detail = ""
         self.last_channel: str | None = None
@@ -390,69 +393,92 @@ class CharmRoom:
             raise HomeAssistantError("Invalid volume action")
 
     async def async_tune(self, channel: str) -> None:
-        """One tuning sequence at a time per room; unrelated rooms run freely."""
+        """Latest channel request wins; keep device actions serialized.
+
+        Verification may take 30+ seconds on Apple TV or 95 seconds on a
+        cold Android box. Holding off the *next* channel selection until the
+        previous monitor finishes makes channel surfing unusable. Cancel the
+        superseded monitor, then take the same lock before sending new device
+        commands. Unrelated rooms remain independent.
+        """
         number = normalize_channel(channel)
-        if self._tune_lock.locked():
-            raise HomeAssistantError(f"{self.name}: channel tuning is already running")
-        async with self._tune_lock:
-            self.tune_status = "tuning"
-            self.tune_detail = f"Requesting live channel {number}"
-            self.notify()
-            try:
-                # Delay only on cold/unknown starts. Channel changes in an
-                # already-on room remain fast. The setting is per room, so
-                # an AVR/projector/fiber HDMI chain doesn't slow other TVs.
-                already_on = self.is_on is True
-                # Do not re-wake an already-on TV/AVR, especially when
-                # Alexa is changing channels on an Apple TV/CEC room.
-                if not already_on:
-                    await self.async_power_on()
-                delay = float(self.config.get(CONF_HDMI_SETTLE_SECONDS, 0))
-                if not already_on and delay > 0:
-                    self.tune_detail = (
-                        f"Waiting {delay:g}s for room HDMI/AVR startup"
-                    )
-                    self.notify()
-                    await asyncio.sleep(delay)
-                client = ChannelsClient(self)
-                if self.streamer_type != STREAMER_APPLE:
-                    loop = asyncio.get_running_loop()
-                    last = self._last_android_verified_time
-                    # Cold = TV was off, first tune since HA started, or idle
-                    # >=3 hours. This changes retries only, not initial latency
-                    # when the client is already responsive.
-                    client.cold_start = (
-                        not already_on or last is None
-                        or loop.time() - last >= 3 * 60 * 60
-                    )
-                result = await client.tune(number)
-                if self.streamer_type != STREAMER_APPLE:
-                    self._last_android_verified_time = (
-                        asyncio.get_running_loop().time()
-                    )
-            except Exception as err:
-                self.tune_status = "error"
-                self.tune_detail = str(err)
+        current = asyncio.current_task()
+        previous = self._active_tune_task
+        if previous is not None and previous is not current and not previous.done():
+            previous.cancel()
+        self._active_tune_task = current
+        try:
+            async with self._tune_lock:
+                # A later request can supersede us while we wait for the
+                # older tune to release the lock. Never dispatch stale work.
+                if self._active_tune_task is not current:
+                    return
+                self.tune_status = "tuning"
+                self.tune_detail = f"Requesting live channel {number}"
                 self.notify()
-                raise HomeAssistantError(f"{self.name}: {err}") from err
-            self.last_channel = number
-            # Failed disk persistence must not turn a successful live tune
-            # into a false command failure. The in-memory channel still works.
-            store = getattr(self, "_last_channel_store", None)
-            if store is not None:
                 try:
-                    await store.async_save({"last_channel": number})
-                except Exception:
-                    _LOGGER.exception(
-                        "CHaRM %s: could not persist last live channel",
-                        self.room_id,
-                    )
-            self.tune_status = result
-            self.tune_detail = (
-                f"Channel {number} verified live" if result == "verified_channel"
-                else f"Channels playing after request {number}; exact channel unverified on Apple TV"
-            )
-            self.notify()
+                    # Delay only on cold/unknown starts. Channel changes in an
+                    # already-on room remain fast. The setting is per room, so
+                    # an AVR/projector/fiber HDMI chain doesn't slow other TVs.
+                    already_on = self.is_on is True
+                    # Do not re-wake an already-on TV/AVR, especially when
+                    # Alexa is changing channels on an Apple TV/CEC room.
+                    if not already_on:
+                        await self.async_power_on()
+                    delay = float(self.config.get(CONF_HDMI_SETTLE_SECONDS, 0))
+                    if not already_on and delay > 0:
+                        self.tune_detail = (
+                            f"Waiting {delay:g}s for room HDMI/AVR startup"
+                        )
+                        self.notify()
+                        await asyncio.sleep(delay)
+                    client = ChannelsClient(self)
+                    if self.streamer_type != STREAMER_APPLE:
+                        loop = asyncio.get_running_loop()
+                        last = self._last_android_verified_time
+                        # Cold = TV was off, first tune since HA started, or idle
+                        # >=3 hours. This changes retries only, not initial latency
+                        # when the client is already responsive.
+                        client.cold_start = (
+                            not already_on or last is None
+                            or loop.time() - last >= 3 * 60 * 60
+                        )
+                    result = await client.tune(number)
+                    if self.streamer_type != STREAMER_APPLE:
+                        self._last_android_verified_time = (
+                            asyncio.get_running_loop().time()
+                        )
+                except Exception as err:
+                    self.tune_status = "error"
+                    self.tune_detail = str(err)
+                    self.notify()
+                    raise HomeAssistantError(f"{self.name}: {err}") from err
+                self.last_channel = number
+                # Failed disk persistence must not turn a successful live tune
+                # into a false command failure. The in-memory channel still works.
+                store = getattr(self, "_last_channel_store", None)
+                if store is not None:
+                    try:
+                        await store.async_save({"last_channel": number})
+                    except Exception:
+                        _LOGGER.exception(
+                            "CHaRM %s: could not persist last live channel",
+                            self.room_id,
+                        )
+                self.tune_status = result
+                self.tune_detail = (
+                    f"Channel {number} verified live" if result == "verified_channel"
+                    else f"Channels playing after request {number}; exact channel unverified on Apple TV"
+                )
+                self.notify()
+
+        except asyncio.CancelledError:
+            # Another tune superseded this request, or HA is shutting down.
+            # Do not write an error that would mask the newer request's status.
+            raise
+        finally:
+            if self._active_tune_task is current:
+                self._active_tune_task = None
 
     async def async_watch(self) -> None:
         """One-button live TV: prefer current room's last live tune, then default."""
