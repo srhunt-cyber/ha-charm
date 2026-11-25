@@ -1,4 +1,4 @@
-# Migrate existing Alexa Routines to CHaRM without editing Alexa (v0.2.0a9)
+# Migrate existing Alexa Routines to CHaRM without editing Alexa (v0.2.0a10)
 
 This is a **temporary compatibility bridge**, not a permanent dual-router.
 Do not rename every Home Assistant package: many contain non-TV features.
@@ -134,6 +134,28 @@ When convenient, change each Alexa Routine to invoke the matching CHaRM
 household scene, check it works, then retire
 `charm_alexa_compat.yaml`. This final step is optional until you want
 to remove the 33 wrapper scripts entirely.
+
+## Display favorites versus Alexa favorites (v0.2.0a10)
+
+CHaRM room favorites are independent display choices. The one enabled
+scene-publishing integration gathers one union catalog of every favorite
+name found in any room. It is not a master TV or master channel list.
+
+If every configured copy of a favorite uses one channel number, Alexa
+can tune it from any mapped Echo even if the room doesn't show a favorite
+button. If different rooms use different numbers for the same name,
+the mapped room's explicit number wins and rooms with no explicit mapping
+fail closed rather than pick an arbitrary household number.
+
+The compatibility bridge preserves old numeric script channel fallback,
+but for name-only scripts it now inherits the unique household number
+from the same native scene catalog. No YAML needs to be added when a room
+adds an extra native favorite.
+
+When new scenes are added in Home Assistant, ensure they are exposed
+through Home Assistant Cloud's Alexa integration and run discovery/sync
+as needed; publishing a scene in HA alone doesn't guarantee it appears
+in the Alexa app.
 
 ## Required migrated room mappings
 
