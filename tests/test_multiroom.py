@@ -756,3 +756,128 @@ def test_channel_surfing_supersedes_inflight_tune_without_overlapping_commands(m
     assert room.last_channel == "5.1"
     assert room.tune_status == "playback_confirmed_channel_unverified"
     assert room._active_tune_task is None
+
+
+
+def test_kitchen_lg_cold_wake_pulses_tivo_cec_not_direct_tv_power(monkeypatch):
+    """Mirror the old Kitchen YAML: remote OFF, 2s, remote ON, await LG."""
+    CharmRoom = _room_type()
+    module = sys.modules[CharmRoom.__module__]
+    real_sleep = asyncio.sleep
+    delays = []
+
+    async def fast_sleep(seconds):
+        delays.append(seconds)
+        await real_sleep(0)
+
+    monkeypatch.setattr(module.asyncio, "sleep", fast_sleep)
+    hass = DummyHass()
+
+    class States:
+        state = "unavailable"
+        def get(self, entity):
+            if entity == "media_player.lg_webos_tv_43un7300aud":
+                return types.SimpleNamespace(state=self.state, attributes={})
+            return types.SimpleNamespace(state="on", attributes={})
+
+    states = States()
+    hass.states = states
+    original_call = hass.services.async_call
+
+    async def async_call(domain, action, data, blocking=True):
+        await original_call(domain, action, data, blocking=blocking)
+        if (domain, action, data["entity_id"]) == (
+            "remote", "turn_on", "remote.kitchen4k_tivo"
+        ):
+            states.state = "on"
+    hass.services.async_call = async_call
+
+    kitchen = CharmRoom(hass, "kitchen", "kitchen_entry", {
+        "name": "Kitchen", "streamer_type": "android_tv",
+        "streamer_media": "media_player.kitchen4k_tivo",
+        "streamer_remote": "remote.kitchen4k_tivo",
+        "tv_entity": "media_player.lg_webos_tv_43un7300aud",
+        "unavailable_is_off": True,
+        "tv_wake_via_streamer_cec": True,
+    })
+    asyncio.run(kitchen.async_power_on())
+    calls = [(d, a, c["entity_id"]) for d, a, c in hass.services.calls]
+    assert calls == [
+        ("remote", "turn_off", "remote.kitchen4k_tivo"),
+        ("remote", "turn_on", "remote.kitchen4k_tivo"),
+    ]
+    assert 2 in delays
+    assert kitchen.is_on is True
+
+
+def test_kitchen_uses_normal_power_if_lg_is_already_on(monkeypatch):
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    hass.states = types.SimpleNamespace(
+        get=lambda entity: types.SimpleNamespace(state="on", attributes={})
+    )
+    kitchen = CharmRoom(hass, "kitchen", "kitchen_entry", {
+        "name": "Kitchen", "streamer_type": "android_tv",
+        "streamer_media": "media_player.kitchen4k_tivo",
+        "streamer_remote": "remote.kitchen4k_tivo",
+        "tv_entity": "media_player.lg_webos_tv_43un7300aud",
+        "unavailable_is_off": True, "tv_wake_via_streamer_cec": True,
+    })
+    asyncio.run(kitchen.async_power_on())
+    assert not any(
+        d == "remote" and a == "turn_off"
+        for d, a, data in hass.services.calls
+    )
+    assert any(
+        d == "media_player" and a == "turn_on"
+        and data["entity_id"] == "media_player.lg_webos_tv_43un7300aud"
+        for d, a, data in hass.services.calls
+    )
+
+
+def test_kitchen_failed_cec_wake_reports_problem_without_claiming_on(monkeypatch):
+    CharmRoom = _room_type()
+    module = sys.modules[CharmRoom.__module__]
+    real_sleep = asyncio.sleep
+
+    async def fast_sleep(_seconds):
+        await real_sleep(0)
+    monkeypatch.setattr(module.asyncio, "sleep", fast_sleep)
+    hass = DummyHass()
+    hass.states = types.SimpleNamespace(
+        get=lambda entity: types.SimpleNamespace(
+            state="unavailable", attributes={}
+        )
+    )
+    kitchen = CharmRoom(hass, "kitchen", "kitchen_entry", {
+        "name": "Kitchen", "streamer_type": "android_tv",
+        "streamer_media": "media_player.kitchen4k_tivo",
+        "streamer_remote": "remote.kitchen4k_tivo",
+        "tv_entity": "media_player.lg_webos_tv_43un7300aud",
+        "unavailable_is_off": True, "tv_wake_via_streamer_cec": True,
+    })
+    with pytest.raises(Exception, match="did not report on within 15s"):
+        asyncio.run(kitchen.async_power_on())
+    assert kitchen.inferred_on is None
+    assert kitchen.is_on is False
+    assert len([
+        1 for d, a, _ in hass.services.calls
+        if d == "remote" and a == "turn_off"
+    ]) == 1
+
+
+def test_cec_wake_disabled_does_not_pulse_tivo_remote():
+    CharmRoom = _room_type()
+    hass = DummyHass()
+    kitchen = CharmRoom(hass, "kitchen", "kitchen_entry", {
+        "name": "Kitchen", "streamer_type": "android_tv",
+        "streamer_media": "media_player.kitchen4k_tivo",
+        "streamer_remote": "remote.kitchen4k_tivo",
+        "tv_entity": "media_player.lg_webos_tv_43un7300aud",
+        "unavailable_is_off": True, "tv_wake_via_streamer_cec": False,
+    })
+    asyncio.run(kitchen.async_power_on())
+    assert not any(
+        d == "remote" and a == "turn_off"
+        for d, a, _ in hass.services.calls
+    )
