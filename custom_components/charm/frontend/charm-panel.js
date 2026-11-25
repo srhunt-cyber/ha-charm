@@ -187,6 +187,27 @@ class CharmHousePanel extends HTMLElement {
     return null;
   }
 
+  _roomIcon(room) {
+    // A room's own Home Assistant icon picker takes priority. New/legacy
+    // rooms without an icon get an intelligible generic fallback instead
+    // of exposing household-specific configuration requirements.
+    const configured = typeof room?.room_icon === "string"
+      ? room.room_icon.trim() : "";
+    if (/^[a-z][a-z0-9_-]*:[a-z0-9_-]+$/i.test(configured)) {
+      return configured;
+    }
+    const name = String(room?.name || room?.id || "")
+      .toLowerCase().replaceAll("_", " ");
+    if (/\b(kitchen|pantry)\b/.test(name)) return "mdi:chef-hat";
+    if (/\b(bar|lounge)\b/.test(name)) return "mdi:glass-cocktail";
+    if (/\b(guest|bedroom|master|sleeping)\b/.test(name)) return "mdi:bed-outline";
+    if (/\b(walkout|patio|porch|outdoor|deck)\b/.test(name)) return "mdi:door-open";
+    if (/\b(media|theater|theatre|cinema)\b/.test(name)) return "mdi:theater";
+    if (/\b(family|living|den)\b/.test(name)) return "mdi:sofa-outline";
+    if (/\b(office|study)\b/.test(name)) return "mdi:desk";
+    return "mdi:television";
+  }
+
   _roomStatus(room) {
     const power = room.is_on === true ? "ON" :
       room.is_on === false ? "OFF" : "UNKNOWN";
@@ -427,9 +448,14 @@ class CharmHousePanel extends HTMLElement {
 
     const rooms = this._rooms.map((item) => {
       const status = this._roomStatus(item);
+      const icon = this._roomIcon(item);
       return '<button type="button" class="room ' +
         (item.id === this._selected ? "selected" : "") +
         '" data-room="' + this._escape(item.id) + '">' +
+        '<span class="room-main">' +
+        '<span class="room-icon" aria-hidden="true"><ha-icon icon="' +
+        this._escape(icon) + '"></ha-icon></span>' +
+        '<span class="room-content">' +
         '<span class="room-heading"><span class="room-name">' +
         this._escape(item.name) + '</span>' +
         '<span class="room-power ' + status.power.toLowerCase() +
@@ -438,7 +464,8 @@ class CharmHousePanel extends HTMLElement {
         '<span class="room-now-viewport" title="' +
         this._escape(status.detail) + '">' +
         '<span class="room-now-text">' +
-        this._escape(status.detail) + '</span></span></button>';
+        this._escape(status.detail) +
+        '</span></span></span></span></button>';
     }).join("");
 
     const channelStatus = room && room.tune_status !== "idle"
@@ -520,7 +547,25 @@ class CharmHousePanel extends HTMLElement {
         .layout.mode-nested.list-view .room-rail { position:static; max-height:none; }
         .layout.mode-single.list-view .sidebar,
         .layout.mode-nested.list-view .sidebar {
-          display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
+          display:grid;
+          grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));
+          /* Equal height on *every* row, including short final rows. */
+          grid-auto-rows:146px;
+          align-items:stretch;
+        }
+        .layout.mode-single.list-view .room,
+        .layout.mode-nested.list-view .room {
+          height:100%; min-height:0; display:flex;
+          flex-direction:column; justify-content:center;
+          padding:17px;
+        }
+        .layout.mode-single.list-view .room-icon,
+        .layout.mode-nested.list-view .room-icon {
+          width:42px; height:42px; border-radius:13px;
+        }
+        .layout.mode-single.list-view .room-icon ha-icon,
+        .layout.mode-nested.list-view .room-icon ha-icon {
+          --mdc-icon-size:24px;
         }
         .layout.mode-auto.one-room { grid-template-columns:minmax(0,1fr); }
         .layout.mode-auto.one-room.detail-view .room-rail { display:none; }
@@ -536,6 +581,16 @@ class CharmHousePanel extends HTMLElement {
           background:var(--secondary-background-color,#8881);
           transition:background .12s,border-color .12s;
         }
+        .room-main { display:flex; align-items:center; gap:12px; min-width:0; }
+        .room-icon {
+          display:flex; align-items:center; justify-content:center;
+          width:34px; height:34px; flex:none; border-radius:10px;
+          background:var(--card-background-color,var(--ha-card-background,#8882));
+          color:var(--primary-color,#039be5);
+          border:1px solid var(--divider-color,#8883);
+        }
+        .room-icon ha-icon { --mdc-icon-size:20px; }
+        .room-content { flex:1; min-width:0; }
         .room:hover { background:var(--primary-background-color); }
         .room.selected { border-color:var(--primary-color,#03a9f4);
           box-shadow:inset 3px 0 0 var(--primary-color,#03a9f4); }
@@ -665,7 +720,13 @@ class CharmHousePanel extends HTMLElement {
           .layout.mobile-detail .room-rail { display:none; }
           .layout.mode-auto.one-room.mobile-detail .room-rail { display:none; }
           .layout.mode-single.list-view .sidebar,
-          .layout.mode-nested.list-view .sidebar { display:flex; flex-direction:column; }
+          .layout.mode-nested.list-view .sidebar {
+            display:flex; flex-direction:column; gap:9px;
+          }
+          .layout.mode-single.list-view .room,
+          .layout.mode-nested.list-view .room {
+            height:auto; min-height:90px; padding:13px 12px;
+          }
           .room-rail { position:static; max-height:none; overflow:visible; }
           .rail-head { margin-bottom:10px; }
           .room { min-height:70px; }
