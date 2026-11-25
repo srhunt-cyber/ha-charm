@@ -253,3 +253,92 @@ def test_tivo_launch_does_not_tune_if_activity_stays_launcher(monkeypatch):
             await channels.ChannelsClient(room).ensure_android_foreground()
 
     asyncio.run(scenario())
+
+
+def test_apple_live_channel_change_skips_stop_and_rewake(monkeypatch):
+    """Warm Channels deep links must not stop the stream or retrigger HDMI/CEC."""
+    channels = _module()
+    async def no_wait(_seconds):
+        return
+    monkeypatch.setattr(channels.asyncio, "sleep", no_wait)
+
+    class States:
+        def get(self, entity):
+            return types.SimpleNamespace(
+                state="playing",
+                attributes={"app_id": "com.getchannels.dvr.app", "source_list": ["Channels", "Netflix"]},
+            )
+
+    async def run():
+        room = FakeRoom()
+        room.streamer_type = "apple_tv"
+        room.config = {
+            "streamer_media": "media_player.basement_atv_2",
+            "streamer_remote": "remote.basement_atv_2",
+            "channels_scheme": "channels",
+            "apple_post_tune_guard_seconds": 0,
+        }
+        room.hass = types.SimpleNamespace(states=States())
+        calls = []
+        async def call_optional(domain, action, entity, **kwargs):
+            calls.append((domain, action, entity, kwargs))
+        async def call_required(domain, action, entity, **kwargs):
+            calls.append((domain, action, entity, kwargs))
+        room.call_optional = call_optional
+        room.call_required = call_required
+        result = await channels.ChannelsClient(room).apple_tune("5.1")
+        assert result == "playback_confirmed_channel_unverified"
+        assert calls == [(
+            "media_player", "play_media", "media_player.basement_atv_2",
+            {"media_content_type": "url", "media_content_id": "channels://play/channel/5.1"},
+        )]
+
+    asyncio.run(run())
+
+
+def test_apple_cold_tune_preserves_bounded_stop_and_deeplink(monkeypatch):
+    channels = _module()
+    async def no_wait(_seconds):
+        return
+    monkeypatch.setattr(channels.asyncio, "sleep", no_wait)
+
+    class States:
+        def __init__(self):
+            self.state = "playing"
+            self.app_id = "com.netflix"
+
+        def get(self, entity):
+            return types.SimpleNamespace(
+                state=self.state,
+                attributes={"app_id": self.app_id, "source_list": ["Channels", "Netflix"]},
+            )
+
+    async def run():
+        room = FakeRoom()
+        room.streamer_type = "apple_tv"
+        room.config = {
+            "streamer_media": "media_player.basement_atv_2",
+            "streamer_remote": "remote.basement_atv_2",
+            "channels_scheme": "channels",
+            "apple_post_tune_guard_seconds": 0,
+        }
+        states = States()
+        room.hass = types.SimpleNamespace(states=states)
+        calls = []
+        async def service(domain, action, entity, **kwargs):
+            calls.append(action)
+            if action == "media_stop":
+                states.state = "idle"
+            elif action == "play_media":
+                states.state = "playing"
+                states.app_id = "com.getchannels.dvr.app"
+        room.call_optional = service
+        room.call_required = service
+        assert await channels.ChannelsClient(room).apple_tune("5.1") == (
+            "playback_confirmed_channel_unverified"
+        )
+        assert "media_stop" in calls
+        assert "select_source" in calls
+        assert "play_media" in calls
+
+    asyncio.run(run())
