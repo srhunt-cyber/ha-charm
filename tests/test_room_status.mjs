@@ -245,9 +245,9 @@ function check(states, room) {
     await panel._loadRooms();
     assert.equal(panel._mobileView, manuallySelected,
       "polling must never reset navigation during use");
-    modeNow = "nested";
+    modeNow = mode === "nested" ? "single" : "nested";
     await panel._loadRooms();
-    assert.equal(panel._mobileView, "rooms",
+    assert.equal(panel._mobileView, modeNow === "single" ? "remote" : "rooms",
       "changing household preference must reset the landing view");
   }
 
