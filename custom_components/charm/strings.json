@@ -3,8 +3,15 @@
   "config": {
     "step": {
       "user": {
-        "title": "Add a TV room to CHaRM",
-        "description": "Configure one room at a time. Select the streaming device running the Channels app, its Home Assistant media player and remote, then optional television and audio devices. Channel numbers come from your own Channels lineup. The guide, ADB launcher and HDMI-CEC wake options can be configured later.",
+        "title": "What would you like to configure?",
+        "menu_options": {
+          "room": "Add television",
+          "household": "Household settings"
+        }
+      },
+      "room": {
+        "title": "Add a television",
+        "description": "Select the device running Channels and the Home Assistant entities that control it. Shared favorites are available when a CHaRM Household entry has been configured.",
         "data": {
           "name": "Room name",
           "streamer_type": "Where is the Channels app installed?",
@@ -28,7 +35,8 @@
           "alexa_scenes": "Publish shared CHaRM voice scenes (one room only)",
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
           "alexa_live_enabled": "Enable live Alexa TV control in this room",
-          "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV"
+          "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV",
+          "favorites_mode": "Favorite channels for this TV"
         },
         "data_description": {
           "tv_entity": "Optional for a separate streaming box or Apple TV: choose the physical television's power/status media_player or remote. For a smart TV with built-in Channels, leave this empty; the streaming media player is itself the TV.",
@@ -52,7 +60,24 @@
           "alexa_live_enabled": "Only enable after selecting an Echo voice event, then test voice routing before relying on it. Leave disabled while testing basic TV controls.",
           "tv_wake_via_streamer_cec": "External Android/Google TV streaming box with a separate TV only. For a TV that will not wake through its own Home Assistant integration, CHaRM pulses the streamer's remote OFF, waits two seconds, then ON to trigger HDMI-CEC wake. It waits up to 15 seconds for the TV to report on. Enable only after testing your specific TV, box and CEC chain; do not use for every LG or other brand by default.",
           "unavailable_is_off": "Only enable if this TV consistently becomes unavailable whenever switched off. A network outage can also cause unavailable, so verify it against the physical screen first.",
-          "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers."
+          "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers.",
+          "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in."
+        }
+      },
+      "household": {
+        "title": "CHaRM Household",
+        "description": "Optional one-per-home settings. Start-screen layout, shared favorites, Alexa scene publisher, and room order are independent of any television. Existing TV favorites remain unchanged until a room opts in.",
+        "data": {
+          "interface_mode": "CHaRM start screen",
+          "household_favorites": "Household favorite channels (Name|number)",
+          "alexa_scenes": "Publish CHaRM Alexa scenes for the household",
+          "room_order": "Television display order (room IDs, one per line)"
+        },
+        "data_description": {
+          "interface_mode": "Auto: one TV opens its remote; multiple TVs start at the overview on phones. Single: open a remote first with a room switcher. Nested: always start on the whole-house overview.",
+          "household_favorites": "One Name|number per line, using your own Channels lineup. Initially suggested from existing rooms. TVs set to Use household favorites update automatically; custom TV lists are unaffected.",
+          "alexa_scenes": "Create one set of Home Assistant Alexa scenes for the household, independent of any room. To use voice control, configure Nabu Casa's Alexa connection plus the Alexa Devices integration for source-Echo voice events. Rooms must still opt in to live routing.",
+          "room_order": "Optional. Put room IDs (e.g. family_room, kitchen) one per line in display order. Rooms not listed appear alphabetically. Rename room references here if names change."
         }
       }
     },
@@ -71,7 +96,12 @@
       "alexa_echo_duplicate_selection": "The same Echo was selected more than once. Remove the duplicate selection.",
       "alexa_live_needs_echo": "Assign at least one Echo voice-event entity before enabling live Alexa control.",
       "cec_wake_needs_external_tv": "CEC cold wake requires an external Android TV streaming box and a separate physical TV entity.",
-      "invalid_quick_favorite": "Quick add needs both a station name and a valid, unused channel number. Check for duplicates in the Favorites list."
+      "invalid_quick_favorite": "Quick add needs both a station name and a valid, unused channel number. Check for duplicates in the Favorites list.",
+      "invalid_household": "Invalid household favorites or room ordering. Use valid Name|number favorites.",
+      "invalid_interface_mode": "Select Auto, Single, or Nested."
+    },
+    "abort": {
+      "household_already_configured": "CHaRM Household is already configured. Open its Configure screen instead."
     }
   },
   "options": {
@@ -98,10 +128,14 @@
           "remote_profile": "Navigation remote command type",
           "android_adb_media": "Separate Android Debug Bridge launcher (optional)",
           "adb_navigation": "Use ADB for navigation if the normal remote fails",
-          "alexa_scenes": "Publish shared CHaRM voice scenes (one room only)",
+          "alexa_scenes": "Publish CHaRM Alexa scenes for the household",
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
           "alexa_live_enabled": "Enable live Alexa TV control in this room",
-          "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV"
+          "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV",
+          "interface_mode": "CHaRM start screen",
+          "household_favorites": "Household favorite channels (Name|number)",
+          "room_order": "Television display order (room IDs, one per line)",
+          "favorites_mode": "Favorite channels for this TV"
         },
         "data_description": {
           "alexa_echo_events": "Optional. Select Alexa Devices event.*_voice_event entities, not Echo media_player entities. Each Echo can control only one room.",
@@ -116,7 +150,7 @@
           "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
           "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
           "channels_app": "Android/Google TV only. Choose Channels (stable) or Channels Beta, or type another installed package ID if required. Leave blank to use CHaRM's default. Apple TV ignores this field.",
-          "alexa_scenes": "Optional one-per-household publisher for CHaRM scenes, including favorites across rooms. This does not automatically enable live voice tuning.",
+          "alexa_scenes": "Create one set of Home Assistant Alexa scenes for the household, independent of any room. To use voice control, configure Nabu Casa's Alexa connection plus the Alexa Devices integration for source-Echo voice events. Rooms must still opt in to live routing.",
           "alexa_live_enabled": "Only enable after selecting an Echo voice event, then test voice routing before relying on it. Leave disabled while testing basic TV controls.",
           "tv_wake_via_streamer_cec": "External Android/Google TV streaming box with a separate TV only. For a TV that will not wake through its own Home Assistant integration, CHaRM pulses the streamer's remote OFF, waits two seconds, then ON to trigger HDMI-CEC wake. It waits up to 15 seconds for the TV to report on. Enable only after testing your specific TV, box and CEC chain; do not use for every LG or other brand by default.",
           "favorites": "Edit favorites as Name|number, one per line. New rooms can inherit a merged editable list from other CHaRM rooms. Numbers come from your own Channels DVR lineup.",
@@ -125,7 +159,11 @@
           "channels_ip": "Only Android / Google TV: private LAN IP of the TV or streaming box with the Channels client app (port 57000). NOT the Channels DVR server. Leave blank for Apple TV.",
           "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers.",
           "android_adb_media": "Optional for Android / Google TV devices when standard app launching fails. Add the separate Home Assistant Android Debug Bridge integration first; choose its remote.* or media_player.* entity here. Keep the regular navigation remote in the previous field. Apple TV does not use ADB.",
-          "adb_navigation": "Normally leave off. When a regular Android TV Remote rejects a navigation command and ADB is configured, CHaRM can retry via ADB. Enable only if keys are ignored or unreliable. This is independent of using ADB just to launch Channels."
+          "adb_navigation": "Normally leave off. When a regular Android TV Remote rejects a navigation command and ADB is configured, CHaRM can retry via ADB. Enable only if keys are ignored or unreliable. This is independent of using ADB just to launch Channels.",
+          "interface_mode": "Auto: one TV opens its remote; multiple TVs start at the overview on phones. Single: open a remote first with a room switcher. Nested: always start on the whole-house overview.",
+          "household_favorites": "One Name|number per line, using your own Channels lineup. Initially suggested from existing rooms. TVs set to Use household favorites update automatically; custom TV lists are unaffected.",
+          "room_order": "Optional. Put room IDs (e.g. family_room, kitchen) one per line in display order. Rooms not listed appear alphabetically. Rename room references here if names change.",
+          "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in."
         }
       }
     },
@@ -143,7 +181,9 @@
       "alexa_echo_duplicate_selection": "The same Echo was selected more than once. Remove the duplicate selection.",
       "alexa_live_needs_echo": "Assign at least one Echo voice-event entity before enabling live Alexa control.",
       "cec_wake_needs_external_tv": "CEC cold wake requires an external Android TV streaming box and a separate physical TV entity.",
-      "invalid_quick_favorite": "Quick add needs both a station name and a valid, unused channel number. Check for duplicates in the Favorites list."
+      "invalid_quick_favorite": "Quick add needs both a station name and a valid, unused channel number. Check for duplicates in the Favorites list.",
+      "invalid_household": "Invalid household favorites or room ordering. Use valid Name|number favorites.",
+      "invalid_interface_mode": "Select Auto, Single, or Nested."
     }
   }
 }
