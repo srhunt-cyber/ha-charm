@@ -30,6 +30,7 @@ from .const import (
     FAVORITES_CUSTOM, FAVORITES_INHERIT, INTERFACE_AUTO, INTERFACE_MODES,
     CONF_HDMI_SETTLE_SECONDS,
     CONF_NAME,
+    CONF_ROOM_ICON,
     CONF_POWER_MODE,
     CONF_REMOTE_PROFILE,
     REMOTE_PROFILES,
@@ -122,6 +123,9 @@ def _schema(
 
     if show_name:
         required(CONF_NAME, selector.TextSelector(), "Living Room")
+    # Display-only: native Home Assistant icon picker, optional on existing
+    # and new rooms; panel uses a contextual icon when not specified.
+    optional(CONF_ROOM_ICON, selector.IconSelector())
     required(
         CONF_STREAMER_TYPE,
         selector.SelectSelector(selector.SelectSelectorConfig(
