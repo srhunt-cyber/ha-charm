@@ -36,7 +36,8 @@
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
           "alexa_live_enabled": "Enable live Alexa TV control in this room",
           "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV",
-          "favorites_mode": "Favorite channels for this TV"
+          "favorites_mode": "Favorite channels for this TV",
+          "room_icon": "Room icon (optional)"
         },
         "data_description": {
           "tv_entity": "Optional for a separate streaming box or Apple TV: choose the physical television's power/status media_player or remote. For a smart TV with built-in Channels, leave this empty; the streaming media player is itself the TV.",
@@ -61,7 +62,8 @@
           "tv_wake_via_streamer_cec": "External Android/Google TV streaming box with a separate TV only. For a TV that will not wake through its own Home Assistant integration, CHaRM pulses the streamer's remote OFF, waits two seconds, then ON to trigger HDMI-CEC wake. It waits up to 15 seconds for the TV to report on. Enable only after testing your specific TV, box and CEC chain; do not use for every LG or other brand by default.",
           "unavailable_is_off": "Only enable if this TV consistently becomes unavailable whenever switched off. A network outage can also cause unavailable, so verify it against the physical screen first.",
           "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers.",
-          "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in."
+          "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in.",
+          "room_icon": "Choose an icon for this TV's room card. Leave blank to use CHaRM's automatic icon based on the room name (for example, kitchen, bedroom, bar or TV)."
         }
       },
       "household": {
@@ -169,7 +171,8 @@
           "interface_mode": "CHaRM start screen",
           "household_favorites": "Household favorite channels (Name|number)",
           "room_order": "Television display order (room IDs, one per line)",
-          "favorites_mode": "Favorite channels for this TV"
+          "favorites_mode": "Favorite channels for this TV",
+          "room_icon": "Room icon (optional)"
         },
         "data_description": {
           "alexa_echo_events": "Optional. Select Alexa Devices event.*_voice_event entities, not Echo media_player entities. Each Echo can control only one room.",
@@ -197,7 +200,8 @@
           "interface_mode": "Auto: one TV opens its remote; multiple TVs start at the overview on phones. Single: open a remote first with a room switcher. Nested: always start on the whole-house overview.",
           "household_favorites": "One Name|number per line, using your own Channels lineup. Initially suggested from existing rooms. TVs set to Use household favorites update automatically; custom TV lists are unaffected.",
           "room_order": "Optional. Put room IDs (e.g. family_room, kitchen) one per line in display order. Rooms not listed appear alphabetically. Rename room references here if names change.",
-          "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in."
+          "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in.",
+          "room_icon": "Choose an icon for this TV's room card. Leave blank to use CHaRM's automatic icon based on the room name (for example, kitchen, bedroom, bar or TV)."
         },
         "sections": {
           "display_preferences": {
