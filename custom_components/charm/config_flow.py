@@ -120,7 +120,7 @@ def _schema(
         selector.SelectSelector(selector.SelectSelectorConfig(
             options=[
                 {"value": STREAMER_APPLE, "label": "Apple TV + television"},
-                {"value": STREAMER_ANDROID, "label": "Android / Google TV streaming box"},
+                {"value": STREAMER_ANDROID, "label": "Android / Google TV streaming device"},
                 {"value": STREAMER_INTEGRATED, "label": "Smart TV with built-in Android / Google TV"},
             ],
             mode=selector.SelectSelectorMode.DROPDOWN,
