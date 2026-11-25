@@ -21,6 +21,7 @@ from .const import (
     CONF_CEC_ONLY,
     CONF_DEFAULT_CHANNEL,
     CONF_FAVORITES,
+    CONF_FAVORITES_MODE,
     CONF_HDMI_SETTLE_SECONDS,
     CONF_NAME,
     CONF_POWER_MODE,
@@ -40,6 +41,7 @@ from .const import (
     STREAMER_ANDROID,
 )
 from .favorites import normalize_channel, parse_favorites
+from .household import effective_favorites, room_favorites_mode
 from .keymaps import translate
 from .power import observed_power, power_quality, resolved_power
 
@@ -101,7 +103,10 @@ class CharmRoom:
 
     @property
     def favorites(self) -> list[dict[str, str]]:
-        return parse_favorites(self.config.get(CONF_FAVORITES, ""))
+        # Resolve the shared favorites dynamically rather than copying them.
+        # Existing rooms default to custom so their old lists remain unchanged.
+        household = self.hass.data.get("charm", {}).get("household")
+        return effective_favorites(self.config, household)
 
     @property
     def observed(self) -> bool | None:
@@ -137,6 +142,7 @@ class CharmRoom:
             "audio_entity": self.config.get(CONF_AUDIO_ENTITY, ""),
             "android_adb_launcher": bool(self.config.get(CONF_ANDROID_ADB_MEDIA)),
             "channels_app_package": str(self.config.get("channels_app", "") or ""),
+            "favorites_mode": room_favorites_mode(self.config),
             # The panel may read a configured ADB *media_player* as a second
             # metadata source. An ADB remote has no media metadata and is
             # intentionally ignored by the UI. No additional polling or
