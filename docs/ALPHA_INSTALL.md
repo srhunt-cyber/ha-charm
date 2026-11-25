@@ -2,7 +2,7 @@
 
 CHaRM is an **unofficial Home Assistant custom integration** for controlling Channels DVR playback across Apple TV and Android TV / Google TV rooms. It is an **alpha**, so install it alongside your normal TV integrations and test one room before adding the rest.
 
-**Prerequisites:** An operating Home Assistant installation (tested against the 2026.11 family), Channels DVR and a working Channels app on your streaming device, and a paired Home Assistant device integration for that streamer. Make a backup before installing third-party components.
+**Prerequisites:** Home Assistant Core (tested against the 2026.11 family), a working Channels DVR and Channels app installed on each playback device, and **each TV/streamer/AVR already integrated into Home Assistant**. Back up HA first. Read the [full prerequisites checklist](PREREQUISITES.md), including the separate Android Debug Bridge launcher and the two Alexa integrations needed for voice routing. Alexa and ADB are **not** mandatory for dashboard-only Apple TV or other working setups.
 
 ## 1. Identify where Channels runs
 
@@ -17,7 +17,7 @@ CHaRM is an **unofficial Home Assistant custom integration** for controlling Cha
 
 ### Preview UI (development branch)
 
-If testing the **v0.2.0a18 mobile polish candidate**, use branch
+If testing the **v0.2.0a19 household + mobile preview**, use branch
 `feat/mobile-remote-polish` instead of `main`; it has not replaced the
 v0.2.0a17 Alpha release baseline. On a phone, CHaRM starts on the list of
 rooms; tap one to open its remote, then use **All rooms** to return.
@@ -27,6 +27,9 @@ channel right; transport keeps rewind/play/pause/forward together.
 The Android Channels app setup dropdown now offers stable and beta
 packages with a custom text value. Favorite editing continues to use
 the multiline Name|number field (not a generic channel picker).
+A new optional household config entry adds shared favorites, Auto/Single/Nested
+start-screen mode, one Alexa scene publisher, and room ordering. Existing
+TVs keep their individual favorites until you explicitly choose inheritance.
 
 ## 2. Install the integration
 
@@ -34,7 +37,12 @@ the multiline Name|number field (not a generic channel picker).
 2. Copy the entire `custom_components/charm/` folder into `/config/custom_components/charm/` on your Home Assistant machine. For upgrades, replace all files in this folder to avoid mixed versions.
 3. Restart **Home Assistant Core** (not the physical computer/VM).
 4. Open **Settings → Devices & services → Add integration** and choose **CHaRM**. If it doesn't appear, check that `manifest.json` exists in the target folder and inspect HA logs.
-5. Add your first room and open **CHaRM** in the Home Assistant sidebar.
+5. Select **Household settings** if you want global favorites, start-screen
+   choices, room order and a shared Alexa scene publisher. It is independent
+   of the TVs and can also be added after existing rooms. Create it only once.
+6. Select **Add television** to configure each room. Existing TV entries are
+   preserved when the household entry is created. Open **CHaRM** in the
+   Home Assistant sidebar.
 
 The GitHub repository is currently private: another tester must be granted GitHub access to download its files. This is a manual custom-integration installation; a public Marketplace listing is not assumed.
 
@@ -56,7 +64,8 @@ The configuration is organized by what each device **does**, not its brand:
 | Android Channels app package | Usually leave blank if defaults work; beta package is `com.getchannels.dvr.app.beta` |
 | ADB app launcher (optional) | A **separate** Android Debug Bridge integration entity if ordinary app launch fails |
 | HDMI-CEC cold TV wake (optional) | Only for **external Android boxes** when the TV's own HA power command cannot wake it and CEC wake has been tested |
-| Favorites | Editable multiline `Name|number` entries; new rooms may inherit suggestions from your other rooms |
+| Favorites mode (when Household exists) | **Use household favorites** (automatic inheritance) or **Custom for this TV** (independent list; empty means none). Existing TVs default to Custom. |
+| Favorites | Validated multiline `Name|number` entries; used for custom TV favorites, or configured centrally in CHaRM Household |
 
 The streamer can be a different device from the physical TV. A built-in Android/Google TV usually needs **no separate TV entity** and **no HDMI source**.
 
@@ -68,7 +77,7 @@ Try opening Channels from the CHaRM panel. Some Google Play versions block Andro
 
 Some TVs stop answering IP-control requests while powered off or appear `unavailable` to HA. **This is a device/power-settings behavior, not an LG-only limitation.** With an external Android/Google TV box, CHaRM can pulse that box's CEC power (OFF → 2 seconds → ON), then wait for the physical TV to report on. Use this only when verified to work and when normal power commands cannot wake your screen. Avoid enabling `unavailable = off` unless you have confirmed what the TV reports when off and when the network is down.
 
-### Favorite channels — dropdown or text
+### Favorite channels — household defaults or independent TV lists
 
 The Favorites multiline text remains the fastest way to paste a whole lineup:
 
@@ -77,9 +86,18 @@ PBS|11.1
 Sports Network|404
 ```
 
-Use the multiline editor to add or rename stations. New rooms can inherit a merged favorites list from rooms already configured; review it before saving. Each channel number must be unique within one room. The station-name dropdown from the previous alpha has been removed because it suggested names without knowing whether they existed in your DVR lineup.
+The multiline editor is the only station editor. **Without a household
+entry**, rooms keep their existing independent lists and new rooms can
+receive the old one-time suggested union. **With a household entry**, its
+shared list is suggested from the prior rooms when you first configure
+the household. New TVs default to **Use household favorites**, and any
+future household edit flows through automatically. Existing rooms remain
+**Custom** until you explicitly change each room. Empty **Custom** means
+hide favorites. Keep per-TV default Watch LIVE channel independent.
+The previous station-name dropdown was removed because channel names
+and numbers are different in every Channels DVR lineup.
 
-**There is no universal channel number mapping.** The names in the selector are examples, not channels automatically available on your DVR.
+**There is no universal channel number mapping.** Every number comes from your own Channels DVR lineup. The Android app-package selector offers Stable, Beta, or custom text; it is a different setting from channel favorites.
 
 ## 4. Verify the first room
 
@@ -90,13 +108,17 @@ Use the multiline editor to add or rename stations. New rooms can inherit a merg
 5. Check volume through the actual TV or AVR. Test physical remote HDMI-CEC switching if an AVR is involved.
 6. Check sidebar ON/OFF/app/program status. TiVo or other Android streamers may keep playing while their physical TV is off; this must not display as TV ON.
 7. Restart Home Assistant Core and confirm the room's configuration and last live channel persist.
-8. Add your next room; CHaRM should suggest the nonconflicting favorite union from rooms already configured.
+8. Add your next room. With Household configured, it defaults to inherited
+   favorites. Without Household, it offers the previous nonconflicting
+   one-time union from existing rooms. Test the Auto/Single/Nested appearance
+   setting in the household Configure form.
 
 ## 5. Reloading, upgrading and troubleshooting
 
 | Situation | Recommended action |
 | --- | --- |
-| Favorite edit or changing ADB/remote entities | Save CHaRM room Configure; the room reloads |
+| Edit household favorites, start-screen mode, Alexa scenes or room order | Settings → Devices & services → CHaRM → **CHaRM Household → Configure**; the household entry reloads. Existing TVs do not need re-creation. |
+| Favorite override, ADB launcher or remote entity | Save the TV's CHaRM Configure form; that TV entry reloads |
 | One room disconnected | Settings → Devices & services → CHaRM → room menu → Reload |
 | Installed a new CHaRM Python version | Replace the folder and restart Home Assistant Core |
 | Dashboard shows older buttons/text after upgrade | Hard refresh the browser (cached JavaScript) |
@@ -111,6 +133,22 @@ CHaRM is deliberately not a DVR setup wizard, device-pairing replacement or nati
 
 Please report: CHaRM version, HA Core version, streaming platform, actual HA integration names (Apple TV, Android TV Remote, Sony Bravia TV, Android Debug Bridge), whether Channels is built-in or runs on an HDMI streamer, and the observed error. Never share authentication tokens, device credentials or full public IP information.
 
-The independent [Channels Android MQTT companion](ANDROID_COMPANION.md) is optional; it contributes playback metadata and maintenance telemetry but is not needed for basic TV control.
+### Alexa voice prerequisites
+
+CHaRM's **tested source-aware Alexa feature needs two distinct integrations**:
+[Home Assistant Cloud / Nabu Casa's Alexa connection](https://www.home-assistant.io/cloud/alexa/)
+for exposing CHaRM scenes to Alexa, and
+[Alexa Devices](https://www.home-assistant.io/integrations/alexa_devices/)
+to provide the source Echo's `event.*_voice_event`. These do not replace
+each other. After enabling **Publish CHaRM Alexa scenes** in the Household
+entry, assign Alexa Devices voice-event entities per television, then
+explicitly enable live voice routing for each room. Expose the CHaRM
+scenes in Nabu Casa's Alexa settings and discover them in Alexa.
+CHaRM does **not** automatically create or guarantee all Alexa Routines.
+Neither Alexa integration is needed for normal dashboard operation.
+
+The independent [Channels Android MQTT companion](ANDROID_COMPANION.md)
+is optional; it contributes playback metadata and maintenance telemetry
+but is not needed for basic TV control.
 
 Unofficial community software, not affiliated with Channels DVR/Fancy Bits, Apple, Google, Sony, TiVo or Home Assistant.
