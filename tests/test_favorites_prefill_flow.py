@@ -16,7 +16,10 @@ ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "charm"
 
 def _source_functions():
     tree = ast.parse((ROOT / "config_flow.py").read_text())
-    function_names = ("_inherited_favorites", "_favorite_choices", "_apply_quick_favorite")
+    function_names = (
+        "_inherited_favorites", "_favorite_choices", "_apply_quick_favorite",
+        "_household_entry",
+    )
     functions = [
         next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
         for name in function_names
@@ -31,7 +34,7 @@ def _source_functions():
     )
     flow = next(
         n for n in cls_new.body
-        if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_step_user"
+        if isinstance(n, ast.AsyncFunctionDef) and n.name == "async_step_room"
     )
     options = next(
         n for n in cls_opts.body
@@ -60,6 +63,10 @@ def _source_functions():
         "CONF_CHANNELS_IP": "channels_ip",
         "CONF_CHANNELS_APP": "channels_app",
         "CONF_DEFAULT_CHANNEL": "default_channel",
+        "CONF_FAVORITES_MODE": "favorites_mode",
+        "FAVORITES_INHERIT": "inherit",
+        "FAVORITES_CUSTOM": "custom",
+        "is_household_entry": lambda entry: entry.data.get("entry_type") == "household",
         "slugify": lambda s: s.lower().replace(" ", "_"),
         "_validate": lambda data: {},
         "_validate_alexa_room_assignments": lambda *args: {},
@@ -74,6 +81,8 @@ def _source_functions():
         ], type_ignores=[],
     )
     exec(compile(ast.fix_missing_locations(mini), str(ROOT / "config_flow.py"), "exec"), scope)
+    # Existing tests exercise the TV form, not the new top-level menu.
+    scope["async_step_user"] = scope["async_step_room"]
     return scope
 
 
@@ -124,7 +133,7 @@ def test_new_room_favorites_prefill_from_all_existing_room_options():
         _entry("media", "CBS|2.1\nWGN|9.1"),
     ])
     data = asyncio.run(scope["async_step_user"](flow))
-    assert data["step"] == "user"
+    assert data["step"] == "room"
     assert data["defaults"]["favorites"] == (
         "CBS|2.1\nNBC|5.1\nFood Network|6102\nABC|7.1\nWGN|9.1"
     )
@@ -193,7 +202,7 @@ def test_invalid_quick_pair_is_not_saved_or_merged_into_existing_favorites():
         "favorites": "PBS|11.1",
         "quick_favorite_name": "Custom News",
     }))
-    assert data["step"] == "user"
+    assert data["step"] == "room"
     assert data["errors"] == {"base": "invalid_quick_favorite"}
     assert data["defaults"]["favorites"] == "PBS|11.1"
 
