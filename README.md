@@ -47,7 +47,7 @@ CHaRM adds one configurable room per television and one sidebar dashboard for th
 - Tune a **live** Channels DVR channel, with room-specific favorites, keypad and Watch LIVE.
 - Open the Channels Guide and, on external Android/Google TV streamers, open **Channels Home** separately from the system **Android Home**.
 - Show each room's ON/OFF/UNKNOWN state and available app, channel and program information. Long labels scroll inside the room list.
-- Pre-fill new room favorites from other CHaRM rooms. Bulk-edit `Name|channel` lines, or **quick-add** one channel by choosing a name from a dropdown or entering a custom name plus the actual channel number.
+- Pre-fill new room favorites from other CHaRM rooms and edit the validated `Name|number` multiline list directly. Station names and numbers come from the user's own Channels lineup.
 - Optionally route Alexa voice events to a room using the configured Alexa Devices entities; disabled until explicitly enabled.
 
 No copied remote-dashboard YAML is required.
@@ -82,7 +82,7 @@ The code is currently distributed through a private GitHub repository; invited c
 4. On Android/Google TV, supply the **IP address of the device running Channels**, *not* the Channels DVR server IP. The local Channels client API uses TCP port `57000`.
 5. If ordinary app launching fails, configure the separate **Android Debug Bridge (ADB)** integration and choose its launcher entity. ADB launches Channels; the regular Android TV Remote can still handle D-pad navigation.
 6. Configure the **CEC cold-wake workaround only for TVs that cannot be awakened through their HA TV entity** and where a streamer HDMI-CEC pulse is verified to work. This is not tied to LG, Sony or any particular TV brand.
-7. Enter favorites. Choose a station name or type a custom name in **Quick add**, enter its actual channel number, and save; or enter many `Name|number` lines in the multiline field. Example: `PBS|11.1`.
+7. Enter favorites as one `Name|number` pair per line in the multiline field (e.g. `PBS|11.1`). Existing rooms can seed an editable merged list for later rooms.
 
 Channel numbers depend on *your own* Channels DVR lineup. CHaRM does **not** assume or automatically download a standard set of channel numbers.
 
