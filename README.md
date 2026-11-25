@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a9 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a10 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -110,6 +110,35 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## Independent TV favorites, household-wide Alexa union (v0.2.0a10)
+
+Each room's native CHaRM dashboard displays **only its own configured
+favorites**. The single Alexa scene publisher gathers the **union of favorite
+names across all CHaRM rooms**, creating one household scene per name.
+This publisher is not a "master" TV or a source of channel numbers.
+
+If a favorite exists anywhere and has **the same channel number wherever
+configured**, the scene can tune that number from *any mapped Echo*, even in
+rooms where the favorite is not displayed. E.g. add
+`Food Network|6102` to Media Room only: Bar, Family Room, Guest and
+other rooms can still voice-tune 6102. CHaRM does not add Food Network
+to those other room dashboards.
+
+If the *same name* has **different channel numbers**, explicit room
+mappings take precedence. A room with no mapping has no safe universal
+fallback and CHaRM declines to guess. This avoids treating the scene
+publisher (Bar) as a privileged source of channel numbers.
+
+The old-script Alexa migration bridge (`charm.legacy_voice`) uses the
+same household fallback for aliases that have no historical channel
+number (such as Food Network). Existing aliases with a historical
+channel retain that fallback, with per-room overrides where configured.
+
+New scenes appear in Home Assistant when the publisher refreshes.
+Actual Alexa discovery still requires exposing those HA scenes
+through your Alexa/Home Assistant Cloud setup and syncing devices
+as needed. This feature doesn't rewrite Alexa Routines automatically.
 
 ## Apple TV warm-tune and remote usability refinements (v0.2.0a9)
 
