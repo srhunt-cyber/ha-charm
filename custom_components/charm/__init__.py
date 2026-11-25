@@ -27,6 +27,7 @@ from .const import (
     DOMAIN,
     PLATFORMS,
     SERVICE_GUIDE,
+    SERVICE_CHANNELS_HOME,
     SERVICE_LAUNCH_APP,
     SERVICE_MUTE,
     SERVICE_POWER_OFF,
@@ -95,6 +96,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             await room.async_watch()
         elif action == SERVICE_GUIDE:
             await room.async_guide()
+        elif action == SERVICE_CHANNELS_HOME:
+            await room.async_channels_home()
         elif action == SERVICE_LAUNCH_APP:
             await room.async_launch_app(call.data[ATTR_APP])
         elif action in (SERVICE_MUTE, SERVICE_VOLUME_UP, SERVICE_VOLUME_DOWN):
@@ -102,7 +105,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     for action in (
         SERVICE_POWER_ON, SERVICE_POWER_OFF, SERVICE_SEND_KEY,
-        SERVICE_TUNE, SERVICE_WATCH, SERVICE_GUIDE, SERVICE_LAUNCH_APP,
+        SERVICE_TUNE, SERVICE_WATCH, SERVICE_GUIDE,
+        SERVICE_CHANNELS_HOME, SERVICE_LAUNCH_APP,
         SERVICE_MUTE, SERVICE_VOLUME_UP, SERVICE_VOLUME_DOWN,
     ):
         if action == SERVICE_SEND_KEY:
