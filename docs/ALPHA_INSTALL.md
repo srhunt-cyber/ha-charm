@@ -15,6 +15,19 @@ CHaRM is an **unofficial Home Assistant custom integration** for controlling Cha
 
 **Do not confuse Google Cast with Android TV Remote.** A Chromecast *with Google TV* runs Android/Google TV apps. A Google Cast `media_player` is a casting endpoint and should not be the CHaRM playback player when the same device has an Android TV Remote entity. A cast-only Chromecast that cannot install Channels is not a supported playback streamer.
 
+### Preview UI (development branch)
+
+If testing the **v0.2.0a18 mobile polish candidate**, use branch
+`feat/mobile-remote-polish` instead of `main`; it has not replaced the
+v0.2.0a17 Alpha release baseline. On a phone, CHaRM starts on the list of
+rooms; tap one to open its remote, then use **All rooms** to return.
+The D-pad and keypad are under **Advanced remote**. Volume is left,
+channel right; transport keeps rewind/play/pause/forward together.
+
+The Android Channels app setup dropdown now offers stable and beta
+packages with a custom text value. Favorite editing continues to use
+the multiline Name|number field (not a generic channel picker).
+
 ## 2. Install the integration
 
 1. With access to the GitHub repository, download the tested alpha source from its main branch. For developer builds, use the separately identified development branch.
