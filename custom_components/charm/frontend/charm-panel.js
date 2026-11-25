@@ -19,6 +19,9 @@ class CharmHousePanel extends HTMLElement {
     // Mobile starts at the room-status list, then drills into controls.
     // Desktop always displays both the room rail and remote.
     this._mobileView = "rooms";
+    this._household = { interface_mode: "auto", configured: false };
+    this._navigationInitialized = false;
+    this._lastInterfaceMode = null;
     this._advancedOpen = false;
     this.shadowRoot.addEventListener("click", (event) => this._click(event));
     this.shadowRoot.addEventListener("change", (event) => this._change(event));
@@ -105,6 +108,22 @@ class CharmHousePanel extends HTMLElement {
     try {
       const result = await this._hass.callWS({ type: "charm/rooms" });
       this._rooms = result.rooms || [];
+      this._household = result.household || {
+        interface_mode: "auto", configured: false
+      };
+      const mode = ["auto", "single", "nested"].includes(
+        this._household.interface_mode
+      ) ? this._household.interface_mode : "auto";
+      // Apply household landing preference only on first load or when
+      // that preference changes, never on every three-second refresh.
+      // Otherwise periodic polling would throw the user out of a remote.
+      if (!this._navigationInitialized || mode !== this._lastInterfaceMode) {
+        this._mobileView = mode === "single" ||
+          (mode === "auto" && this._rooms.length <= 1)
+          ? "remote" : "rooms";
+        this._navigationInitialized = true;
+        this._lastInterfaceMode = mode;
+      }
       if (!this._rooms.some((room) => room.id === this._selected)) {
         this._selected = this._rooms[0]?.id || "";
         this._digits = "";
@@ -488,6 +507,24 @@ class CharmHousePanel extends HTMLElement {
         }
         .room-rail { position:sticky; top:16px; max-height:calc(100vh - 112px);
           overflow-y:auto; }
+        /* Single: remote first, room list on request. Nested: overview
+           first, then rail + remote. Auto: responsive default layout. */
+        .layout.mode-single.list-view,
+        .layout.mode-single.detail-view,
+        .layout.mode-nested.list-view { grid-template-columns:minmax(0,1fr); }
+        .layout.mode-single.list-view .remote-stage,
+        .layout.mode-nested.list-view .remote-stage { display:none; }
+        .layout.mode-single.detail-view .room-rail { display:none; }
+        .layout.mode-single.detail-view .mobile-back { display:inline-flex; }
+        .layout.mode-single.list-view .room-rail,
+        .layout.mode-nested.list-view .room-rail { position:static; max-height:none; }
+        .layout.mode-single.list-view .sidebar,
+        .layout.mode-nested.list-view .sidebar {
+          display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
+        }
+        .layout.mode-auto.one-room { grid-template-columns:minmax(0,1fr); }
+        .layout.mode-auto.one-room .room-rail { display:none; }
+
         .rail-head { display:flex; align-items:center; justify-content:space-between;
           gap:8px; margin-bottom:12px; padding:0 2px; }
         .rail-head strong { font-size:14px; }
@@ -626,6 +663,9 @@ class CharmHousePanel extends HTMLElement {
           .layout { display:block; }
           .layout.mobile-list .remote-stage { display:none; }
           .layout.mobile-detail .room-rail { display:none; }
+          .layout.mode-auto.one-room .room-rail { display:none; }
+          .layout.mode-single.list-view .sidebar,
+          .layout.mode-nested.list-view .sidebar { display:flex; flex-direction:column; }
           .room-rail { position:static; max-height:none; overflow:visible; }
           .rail-head { margin-bottom:10px; }
           .room { min-height:70px; }
@@ -669,7 +709,7 @@ class CharmHousePanel extends HTMLElement {
         </div>
       </header>
       ${this._error ? '<div class="error" role="alert">' + this._escape(this._error) + '</div>' : ""}
-      <div class="layout ${this._mobileView === "rooms" ? "mobile-list" : "mobile-detail"}">
+      <div class="layout ${this._mobileView === "rooms" ? "mobile-list list-view" : "mobile-detail detail-view"} mode-${this._household?.interface_mode || "auto"} ${this._rooms.length <= 1 ? "one-room" : ""}">
         <aside class="room-rail card" aria-label="Televisions">
           <div class="rail-head"><strong>Televisions</strong>
             <span>${this._rooms.length} rooms</span></div>
