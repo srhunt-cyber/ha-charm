@@ -267,7 +267,14 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
             mode == STREAMER_APPLE or not data.get(CONF_ANDROID_ADB_MEDIA)
         ):
             return {"base": "adb_navigation_needs_launcher"}
-        if data.get(CONF_CHANNELS_APP):
+        if data.get(CONF_CHANNELS_APP) and not (
+            mode == STREAMER_INTEGRATED
+            and remote_type == REMOTE_BRAVIA
+            and not data.get(CONF_ANDROID_ADB_MEDIA)
+        ):
+            # Sony Bravia native integration can use an installed app's
+            # friendly title rather than an Android package. If ADB is
+            # selected, enforce package syntax to prevent shell injection.
             normalize_android_package(data[CONF_CHANNELS_APP])
         if data.get(CONF_CHANNELS_IP):
             normalize_client_ip(data[CONF_CHANNELS_IP])
