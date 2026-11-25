@@ -7,7 +7,8 @@ let Panel;
 runInNewContext(source, {
   HTMLElement: class {
     attachShadow() {
-      return { addEventListener() {} };
+      this.shadowRoot = { addEventListener() {} };
+      return this.shadowRoot;
     }
   },
   customElements: {
