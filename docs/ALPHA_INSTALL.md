@@ -56,7 +56,7 @@ The configuration is organized by what each device **does**, not its brand:
 | Android Channels app package | Usually leave blank if defaults work; beta package is `com.getchannels.dvr.app.beta` |
 | ADB app launcher (optional) | A **separate** Android Debug Bridge integration entity if ordinary app launch fails |
 | HDMI-CEC cold TV wake (optional) | Only for **external Android boxes** when the TV's own HA power command cannot wake it and CEC wake has been tested |
-| Favorites | Bulk `Name|number` entries plus optional quick-add name selector/custom input + channel number |
+| Favorites | Editable multiline `Name|number` entries; new rooms may inherit suggestions from your other rooms |
 
 The streamer can be a different device from the physical TV. A built-in Android/Google TV usually needs **no separate TV entity** and **no HDMI source**.
 
@@ -77,7 +77,7 @@ PBS|11.1
 Sports Network|404
 ```
 
-You can also use **Quick add: choose a channel name or type your own**. The same control permits a preset station name or free text. Enter your **actual** channel number in the adjacent quick-add field and save. The resulting pair is stored in Favorites; the helper itself is not persisted. Existing rooms can supply a pre-filled list to new rooms. If a channel number is already present, edit the corresponding multiline entry instead of creating a duplicate.
+Use the multiline editor to add or rename stations. New rooms can inherit a merged favorites list from rooms already configured; review it before saving. Each channel number must be unique within one room. The station-name dropdown from the previous alpha has been removed because it suggested names without knowing whether they existed in your DVR lineup.
 
 **There is no universal channel number mapping.** The names in the selector are examples, not channels automatically available on your DVR.
 
