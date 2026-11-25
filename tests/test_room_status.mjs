@@ -113,6 +113,20 @@ function check(states, room) {
   assert.equal(check(states, room).detail, "Android Home");
 }
 {
+  const room = mkRoom("custom_box", "android_tv", true);
+  room.channels_app_package = "com.getchannels.dvr.custom";
+  const states = {
+    [room.streamer_media]: entity("playing", { app_name: "Channels" }),
+    [room.streamer_remote]: entity("on", {
+      current_activity: "com.getchannels.dvr.custom",
+    }),
+  };
+  assert.equal(check(states, room).detail, "Channels");
+  states[room.streamer_remote].attributes.current_activity =
+    "com.google.android.tvlauncher";
+  assert.equal(check(states, room).detail, "Android Home");
+}
+{
   const panel = new Panel();
   const slow = {
     parentElement: { clientWidth: 100 },
