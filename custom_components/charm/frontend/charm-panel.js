@@ -560,7 +560,8 @@ class CharmHousePanel extends HTMLElement {
         .level-stack .control { min-height:59px; text-align:left; padding-left:17px; }
         .utility-grid,.advanced-actions { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:12px; }
         .utility-grid .control { min-height:54px; }
-        .watch-grid { grid-template-columns:1fr; margin-top:12px; }
+        .watch-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:12px; }
+        .watch-grid .control { min-height:52px; }
         .app-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
         .app-tile { display:flex; min-height:105px; padding:13px; min-width:0;
           flex-direction:column; align-items:center; justify-content:center; gap:12px;
@@ -731,6 +732,7 @@ class CharmHousePanel extends HTMLElement {
             <div class="watch-grid">
               ${this._button("▶  WATCH LIVE","watch","","primary",
                 isAndroidNoApi||!(room.last_channel||room.default_channel))}
+              ${this._button("⌂  Channels Home","channels_home","","",busy||isAndroidNoApi)}
             </div>
 
             <h3 class="section-label">Favorite channels</h3>
