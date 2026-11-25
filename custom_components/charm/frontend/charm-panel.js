@@ -175,20 +175,30 @@ class CharmHousePanel extends HTMLElement {
     const media = states[room.streamer_media];
     const remote = states[room.streamer_remote];
     const attrs = media?.attributes || {};
+    const adbEntity = room.android_adb_media_entity || "";
+    const adbMedia = adbEntity.startsWith("media_player.") ? states[adbEntity] : null;
+    const adbAttrs = adbMedia?.attributes || {};
     const activity = this._firstText(remote?.attributes, "current_activity");
-    const appId = this._firstText(attrs, "app_id");
-    const appName = this._firstText(attrs, "app_name", "source");
+    const appId = this._firstText(adbAttrs, "app_id") ||
+      this._firstText(attrs, "app_id");
+    const appName = this._firstText(adbAttrs, "app_name", "source") ||
+      this._firstText(attrs, "app_name", "source");
     // Prefer explicit Android foreground activity over stale app metadata.
+    // ADB media_player (if configured) supplements standard remote metadata.
     const isApple = room.type === "apple_tv";
     const foreground = !isApple && activity ? activity : (appName || appId);
-    const app = this._appLabel(foreground) ||
-      this._appLabel(appName) || this._appLabel(appId);
-    const channels = app === "Channels" ||
-      (!activity && appId.startsWith("com.getchannels.dvr"));
+    const app = !isApple && activity
+      ? (this._appLabel(activity) || "Android app")
+      : (this._appLabel(foreground) ||
+        this._appLabel(appName) || this._appLabel(appId));
+    const channels = app === "Channels";
     const mediaTitle = this._firstText(
       attrs, "media_title", "media_series_title", "media_channel"
+    ) || this._firstText(
+      adbAttrs, "media_title", "media_series_title", "media_channel"
     );
-    const artist = this._firstText(attrs, "media_artist");
+    const artist = this._firstText(attrs, "media_artist") ||
+      this._firstText(adbAttrs, "media_artist");
 
     if (app === "Android Home") return { power, detail: "Android Home" };
     if (channels) {
