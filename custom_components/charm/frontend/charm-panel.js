@@ -565,6 +565,7 @@ class CharmHousePanel extends HTMLElement {
         .level-stack { display:grid; gap:8px; }
         .level-stack .control { min-height:59px; text-align:left; padding-left:17px; }
         .utility-grid,.advanced-actions { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:12px; }
+        .advanced-actions { grid-template-columns:1fr; }
         .utility-grid .control { min-height:54px; }
         .watch-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:12px; }
         .watch-grid .control { min-height:52px; }
@@ -637,6 +638,7 @@ class CharmHousePanel extends HTMLElement {
           .transport .control { min-height:61px; padding:9px 3px; }
           .app-tile { min-height:100px; }
           .advanced-grid { grid-template-columns:1fr; }
+          .advanced-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
           .navigation { max-width:280px; }
           .level-stack .control { padding-left:13px; }
         }
