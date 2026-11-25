@@ -29,3 +29,5 @@ jobs:
         run: python -m pytest -q tests
       - name: JavaScript syntax
         run: node --check custom_components/charm/frontend/charm-panel.js
+      - name: Sidebar status and scrolling behavior
+        run: node tests/test_room_status.mjs
