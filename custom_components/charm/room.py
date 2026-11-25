@@ -33,6 +33,7 @@ from .const import (
     CONF_TV_ENTITY,
     CONF_TV_SOURCE,
     CONF_UNAVAILABLE_IS_OFF,
+    CONF_TV_WAKE_VIA_STREAMER_CEC,
     POWER_HYBRID,
     STREAMER_APPLE,
     STREAMER_ANDROID,
@@ -221,9 +222,51 @@ class CharmRoom:
             self.notify()
             return
 
-        await self._tv_action("turn_on")
-        await self.call_optional("remote", "turn_on", self.config[CONF_STREAMER_REMOTE])
-        await self.call_optional("media_player", "turn_on", self.config[CONF_STREAMER_MEDIA])
+        # Some LG webOS televisions cannot be woken through the direct HA
+        # media_player when powered fully off (it reports unavailable).
+        # The household's proven Kitchen workaround powers the TiVo off,
+        # waits two seconds, then powers the TiVo back on: HDMI-CEC wakes
+        # the LG. Keep this explicitly opt-in so other TV rooms never pulse
+        # their streamers during an ordinary power-on.
+        via_cec = (
+            self.streamer_type == STREAMER_ANDROID
+            and bool(self.config.get(CONF_TV_WAKE_VIA_STREAMER_CEC, False))
+            and self.observed is not True
+        )
+        if via_cec:
+            remote = self.config[CONF_STREAMER_REMOTE]
+            if not self.tv_entity:
+                raise HomeAssistantError(
+                    f"{self.name}: CEC wake requires a separate TV status entity"
+                )
+            _LOGGER.info(
+                "CHaRM %s: waking cold TV using streaming-box HDMI-CEC "
+                "off/wait/on sequence", self.room_id,
+            )
+            await self.call_required("remote", "turn_off", remote)
+            await asyncio.sleep(2)
+            await self.call_required("remote", "turn_on", remote)
+            # The old Kitchen flow allowed up to 15s for the LG to wake.
+            # Observe actual TV state: the TiVo action being accepted alone
+            # is not proof that the screen came on.
+            for attempt in range(15):
+                if self.observed is True:
+                    break
+                await asyncio.sleep(1)
+            else:
+                # We do not claim successful power-on when the physical TV
+                # still reports off/unavailable after a complete CEC pulse.
+                self.inferred_on = None
+                self.notify()
+                raise HomeAssistantError(
+                    f"{self.name}: streaming-box HDMI-CEC wake was sent, "
+                    "but the television did not report on within 15s. "
+                    "Check CEC and whether the TV actually woke."
+                )
+        else:
+            await self._tv_action("turn_on")
+            await self.call_optional("remote", "turn_on", self.config[CONF_STREAMER_REMOTE])
+            await self.call_optional("media_player", "turn_on", self.config[CONF_STREAMER_MEDIA])
         source = str(self.config.get(CONF_TV_SOURCE, "")).strip()
         if source and self.tv_entity and self.tv_entity.startswith("media_player."):
             await self.call_optional("media_player", "select_source", self.tv_entity, source=source)
