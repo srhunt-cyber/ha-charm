@@ -23,7 +23,15 @@ class CharmHousePanel extends HTMLElement {
     this._navigationInitialized = false;
     this._lastInterfaceMode = null;
     this._advancedOpen = false;
-    this.shadowRoot.addEventListener("click", (event) => this._click(event));
+    this._roomReadFailureAt = null;
+    this._lastMarkup = null;
+    this._interacting = false;
+    this._resume = () => { if (!document.hidden) this._loadRooms(); };
+    this.shadowRoot.addEventListener("pointerdown", () => { this._interacting = true; });
+    for (const type of ["pointerup", "pointercancel"]) {
+      this.shadowRoot.addEventListener(type, () => { this._interacting = false; });
+    }
+    this.shadowRoot.addEventListener("click", (event) => { this._interacting = false; this._click(event); });
     this.shadowRoot.addEventListener("change", (event) => this._change(event));
     this.shadowRoot.addEventListener("input", (event) => this._input(event));
     this.shadowRoot.addEventListener("keydown", (event) => {
@@ -46,12 +54,16 @@ class CharmHousePanel extends HTMLElement {
   set panel(value) { this._panel = value; }
 
   connectedCallback() {
+    document.addEventListener("visibilitychange", this._resume);
+    window.addEventListener("pageshow", this._resume);
     this._render();
     this._loadRooms();
     this._timer = setInterval(() => this._loadRooms(), 3000);
   }
 
   disconnectedCallback() {
+    document.removeEventListener("visibilitychange", this._resume);
+    window.removeEventListener("pageshow", this._resume);
     clearInterval(this._timer);
     this._timer = null;
     this._clearKeypadTimer();
@@ -103,7 +115,7 @@ class CharmHousePanel extends HTMLElement {
   }
 
   async _loadRooms() {
-    if (!this._hass || this._loading) return;
+    if (!this._hass || this._loading || document.hidden) return;
     this._loading = true;
     try {
       const result = await this._hass.callWS({ type: "charm/rooms" });
@@ -129,9 +141,10 @@ class CharmHousePanel extends HTMLElement {
         this._digits = "";
       }
       // Preserve command failures so polling does not immediately hide them.
-      if (this._error.startsWith("Unable to read CHaRM rooms: ")) this._error = "";
+      this._roomReadFailureAt = null;
     } catch (error) {
-      this._error = "Unable to read CHaRM rooms: " + (error.message || error);
+      if (this._roomReadFailureAt === null) this._roomReadFailureAt = Date.now();
+      console.debug("CHaRM room refresh failed", error);
     } finally {
       this._loading = false;
       // Don't drop keyboard focus while a user types a channel number.
@@ -295,11 +308,11 @@ class CharmHousePanel extends HTMLElement {
     }
   }
 
-  _button(label, action, value = "", extraClass = "", disabled = false) {
+  _button(label, action, value = "", extraClass = "", disabled = false, icon = "") {
     return '<button type="button" class="control ' + extraClass +
       '" data-action="' + this._escape(action) +
       '" data-value="' + this._escape(value) +
-      '"' + (disabled ? " disabled" : "") + ">" + this._escape(label) + "</button>";
+      '"' + (disabled ? " disabled" : "") + ">" + (icon ? '<ha-icon aria-hidden="true" icon="' + this._escape(icon) + '"></ha-icon>' : "") + '<span>' + this._escape(label) + "</span></button>";
   }
 
   async _send(action, values = {}) {
@@ -431,16 +444,16 @@ class CharmHousePanel extends HTMLElement {
       (fav) => this._button(fav.name + " · " + fav.number, "tune", fav.number, "favorite", isAndroidNoApi)
     ).join("") || "";
     const keys = [
-      ["↑", "up", "dpad-up"], ["←", "left", "dpad-left"],
-      ["OK", "select", "dpad-ok"], ["→", "right", "dpad-right"],
-      ["↓", "down", "dpad-down"], ["Back", "back", "dpad-back"],
-      [isExternalAndroid ? "CH Home" : "Home", isExternalAndroid ? "channels_home" : "home", "dpad-home"],
-    ].map(([label, key, position]) => (
-      key === "channels_home"
-        ? this._button(label, "channels_home", "", position, isAndroidNoApi)
-        : this._button(label, "key", key, position)
-    )).join("");
-
+      ["Back", "back", "dpad-back", "mdi:arrow-u-left-top"],
+      ["Up", "up", "dpad-up", "mdi:chevron-up"],
+      [isExternalAndroid ? "Android Home" : "Home", "home", "dpad-home", "mdi:home"],
+      ["Left", "left", "dpad-left", "mdi:chevron-left"],
+      ["Select", "select", "dpad-ok", "mdi:check-circle-outline"],
+      ["Right", "right", "dpad-right", "mdi:chevron-right"],
+      ["Down", "down", "dpad-down", "mdi:chevron-down"],
+    ].map(([label, key, position, icon]) =>
+      this._button(label, "key", key, position, false, icon)
+    ).join("");
     const numberButtons = ["1","2","3","4","5","6","7","8","9",".","0","⌫"]
       .map((digit) => digit === "⌫"
         ? this._button("⌫", "backspace")
@@ -469,25 +482,27 @@ class CharmHousePanel extends HTMLElement {
         '</span></span></span></span></button>';
     }).join("");
 
-    const channelStatus = room && room.tune_status !== "idle"
-      ? '<div class="hint">' + this._escape(room.tune_detail || room.tune_status) + "</div>" : "";
+    const channelStatus = room && ["tuning", "error"].includes(room.tune_status)
+      ? '<div class="hint" role="status">' + this._escape(room.tune_status === "tuning" ? "Tuning live channel…" : room.tune_detail || "Unable to tune") + "</div>" : "";
 
     const currentStatus = room ? this._roomStatus(room) : null;
     const platformLabel = room?.type === "apple_tv" ? "Apple TV"
       : room?.type === "integrated_android_tv"
         ? "Built-in Android / Google TV" : "Android / Google TV";
-    const featuredApps = sources.filter((name) =>
-      /^(netflix|prime video|amazon prime video)$/i.test(name)
-    ).slice(0, 2);
+    const featuredApps = [
+      { match: /^netflix$/i, label: "NETFLIX", brand: "netflix" },
+      { match: /^(prime video|amazon prime video)$/i, label: "Prime Video", brand: "prime" },
+      { match: /^(apple tv\\+?|tv)$/i, label: "Apple TV", brand: "apple" },
+    ].map(app => ({ ...app, name: sources.find(name => app.match.test(name.trim())) }))
+      .filter(app => app.name);
     const featuredTiles = room?.type === "apple_tv"
-      ? featuredApps.map((name) =>
+      ? featuredApps.map(app =>
           '<button type="button" class="app-tile" data-action="app" data-value="' +
-          this._escape(name) + '" aria-label="Open ' + this._escape(name) + '">' +
-          '<span class="app-brand ' + (/netflix/i.test(name) ? "netflix" : "prime") + '">' +
-          this._escape(name) + '</span><span class="app-caption">' +
-          this._escape(name) + '</span></button>'
+          this._escape(app.name) + '" aria-label="Open ' + this._escape(app.name) + '">' +
+          '<span class="app-brand ' + app.brand + '">' +
+          this._escape(app.label) + '</span></button>'
         ).join("")
-      : this._button("▶  Open Channels", "app", "Channels", "open-channels");
+      : this._button("Open Channels", "app", "Channels", "open-channels");
     const appPicker = room?.type === "apple_tv" && sources.length
       ? '<button type="button" class="control app-toggle" data-action="apps-toggle" aria-expanded="' +
         this._appsOpen + '">' + (this._appsOpen ? "Hide" : "Browse") +
@@ -500,7 +515,7 @@ class CharmHousePanel extends HTMLElement {
           : "")
       : "";
     const oldAppScroll = this.shadowRoot.querySelector("[data-app-list]")?.scrollTop || 0;
-    this.shadowRoot.innerHTML = `
+    const markup = `
       <style>
         :host {
           display:block; min-height:100%; padding:18px; box-sizing:border-box;
@@ -756,6 +771,30 @@ class CharmHousePanel extends HTMLElement {
           .room-now-text.scrolling { animation:none; }
           .control,.app-tile { transition:none; }
         }
+        /* Compact, consistent touch targets. Native click preserves scroll gestures. */
+        .control { min-height:44px; padding:8px; }
+        .control ha-icon { --mdc-icon-size:22px; color:var(--primary-color,#039be5); margin-right:6px; }
+        .control.primary ha-icon { color:white; }
+        .power-grid,.transport,.utility-grid,.watch-grid,.app-tiles,.level-grid { gap:8px; }
+        .power-grid .control,.level-stack .control,.utility-grid .control { min-height:46px; }
+        .transport .control { min-height:44px; padding:6px; }
+        .level-stack .control { padding-left:10px; }
+        .app-tiles { grid-template-columns:repeat(3,minmax(0,1fr)); }
+        .app-tile { min-height:52px; padding:6px; }
+        .app-tile .app-brand { font-size:clamp(12px,3.6vw,16px); text-align:center; overflow-wrap:anywhere; }
+        .app-brand.apple { color:var(--primary-text-color); }
+        .section-label { margin:16px 0 8px; }
+        .navigation { grid-template-areas:"back up home" "left ok right" "guide down live"; max-width:none; gap:8px; }
+        .navigation .control { min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:12px; gap:2px; padding:4px; border-radius:13px; }
+        .navigation .control ha-icon { margin:0; }
+        .dpad-guide { grid-area:guide; } .dpad-live { grid-area:live; }
+        .advanced-grid { grid-template-columns:minmax(0,1fr); }
+        .layout.mode-auto.list-view .sidebar { grid-auto-rows:146px; }
+        @media (max-width:780px) {
+          :host { padding:12px; padding-top:max(12px,env(safe-area-inset-top)); padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+          .remote-stage { padding:12px; }
+          .layout.mode-single.list-view .room,.layout.mode-nested.list-view .room { height:96px; min-height:96px; }
+        }
       </style>
       <header>
         <button type="button" class="control header-menu" data-action="menu"
@@ -772,6 +811,7 @@ class CharmHousePanel extends HTMLElement {
           </button>
         </div>
       </header>
+      ${this._roomReadFailureAt !== null && Date.now() - this._roomReadFailureAt >= 5000 ? '<div class="hint" role="status">Reconnecting to Home Assistant…</div>' : ""}
       ${this._error ? '<div class="error" role="alert">' + this._escape(this._error) + '</div>' : ""}
       <div class="layout ${this._mobileView === "rooms" ? "mobile-list list-view" : "mobile-detail detail-view"} mode-${this._household?.interface_mode || "auto"} ${this._rooms.length <= 1 ? "one-room" : ""}">
         <aside class="room-rail card" aria-label="Televisions">
@@ -828,26 +868,27 @@ class CharmHousePanel extends HTMLElement {
               <div class="level-col">
                 <div class="level-label">VOLUME</div>
                 <div class="level-stack" role="group" aria-label="Volume controls">
-                  ${this._button("🔊  VOL +","volume_up")}
-                  ${this._button("🔉  VOL −","volume_down")}
+                  ${this._button("VOL +","volume_up","", "", false, "mdi:volume-plus")}
+                  ${this._button("VOL −","volume_down","", "", false, "mdi:volume-minus")}
                 </div>
               </div>
               <div class="level-col">
                 <div class="level-label">CHANNEL</div>
                 <div class="level-stack" role="group" aria-label="Channel controls">
-                  ${this._button("▣  CH +","key","channel_up")}
-                  ${this._button("▣  CH −","key","channel_down")}
+                  ${this._button("CH +","key","channel_up", "", false, "mdi:chevron-up-box-outline")}
+                  ${this._button("CH −","key","channel_down", "", false, "mdi:chevron-down-box-outline")}
                 </div>
               </div>
             </div>
             <div class="utility-grid">
-              ${this._button("🔇  MUTE","mute")}
-              ${this._button("▤  OPEN GUIDE","guide","","",busy||isAndroidNoApi)}
+              ${this._button("Mute","mute","","",false,"mdi:volume-mute")}
+              ${this._button("Channels Home","channels_home","","",busy||isAndroidNoApi,"mdi:home-outline")}
             </div>
-            <div class="watch-grid">
-              ${this._button("▶  WATCH LIVE","watch","","primary",
-                isAndroidNoApi||!(room.last_channel||room.default_channel))}
-              ${this._button("⌂  Channels Home","channels_home","","",busy||isAndroidNoApi)}
+            <h3 class="section-label">Navigation</h3>
+            <div class="navigation" role="group" aria-label="Directional navigation">
+              ${keys}
+              ${this._button("Guide","guide","","dpad-guide",busy||isAndroidNoApi,"mdi:television-guide")}
+              ${this._button("Watch Live","watch","","dpad-live",isAndroidNoApi||!(room.last_channel||room.default_channel),"mdi:television-play")}
             </div>
 
             <h3 class="section-label">Favorite channels</h3>
@@ -858,27 +899,13 @@ class CharmHousePanel extends HTMLElement {
 
             <div class="advanced-actions">
               <button type="button" class="control" data-action="advanced-toggle"
-                aria-expanded="${this._advancedOpen}">${this._advancedOpen ? "▴  Hide" : "▦  Advanced"} remote</button>
+                aria-expanded="${this._advancedOpen}">${this._advancedOpen ? "▴ Hide" : "▦ Show"} numeric keypad</button>
               <button type="button" class="control mobile-room-button"
                 data-action="rooms-back">▦  Select room</button>
             </div>
             ${this._advancedOpen ? `
               <div class="advanced-panel">
                 <div class="advanced-grid">
-                  <div>
-                    <h3 class="section-label">Navigation</h3>
-                    <div class="navigation" role="group" aria-label="Directional navigation">
-                      ${keys}
-                    </div>
-                    ${isExternalAndroid ? `
-                      <div class="android-home-row">
-                        ${this._button("○ Android Home","key","home")}
-                        <div class="hint">CH Home opens Channels Library; Android Home opens the device launcher.</div>
-                      </div>` : ""}
-                    <div class="watch-grid">
-                      ${this._button("Play / Pause","key","play_pause")}
-                    </div>
-                  </div>
                   <div>
                     <h3 class="section-label">Numeric keypad</h3>
                     <input class="field" data-channel-input aria-label="Channel number"
@@ -900,6 +927,9 @@ class CharmHousePanel extends HTMLElement {
         </section>
       </div>
     `;
+    if (markup === this._lastMarkup || this._interacting) return;
+    this._lastMarkup = markup;
+    this.shadowRoot.innerHTML = markup;
     const appList = this.shadowRoot.querySelector("[data-app-list]");
     if (appList) appList.scrollTop = oldAppScroll;
     this._setupStatusTickers();

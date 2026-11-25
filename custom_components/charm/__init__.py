@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from pathlib import Path
@@ -43,6 +44,8 @@ from .favorites import normalize_channel
 from .household import is_household_entry
 from .keymaps import KEYS
 from .room import CharmRoom
+
+PANEL_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
 from .websocket import ws_rooms
 
 _LOGGER = logging.getLogger(__name__)
@@ -196,7 +199,7 @@ async def _register_panel(hass: HomeAssistant) -> None:
             frontend_url_path="charm",
             sidebar_title="CHaRM",
             sidebar_icon="mdi:remote-tv",
-            module_url="/charm_static/charm-panel.js",
+            module_url=f"/charm_static/charm-panel.js?v={PANEL_VERSION}",
             embed_iframe=False,
             require_admin=False,
         )
