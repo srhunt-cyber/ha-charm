@@ -24,6 +24,9 @@ from .const import (
     CHANNELS_SCHEMES,
     CONF_DEFAULT_CHANNEL,
     CONF_FAVORITES,
+    CONF_FAVORITES_MODE, CONF_ENTRY_TYPE, ENTRY_HOUSEHOLD,
+    CONF_HOUSEHOLD_FAVORITES, CONF_INTERFACE_MODE, CONF_ROOM_ORDER,
+    FAVORITES_CUSTOM, FAVORITES_INHERIT, INTERFACE_AUTO, INTERFACE_MODES,
     CONF_HDMI_SETTLE_SECONDS,
     CONF_NAME,
     CONF_POWER_MODE,
@@ -53,6 +56,7 @@ from .favorites import (
 )
 from .android_package import normalize_android_package
 from .alexa_echo_mapping import validate_echo_assignments
+from .household import household_defaults, is_household_entry, room_order_ids
 
 
 # Form-only helpers. They are deliberately NOT persisted as room settings.
@@ -98,6 +102,7 @@ def _apply_quick_favorite(user_input: dict[str, Any]) -> dict[str, Any]:
 def _schema(
     defaults: dict[str, Any] | None = None, *, show_name: bool = True,
     favorite_choices: list[str] | None = None,
+    household_configured: bool = False, new_room: bool = False,
 ) -> vol.Schema:
     values = defaults or {}
     fields: dict[Any, Any] = {}
@@ -155,7 +160,10 @@ def _schema(
         selector.EntitySelectorConfig(domain=["remote", "media_player"])
     ))
     required(CONF_ADB_NAVIGATION, bool, False)
-    required(CONF_ALEXA_SCENES, bool, False)
+    # Legacy per-room publisher remains visible only until household settings
+    # are created. After migration, household owns the global scene catalog.
+    if not household_configured:
+        required(CONF_ALEXA_SCENES, bool, False)
     required(CONF_ALEXA_LIVE_ENABLED, bool, False)
     # Select actual Alexa Devices VOICE EVENT entities, not the Echo media
     # player; multiple source Echos may intentionally target one TV.
@@ -221,6 +229,17 @@ def _schema(
         "channels",
     )
     optional(CONF_DEFAULT_CHANNEL, selector.TextSelector())
+    if household_configured:
+        required(
+            CONF_FAVORITES_MODE,
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[
+                    {"value": FAVORITES_INHERIT, "label": "Use household favorites"},
+                    {"value": FAVORITES_CUSTOM, "label": "Use my own favorites for this TV"},
+                ], mode=selector.SelectSelectorMode.DROPDOWN,
+            )),
+            FAVORITES_INHERIT if new_room else FAVORITES_CUSTOM,
+        )
     optional(CONF_FAVORITES, selector.TextSelector(
         selector.TextSelectorConfig(multiline=True)
     ))
@@ -229,6 +248,51 @@ def _schema(
     # picker: station names and numbers depend on each household lineup.
     return vol.Schema(fields)
 
+
+
+def _household_entry(entries: list[Any]) -> Any | None:
+    return next((entry for entry in entries if is_household_entry(entry)), None)
+
+
+def _schema_household(
+    values: dict[str, Any] | None = None,
+) -> vol.Schema:
+    current = {**household_defaults(), **(values or {})}
+    return vol.Schema({
+        vol.Required(
+            CONF_INTERFACE_MODE, description={"suggested_value": current[CONF_INTERFACE_MODE]}
+        ): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[
+                {"value": "auto", "label": "Auto: one TV opens its remote; multiple TVs show overview"},
+                {"value": "single", "label": "Single: open one remote, switch TVs when needed"},
+                {"value": "nested", "label": "Nested: always start with the household TV overview"},
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )),
+        vol.Optional(
+            CONF_HOUSEHOLD_FAVORITES,
+            description={"suggested_value": current.get(CONF_HOUSEHOLD_FAVORITES, "")},
+        ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+        vol.Required(
+            CONF_ALEXA_SCENES, description={"suggested_value": current.get(CONF_ALEXA_SCENES, False)}
+        ): bool,
+        vol.Optional(
+            CONF_ROOM_ORDER, description={"suggested_value": current.get(CONF_ROOM_ORDER, "")},
+        ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+    })
+
+
+def _validate_household(data: dict[str, Any]) -> dict[str, str]:
+    try:
+        if data.get(CONF_INTERFACE_MODE, INTERFACE_AUTO) not in INTERFACE_MODES:
+            return {"base": "invalid_interface_mode"}
+        parse_favorites(data.get(CONF_HOUSEHOLD_FAVORITES, ""))
+        # The room-order field is a list of room slug IDs. Unknown rooms
+        # are harmless, because they may be added later.
+        room_order_ids(data.get(CONF_ROOM_ORDER, ""))
+    except (ValueError, TypeError):
+        return {"base": "invalid_household"}
+    return {}
 
 
 def _inherited_favorites(entries: list[Any]) -> str:
@@ -324,6 +388,47 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
+        # Keep legacy callers submitting room data to "user" compatible.
+        if user_input is not None:
+            return await self.async_step_room(user_input)
+        return self.async_show_menu(
+            step_id="user", menu_options=["room", "household"]
+        )
+
+    async def async_step_household(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        entries = self._async_current_entries()
+        if _household_entry(entries) is not None:
+            return self.async_abort(reason="household_already_configured")
+        defaults = household_defaults()
+        defaults[CONF_HOUSEHOLD_FAVORITES] = _inherited_favorites(entries)
+        defaults[CONF_ALEXA_SCENES] = any(
+            {**entry.data, **entry.options}.get(CONF_ALEXA_SCENES, False)
+            for entry in entries if not is_household_entry(entry)
+        )
+        defaults[CONF_ROOM_ORDER] = "\\n".join(
+            slugify(str(entry.data.get(CONF_NAME, ""))) for entry in entries
+            if not is_household_entry(entry)
+        )
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _validate_household(user_input)
+            if not errors:
+                await self.async_set_unique_id("charm_household")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title="CHaRM Household",
+                    data={**user_input, CONF_ENTRY_TYPE: ENTRY_HOUSEHOLD},
+                )
+        return self.async_show_form(
+            step_id="household",
+            data_schema=_schema_household(user_input or defaults), errors=errors,
+        )
+
+    async def async_step_room(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             name = user_input[CONF_NAME].strip()
@@ -343,10 +448,11 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 for entry in self._async_current_entries()
             ):
                 errors = {"base": "already_configured"}
-            if not errors and user_input.get(CONF_ALEXA_SCENES, False) and any(
+            if (not errors and _household_entry(self._async_current_entries()) is None
+                    and user_input.get(CONF_ALEXA_SCENES, False) and any(
                 {**entry.data, **entry.options}.get(CONF_ALEXA_SCENES, False)
                 for entry in self._async_current_entries()
-            ):
+            )):
                 errors = {"base": "alexa_publisher_exists"}
             if not errors:
                 errors = _validate_alexa_room_assignments(
@@ -361,13 +467,20 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # as EDITABLE defaults. Never override a user's submitted list when
         # this form is re-rendered after a validation error.
         defaults = user_input
+        household_active = _household_entry(self._async_current_entries()) is not None
         if defaults is None:
-            inherited = _inherited_favorites(self._async_current_entries())
-            defaults = {CONF_FAVORITES: inherited} if inherited else None
+            if household_active:
+                defaults = {CONF_FAVORITES_MODE: FAVORITES_INHERIT}
+            else:
+                inherited = _inherited_favorites(self._async_current_entries())
+                defaults = {CONF_FAVORITES: inherited} if inherited else None
         return self.async_show_form(
-            step_id="user",
+            step_id="room",
             data_schema=_schema(
-                defaults, favorite_choices=_favorite_choices(self._async_current_entries())
+                defaults,
+                favorite_choices=_favorite_choices(self._async_current_entries()),
+                household_configured=household_active,
+                new_room=True,
             ),
             errors=errors,
         )
@@ -377,7 +490,9 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
-        return CharmOptionsFlow()
+        return CharmHouseholdOptionsFlow() if is_household_entry(
+            config_entry
+        ) else CharmOptionsFlow()
 
 
 class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
@@ -387,6 +502,11 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         existing = {**self.config_entry.data, **self.config_entry.options}
+        household_active = _household_entry(
+            self.hass.config_entries.async_entries(DOMAIN)
+        ) is not None
+        if household_active:
+            existing.setdefault(CONF_FAVORITES_MODE, FAVORITES_CUSTOM)
         if user_input is not None:
             try:
                 persisted = _apply_quick_favorite(user_input)
@@ -423,7 +543,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                     if bound == merged[CONF_STREAMER_MEDIA]:
                         errors = {"base": "already_configured"}
                         break
-                    if merged.get(CONF_ALEXA_SCENES, False) and {
+                    if (not household_active and merged.get(CONF_ALEXA_SCENES, False)) and {
                         **other.data, **other.options
                     }.get(CONF_ALEXA_SCENES, False):
                         errors = {"base": "alexa_publisher_exists"}
@@ -449,6 +569,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                         favorite_choices=_favorite_choices(
                             self.hass.config_entries.async_entries(DOMAIN)
                         ),
+                        household_configured=household_active,
                     ),
                     errors=errors,
                 )
@@ -459,7 +580,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
         # Seed its first Configure form from OTHER rooms, but respect an
         # explicitly saved empty list (user chose to clear presets).
         defaults = dict(existing)
-        if (not defaults.get(CONF_FAVORITES)
+        if (not household_active and not defaults.get(CONF_FAVORITES)
                 and CONF_FAVORITES not in self.config_entry.options):
             inherited = _inherited_favorites([
                 entry for entry in self.hass.config_entries.async_entries(DOMAIN)
@@ -475,5 +596,31 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                 favorite_choices=_favorite_choices(
                     self.hass.config_entries.async_entries(DOMAIN)
                 ),
+                household_configured=household_active,
             ),
+        )
+
+
+class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
+    """Household configuration reloads independently of all TV entries."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        existing = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            errors = _validate_household(user_input)
+            if not errors:
+                return self.async_create_entry(data={
+                    **existing,
+                    CONF_INTERFACE_MODE: user_input[CONF_INTERFACE_MODE],
+                    CONF_HOUSEHOLD_FAVORITES: user_input.get(CONF_HOUSEHOLD_FAVORITES, ""),
+                    CONF_ROOM_ORDER: user_input.get(CONF_ROOM_ORDER, ""),
+                    CONF_ALEXA_SCENES: user_input.get(CONF_ALEXA_SCENES, False),
+                })
+            return self.async_show_form(
+                step_id="init", data_schema=_schema_household(user_input), errors=errors,
+            )
+        return self.async_show_form(
+            step_id="init", data_schema=_schema_household(existing),
         )
