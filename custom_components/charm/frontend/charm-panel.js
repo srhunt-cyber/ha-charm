@@ -523,7 +523,7 @@ class CharmHousePanel extends HTMLElement {
           display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
         }
         .layout.mode-auto.one-room { grid-template-columns:minmax(0,1fr); }
-        .layout.mode-auto.one-room .room-rail { display:none; }
+        .layout.mode-auto.one-room.detail-view .room-rail { display:none; }
 
         .rail-head { display:flex; align-items:center; justify-content:space-between;
           gap:8px; margin-bottom:12px; padding:0 2px; }
@@ -663,7 +663,7 @@ class CharmHousePanel extends HTMLElement {
           .layout { display:block; }
           .layout.mobile-list .remote-stage { display:none; }
           .layout.mobile-detail .room-rail { display:none; }
-          .layout.mode-auto.one-room .room-rail { display:none; }
+          .layout.mode-auto.one-room.mobile-detail .room-rail { display:none; }
           .layout.mode-single.list-view .sidebar,
           .layout.mode-nested.list-view .sidebar { display:flex; flex-direction:column; }
           .room-rail { position:static; max-height:none; overflow:visible; }
