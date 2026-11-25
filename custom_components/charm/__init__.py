@@ -40,6 +40,7 @@ from .const import (
 )
 from .alexa_compat import ALLOWED_ACTIONS, legacy_voice_intent
 from .favorites import normalize_channel
+from .household import is_household_entry
 from .keymaps import KEYS
 from .room import CharmRoom
 from .websocket import ws_rooms
@@ -76,6 +77,8 @@ def get_room(hass: HomeAssistant, name: str) -> CharmRoom:
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Register actions and the room-list API exactly once, even with zero rooms."""
     data = hass.data.setdefault(DOMAIN, {"rooms": {}, "panel_ready": False})
+    data.setdefault("household", None)
+    data.setdefault("household_entry_id", None)
     # Global UI resources are independent of individual TV config entries.
     # Initialize once here, before HA sets up room entries concurrently.
     data.setdefault("panel_registration_lock", asyncio.Lock())
@@ -201,7 +204,33 @@ async def _register_panel(hass: HomeAssistant) -> None:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Create one room. A second/third/etc entry leaves previous rooms alone."""
+    """Create an independent household settings entry or one TV room."""
+    if is_household_entry(entry):
+        data = hass.data[DOMAIN]
+        if (data.get("household_entry_id") not in (None, entry.entry_id)):
+            raise HomeAssistantError("Only one CHaRM Household entry is supported")
+        data["household_entry_id"] = entry.entry_id
+        data["household"] = {**entry.data, **entry.options}
+        # On migration the single existing room-publisher scene catalog is
+        # retired before household publishing. Retain the same unique IDs,
+        # so Alexa routines referring to exposed scenes are not renamed.
+        manager = data.get("alexa_scene_manager")
+        if manager is not None and manager.entry_id != entry.entry_id:
+            await manager.async_remove_all()
+            data.pop("alexa_scene_manager", None)
+        try:
+            await hass.config_entries.async_forward_entry_setups(
+                entry, ("scene",)
+            )
+            manager = data.get("alexa_scene_manager")
+            if manager is not None:
+                await manager.async_refresh()
+        except Exception:
+            data["household"] = None
+            data["household_entry_id"] = None
+            raise
+        return True
+
     room_id = slugify(str(entry.data[CONF_NAME]))
     rooms = hass.data[DOMAIN]["rooms"]
     if room_id in rooms:
@@ -236,7 +265,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload only the selected room; other remotes stay active."""
+    """Unload a household entry or one TV without disturbing other TVs."""
+    if is_household_entry(entry):
+        unloaded = await hass.config_entries.async_unload_platforms(
+            entry, ("scene",)
+        )
+        if unloaded:
+            data = hass.data[DOMAIN]
+            manager = data.get("alexa_scene_manager")
+            if manager is not None and manager.entry_id == entry.entry_id:
+                data.pop("alexa_scene_manager", None)
+            data["household"] = None
+            data["household_entry_id"] = None
+        return unloaded
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         data = hass.data[DOMAIN]
