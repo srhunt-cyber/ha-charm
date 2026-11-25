@@ -65,8 +65,8 @@
         }
       },
       "household": {
-        "title": "CHaRM Household",
-        "description": "Optional one-per-home settings. Start-screen layout, shared favorites, Alexa scene publisher, and room order are independent of any television. Existing TV favorites remain unchanged until a room opts in.",
+        "title": "Household setup",
+        "description": "Configure how CHaRM displays rooms, shares channel favorites, and optionally publishes Alexa scenes. Each group explains what its settings change.",
         "data": {
           "interface_mode": "CHaRM start screen",
           "household_favorites": "Household favorite channels (Name|number)",
@@ -78,6 +78,40 @@
           "household_favorites": "One Name|number per line, using your own Channels lineup. Initially suggested from existing rooms. TVs set to Use household favorites update automatically; custom TV lists are unaffected.",
           "alexa_scenes": "Create one set of Home Assistant Alexa scenes for the household, independent of any room. To use voice control, configure Nabu Casa's Alexa connection plus the Alexa Devices integration for source-Echo voice events. Rooms must still opt in to live routing.",
           "room_order": "Optional. Put room IDs (e.g. family_room, kitchen) one per line in display order. Rooms not listed appear alphabetically. Rename room references here if names change."
+        },
+        "sections": {
+          "display_preferences": {
+            "name": "Display and room navigation",
+            "description": "Choose what opens when you enter CHaRM and arrange the televisions in the overview. This changes only how rooms are displayed.",
+            "data": {
+              "interface_mode": "Opening view",
+              "room_order": "Television order (optional)"
+            },
+            "data_description": {
+              "interface_mode": "Auto skips the overview for one TV. Single opens the selected remote first. Nested always starts with the complete television list.",
+              "room_order": "Move the room IDs into the order you want to see them. First line appears first; leave blank for alphabetical order. This does not affect Alexa, TV power or playback."
+            }
+          },
+          "shared_favorites": {
+            "name": "Household favorite channels",
+            "description": "These are the channels you can share across TVs. Change the list here once; any television set to Use household favorites picks up the changes.",
+            "data": {
+              "household_favorites": "Shared channel list"
+            },
+            "data_description": {
+              "household_favorites": "One name and actual Channels DVR channel number per line, such as CBS|2.1. Existing TVs keep their own lists until you select inheritance for that TV."
+            }
+          },
+          "voice_control": {
+            "name": "Alexa voice control",
+            "description": "Optional. Publish a single set of CHaRM scenes to Home Assistant for Alexa. Each TV still needs its own Echo assignment and live-voice setting.",
+            "data": {
+              "alexa_scenes": "Publish household Alexa scenes"
+            },
+            "data_description": {
+              "alexa_scenes": "Enable only if you use Alexa. Home Assistant Cloud / Nabu Casa exposes scenes to Alexa; the separate Alexa Devices integration identifies which Echo heard the request."
+            }
+          }
         }
       }
     },
@@ -107,8 +141,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Edit this CHaRM room",
-        "description": "Edit this room's actual streaming device, television power/status, and audio settings. The streamer media player and remote may belong to a different integration from the TV. Settings and favorites for other rooms are not changed.",
+        "title": "Household settings",
+        "description": "Update shared preferences for your CHaRM home. These changes do not rewrite TV hardware settings or existing custom favorite lists.",
         "data": {
           "streamer_type": "Where is the Channels app installed?",
           "streamer_media": "Channels playback device (media player)",
@@ -164,6 +198,40 @@
           "household_favorites": "One Name|number per line, using your own Channels lineup. Initially suggested from existing rooms. TVs set to Use household favorites update automatically; custom TV lists are unaffected.",
           "room_order": "Optional. Put room IDs (e.g. family_room, kitchen) one per line in display order. Rooms not listed appear alphabetically. Rename room references here if names change.",
           "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in."
+        },
+        "sections": {
+          "display_preferences": {
+            "name": "Display and room navigation",
+            "description": "Choose what opens when you enter CHaRM and arrange the televisions in the overview. This changes only how rooms are displayed.",
+            "data": {
+              "interface_mode": "Opening view",
+              "room_order": "Television order (optional)"
+            },
+            "data_description": {
+              "interface_mode": "Auto skips the overview for one TV. Single opens the selected remote first. Nested always starts with the complete television list.",
+              "room_order": "Move the room IDs into the order you want to see them. First line appears first; leave blank for alphabetical order. This does not affect Alexa, TV power or playback."
+            }
+          },
+          "shared_favorites": {
+            "name": "Household favorite channels",
+            "description": "These are the channels you can share across TVs. Change the list here once; any television set to Use household favorites picks up the changes.",
+            "data": {
+              "household_favorites": "Shared channel list"
+            },
+            "data_description": {
+              "household_favorites": "One name and actual Channels DVR channel number per line, such as CBS|2.1. Existing TVs keep their own lists until you select inheritance for that TV."
+            }
+          },
+          "voice_control": {
+            "name": "Alexa voice control",
+            "description": "Optional. Publish a single set of CHaRM scenes to Home Assistant for Alexa. Each TV still needs its own Echo assignment and live-voice setting.",
+            "data": {
+              "alexa_scenes": "Publish household Alexa scenes"
+            },
+            "data_description": {
+              "alexa_scenes": "Enable only if you use Alexa. Home Assistant Cloud / Nabu Casa exposes scenes to Alexa; the separate Alexa Devices integration identifies which Echo heard the request."
+            }
+          }
         }
       }
     },
