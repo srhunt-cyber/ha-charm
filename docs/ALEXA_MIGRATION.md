@@ -1,4 +1,19 @@
-# Migrate existing Alexa Routines to CHaRM without editing Alexa (v0.2.0a10)
+# Historical Alexa migration notes (legacy household, v0.2.0a10)
+
+> **Historical/private-household migration guide.** This file records an
+> earlier deployment's entity names, backups and room-specific procedures.
+> **Do not use these as generic installation instructions.** For a fresh
+> CHaRM install or the v0.2.0a19 Household configuration, first read
+> [CHaRM prerequisites](PREREQUISITES.md) and
+> [Alpha setup](ALPHA_INSTALL.md).
+>
+> CHaRM's tested source-aware Alexa routing needs **two distinct HA
+> integrations**: **Home Assistant Cloud / Nabu Casa with Amazon Alexa**
+> to expose CHaRM scenes to Alexa, **and Alexa Devices** to provide
+> `event.*_voice_event` data showing which Echo heard the request.
+> The Alexa scene publisher is now a single **CHaRM Household** option
+> when Household is configured, not an arbitrary designated television.
+> Echo assignment and enabling live voice routing remain per television.
 
 This is a **temporary compatibility bridge**, not a permanent dual-router.
 Do not rename every Home Assistant package: many contain non-TV features.
