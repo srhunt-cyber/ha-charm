@@ -86,8 +86,8 @@ def _schema(
         CONF_REMOTE_PROFILE,
         selector.SelectSelector(selector.SelectSelectorConfig(
             options=[
-                {"value": REMOTE_ANDROID, "label": "Android TV Remote (also used for Apple TV)"},
-                {"value": REMOTE_BRAVIA, "label": "Sony Bravia TV integration (not Android TV Remote)"},
+                {"value": REMOTE_ANDROID, "label": "Standard keys (Apple TV or Android TV Remote)"},
+                {"value": REMOTE_BRAVIA, "label": "Sony Bravia direct keys (built-in TV only)"},
             ],
             mode=selector.SelectSelectorMode.DROPDOWN,
         )),
@@ -118,7 +118,18 @@ def _schema(
             domain="event", integration="alexa_devices", multiple=True,
         )
     ))
-    required(CONF_POWER_MODE, vol.In(POWER_MODES), POWER_HYBRID)
+    required(
+        CONF_POWER_MODE,
+        selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[
+                {"value": POWER_HYBRID, "label": "Hybrid (recommended: TV state + recent commands)"},
+                {"value": POWER_OBSERVED, "label": "Observed (trust the TV entity state only)"},
+                {"value": "inferred", "label": "Inferred (track commands, no TV status)"},
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )),
+        POWER_HYBRID,
+    )
     required(CONF_UNAVAILABLE_IS_OFF, bool, False)
     required(
         CONF_HDMI_SETTLE_SECONDS,
@@ -139,7 +150,17 @@ def _schema(
     optional(CONF_TV_SOURCE, selector.TextSelector())
     optional(CONF_CHANNELS_IP, selector.TextSelector())
     optional(CONF_CHANNELS_APP, selector.TextSelector())
-    required(CONF_CHANNELS_SCHEME, vol.In(CHANNELS_SCHEMES), "channels")
+    required(
+        CONF_CHANNELS_SCHEME,
+        selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[
+                {"value": "channels", "label": "Channels (Apple TV App Store)"},
+                {"value": "channels-beta", "label": "Channels Beta (Apple TV TestFlight)"},
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )),
+        "channels",
+    )
     optional(CONF_DEFAULT_CHANNEL, selector.TextSelector())
     optional(CONF_FAVORITES, selector.TextSelector(
         selector.TextSelectorConfig(multiline=True)
