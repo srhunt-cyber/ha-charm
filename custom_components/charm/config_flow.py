@@ -51,6 +51,7 @@ from .favorites import (
     add_quick_favorite, household_favorite_superset, normalize_channel,
     normalize_client_ip, parse_favorites,
 )
+from .android_package import normalize_android_package
 from .alexa_echo_mapping import validate_echo_assignments
 
 
@@ -266,6 +267,8 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
             mode == STREAMER_APPLE or not data.get(CONF_ANDROID_ADB_MEDIA)
         ):
             return {"base": "adb_navigation_needs_launcher"}
+        if data.get(CONF_CHANNELS_APP):
+            normalize_android_package(data[CONF_CHANNELS_APP])
         if data.get(CONF_CHANNELS_IP):
             normalize_client_ip(data[CONF_CHANNELS_IP])
         if data.get(CONF_DEFAULT_CHANNEL):
