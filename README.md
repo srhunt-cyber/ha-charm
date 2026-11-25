@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a13 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a14 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -110,6 +110,34 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## TiVo remapped Home versus Android circle Home (v0.2.0a14)
+
+Physical TiVo Stream 4K remotes have distinct concepts: the remapped TiVo
+button (Channels Button Detector, normally opens Channels Library), and
+the round Android system Home key (goes to the TiVo launcher). HA's generic
+`remote.send_command HOME` sends **Android system Home**, not the
+remapped TiVo button. Pressing old CHaRM Home during a guide issue therefore
+left Channels, unexpectedly landing in Android's launcher.
+
+CHaRM now displays two distinct buttons for external Android rooms:
+- **CH Home** in the D-pad navigation cluster, wired to
+  `charm.channels_home`. It uses Channels client API
+  `POST /api/navigate/Library` (port 57000) after verifying Channels is
+  foreground. This is the intended in-app equivalent of the remapped
+  TiVo button.
+- **○ Android Home**, wired to the existing native
+  `charm.send_key` `home`, which opens Android's home screen.
+
+The existing `Guide` action remains `POST /api/navigate/Guide`;
+`Back` remains a genuine native remote back key. Apple and built-in
+Android rooms keep their current Home key behavior. A native
+`charm.channels_home` action is separately available to HA automations.
+
+**Limit:** If Channels itself is truly hung, its local navigation API may
+also stop responding. This new button is a direct in-app navigation path,
+not a guaranteed force-restart. Do not silently force-stop Channels
+during playback or guide navigation; report errors for hardware testing.
 
 ## Kitchen TiVo Channels Beta foreground timeout (v0.2.0a13)
 
