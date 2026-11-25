@@ -2,7 +2,28 @@
 
 **Channels Home Automation Remote Manager** — an independent Home Assistant custom integration for controlling the [Channels DVR](https://getchannels.com/) app on multiple TVs.
 
-**Alpha v0.2.0a19 household + mobile UX preview (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+**Alpha v0.2.0a20 household form readability preview (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+
+## Clear household setup — v0.2.0a20 preview
+
+Home Assistant renders filled multiline fields with small floating field
+labels. Without prominent grouping, fields like `room_order` and
+`alexa_scenes` can look like technical configuration keys rather than
+human-readable settings.
+
+The CHaRM Household create/edit forms now use Home Assistant's native
+**expanded sections**, with large descriptive section headings and help:
+- **Display and room navigation** — opening view and television order;
+- **Household favorite channels** — one shared editable list;
+- **Alexa voice control** — publish household CHaRM scenes.
+
+These are visual form groups only. HA sends the values nested by section,
+but CHaRM validates and stores the **same flat settings keys** as before.
+Existing Household config entries and TV rooms remain compatible.
+English titles, descriptions and field labels are provided in
+`strings.json` and `translations/en.json`; installing the new Python and
+translation files requires a Home Assistant Core restart. A browser hard
+refresh can help if old translations remain cached.
 
 ## Shared CHaRM Household settings — v0.2.0a19 preview
 
