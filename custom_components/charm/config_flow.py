@@ -407,7 +407,7 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             {**entry.data, **entry.options}.get(CONF_ALEXA_SCENES, False)
             for entry in entries if not is_household_entry(entry)
         )
-        defaults[CONF_ROOM_ORDER] = "\\n".join(
+        defaults[CONF_ROOM_ORDER] = "\n".join(
             slugify(str(entry.data.get(CONF_NAME, ""))) for entry in entries
             if not is_household_entry(entry)
         )
