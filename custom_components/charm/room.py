@@ -542,6 +542,21 @@ class CharmRoom:
         except Exception as err:
             raise HomeAssistantError(f"{self.name}: cannot open Channels guide: {err}") from err
 
+    async def async_channels_home(self) -> None:
+        """Return to Channels' Library, preserving native Android Home.
+
+        Physical TiVo Button Detector remapping is distinct from the HOME
+        key sent by Home Assistant's Android TV Remote integration. Using
+        the Channels client navigation API avoids exiting to the OS launcher
+        while the user is recovering from a guide navigation problem.
+        """
+        try:
+            await ChannelsClient(self).channels_home()
+        except Exception as err:
+            raise HomeAssistantError(
+                f"{self.name}: cannot open Channels Home/Library: {err}"
+            ) from err
+
     def app_identifier(self, name: str) -> str:
         """Map Channels' display label to the configured app launcher ID.
 
