@@ -2,7 +2,7 @@
 
 **Channels Home Automation Remote Manager**
 
-> **v0.2.0a11 — experimental.** Tested on one real Sony Android TV room
+> **v0.2.0a12 — experimental.** Tested on one real Sony Android TV room
 > for navigation/power, Channels HTTP live tuning, and ADB app launch.
 > End-to-end CHaRM ADB launch, other hardware, and release testing remain incomplete.
 
@@ -110,6 +110,29 @@ The normal eight-second correlation deadline and all fail-closed routing
 safeguards remain unchanged. An Alexa app manual Routine run is not
 equivalent to a spoken Echo command. The first live Bar pilot should be
 spoken into the Office Echo.
+
+## Multi-room startup and reload fix (v0.2.0a12)
+
+Home Assistant can initialize multiple CHaRM room config entries concurrently.
+In v0.2.0a11 and earlier, every room attempted to register the same web
+panel static URL `/charm_static/charm-panel.js`. When room setup overlapped,
+aiohttp rejected the second GET route with
+`RuntimeError: Added route will never be executed, method GET is already registered`.
+That room's CHaRM entry then failed setup, often noticed with Kitchen
+after restarting HA. **This was not an LG or TiVo connection failure.**
+
+In v0.2.0a12, web panel registration belongs to `async_setup`, once
+per Home Assistant process, before TV entries are initialized; individual
+rooms never register it. A lock protects against accidental overlapping
+calls, and the static URL is tracked separately from the sidebar panel so
+a partial panel setup cannot trigger a duplicate static route on retry.
+Regression tests cover ten concurrent registrations and partial failures.
+
+**Recovery:** Install v0.2.0a12, restart Home Assistant, verify the
+existing Kitchen CHaRM entry loads. No re-add or per-room configuration
+changes should be needed. If the Kitchen physical LG itself remains
+`unavailable`, that is a separate TV power/network issue handled by
+the Kitchen CEC cold-wake option.
 
 ## LG Kitchen cold wake through TiVo HDMI-CEC (v0.2.0a11)
 
