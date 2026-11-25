@@ -28,6 +28,7 @@ from .const import (
     REMOTE_BRAVIA,
     STREAMER_APPLE,
 )
+from .android_package import expected_channels_packages, normalize_android_package
 from .favorites import channels_url, normalize_channel
 from .playback_guard import ApplePlaybackGuard
 
@@ -127,21 +128,26 @@ class ChannelsClient:
                 state_media.attributes.get("source") if state_media else None,
             ) if value is not None
         )
+        # Accept a validated custom Channels package as the foreground
+        # identity too. A generic Android app label alone is not enough.
+        configured_package = normalize_android_package(
+            self.room.config.get(CONF_CHANNELS_APP, "")
+        )
+        valid_foreground_ids = expected_channels_packages(configured_package)
         # Trust explicit Android TV Remote foreground over potentially stale
         # media_player metadata. Otherwise an old media app_id=Channels
-        # could bypass foreground checking while TV actually shows launcher.
+        # could bypass checking while the box actually shows its launcher.
         current_ids = (remote_activity,) if remote_activity else media_app_ids
         channels_foreground = (
-            any(value in CHANNELS_APP_IDS for value in current_ids)
+            any(value in valid_foreground_ids for value in current_ids)
             or any(value.casefold() in ("channels", "channels beta") for value in current_ids)
         )
 
         if not channels_foreground:
             adb_entity = self.room.config.get(CONF_ANDROID_ADB_MEDIA)
-            package = str(self.room.config.get(CONF_CHANNELS_APP, "")).strip()
             tivo_activity_launch = (
                 self.room.streamer_type == STREAMER_ANDROID
-                and package in CHANNELS_APP_IDS
+                and bool(configured_package)
             )
             if not adb_entity and not tivo_activity_launch:
                 # A successful Channels HTTP response does not prove that
@@ -156,7 +162,7 @@ class ChannelsClient:
                     "Bridge launcher; otherwise open Channels manually."
                 )
             await self.room.async_launch_app("Channels")
-            self._stage("Waiting for Channels Beta to become foreground on Android TV")
+            self._stage("Waiting for Channels to become foreground on Android TV")
             # The old working TiVo script waited up to ten seconds for
             # current_activity. The earlier ~4.25-second CHaRM check was
             # too short for a freshly CEC-woken box or HA state delivery.
@@ -186,7 +192,7 @@ class ChannelsClient:
                 else:
                     observed = last_media_app
                 if any(
-                    value in CHANNELS_APP_IDS
+                    value in valid_foreground_ids
                     or value.casefold() in ("channels", "channels beta")
                     for value in observed
                 ):
@@ -200,7 +206,7 @@ class ChannelsClient:
                     f"remote={remote!r} current_activity={last_remote_activity!r}, "
                     f"media={media!r} app_values={last_media_app!r}. "
                     "No background live tune attempted. If the TV visibly "
-                    "shows Channels Beta, the Android TV Remote activity "
+                    "shows Channels, the Android TV Remote activity "
                     "state may be stale; otherwise the launcher did not "
                     "open the app."
                 )
