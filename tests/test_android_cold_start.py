@@ -295,7 +295,7 @@ def test_tivo_activity_appears_after_old_four_second_window(monkeypatch):
         assert await adapter.ensure_android_foreground() is True
         assert ticks["elapsed"] >= 8
         assert ticks["launches"] == 1
-        assert room.tune_detail.startswith("Waiting for Channels Beta")
+        assert room.tune_detail.startswith("Waiting for Channels to become foreground")
 
     asyncio.run(scenario())
 
@@ -490,3 +490,43 @@ def test_channels_home_apple_deep_links_to_library_only():
             "media_content_id": "channels://navigate/Library",
         },
     )]
+
+
+
+def test_custom_android_package_can_be_launched_and_verified(monkeypatch):
+    """A manually entered app package must work, not just appear in UI."""
+    channels = _module()
+    async def skip_wait(_delay):
+        return
+    monkeypatch.setattr(channels.asyncio, "sleep", skip_wait)
+
+    class States:
+        activity = "com.google.android.tvlauncher"
+
+        def get(self, entity):
+            if entity == "remote.custom_box":
+                return types.SimpleNamespace(
+                    attributes={"current_activity": self.activity}
+                )
+            return types.SimpleNamespace(attributes={})
+
+    async def scenario():
+        states = States()
+        room = FakeRoom()
+        room.streamer_type = "android_tv"
+        room.config = {
+            "streamer_media": "media_player.custom_box",
+            "streamer_remote": "remote.custom_box",
+            "channels_app": "com.getchannels.dvr.custom",
+        }
+        room.hass = types.SimpleNamespace(states=states)
+        calls = []
+        async def launch(name):
+            calls.append(name)
+            states.activity = "com.getchannels.dvr.custom"
+        room.async_launch_app = launch
+        adapter = channels.ChannelsClient(room)
+        assert await adapter.ensure_android_foreground() is True
+        assert calls == ["Channels"]
+
+    asyncio.run(scenario())
