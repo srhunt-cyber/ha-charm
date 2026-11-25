@@ -47,13 +47,56 @@ from .const import (
     STREAMER_APPLE,
     STREAMER_TYPES,
 )
-from .favorites import (household_favorite_superset, normalize_channel,
-                        normalize_client_ip, parse_favorites)
+from .favorites import (
+    add_quick_favorite, household_favorite_superset, normalize_channel,
+    normalize_client_ip, parse_favorites,
+)
 from .alexa_echo_mapping import validate_echo_assignments
 
 
+# Form-only helpers. They are deliberately NOT persisted as room settings.
+# A single optional quick-add pair appends to the existing editable bulk list.
+QUICK_FAVORITE_NAME = "quick_favorite_name"
+QUICK_FAVORITE_NUMBER = "quick_favorite_number"
+COMMON_CHANNEL_NAMES = (
+    "ABC", "CBS", "NBC", "FOX", "PBS", "ESPN", "ESPN2", "Fox News",
+    "CNN", "MSNBC", "Food Network", "HGTV", "Discovery", "History",
+    "TNT", "TBS", "USA Network", "NFL Network", "National Geographic",
+)
+
+
+def _favorite_choices(entries: list[Any]) -> list[str]:
+    """Combine configured household station labels with generic suggestions."""
+    labels: dict[str, str] = {}
+    for entry in entries:
+        cfg = {**entry.data, **entry.options}
+        try:
+            favorites = parse_favorites(str(cfg.get(CONF_FAVORITES) or ""))
+        except (ValueError, TypeError):
+            continue
+        for item in favorites:
+            key = " ".join(item["name"].casefold().split())
+            labels.setdefault(key, item["name"])
+    for name in COMMON_CHANNEL_NAMES:
+        labels.setdefault(" ".join(name.casefold().split()), name)
+    return sorted(labels.values(), key=str.casefold)
+
+
+def _apply_quick_favorite(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Convert temporary picker fields to the persisted favorites text."""
+    data = dict(user_input)
+    name = data.pop(QUICK_FAVORITE_NAME, "")
+    number = data.pop(QUICK_FAVORITE_NUMBER, "")
+    if name or number:
+        data[CONF_FAVORITES] = add_quick_favorite(
+            str(data.get(CONF_FAVORITES) or ""), name, number
+        )
+    return data
+
+
 def _schema(
-    defaults: dict[str, Any] | None = None, *, show_name: bool = True
+    defaults: dict[str, Any] | None = None, *, show_name: bool = True,
+    favorite_choices: list[str] | None = None,
 ) -> vol.Schema:
     values = defaults or {}
     fields: dict[Any, Any] = {}
@@ -168,6 +211,20 @@ def _schema(
     optional(CONF_FAVORITES, selector.TextSelector(
         selector.TextSelectorConfig(multiline=True)
     ))
+    # Guided addition without compromising existing multi-line/large lists:
+    # pick a common channel name OR type any station name in the same selector.
+    # Channel numbers depend on each user's own Channels DVR lineup.
+    optional(QUICK_FAVORITE_NAME, selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                {"value": name, "label": name}
+                for name in (favorite_choices or COMMON_CHANNEL_NAMES)
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+            custom_value=True,
+        )
+    ))
+    optional(QUICK_FAVORITE_NUMBER, selector.TextSelector())
     return vol.Schema(fields)
 
 
@@ -260,10 +317,15 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             name = user_input[CONF_NAME].strip()
             room_id = slugify(name)
-            if not room_id:
+            try:
+                persisted = _apply_quick_favorite(user_input)
+            except ValueError:
+                persisted = None
+                errors = {"base": "invalid_quick_favorite"}
+            if not errors and not room_id:
                 errors = {"base": "invalid_room"}
-            else:
-                errors = _validate(user_input)
+            elif not errors:
+                errors = _validate(persisted)
             if not errors and any(
                 slugify(entry.data.get(CONF_NAME, "")) == room_id
                 or entry.data.get(CONF_STREAMER_MEDIA) == user_input[CONF_STREAMER_MEDIA]
@@ -283,7 +345,7 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 user_input[CONF_NAME] = name
                 await self.async_set_unique_id(room_id)
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(title=name, data=user_input)
+                return self.async_create_entry(title=name, data=persisted)
         # The first time a new room opens, show the safe household union
         # as EDITABLE defaults. Never override a user's submitted list when
         # this form is re-rendered after a validation error.
@@ -292,7 +354,11 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             inherited = _inherited_favorites(self._async_current_entries())
             defaults = {CONF_FAVORITES: inherited} if inherited else None
         return self.async_show_form(
-            step_id="user", data_schema=_schema(defaults), errors=errors,
+            step_id="user",
+            data_schema=_schema(
+                defaults, favorite_choices=_favorite_choices(self._async_current_entries())
+            ),
+            errors=errors,
         )
 
     @staticmethod
@@ -311,19 +377,29 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
     ) -> config_entries.ConfigFlowResult:
         existing = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
-            merged = {**existing, **user_input}
+            try:
+                persisted = _apply_quick_favorite(user_input)
+                errors: dict[str, str] = {}
+            except ValueError:
+                persisted = None
+                errors = {"base": "invalid_quick_favorite"}
+            merged = {**existing, **(persisted if persisted is not None else user_input)}
             for key in (
                 CONF_TV_ENTITY, CONF_AUDIO_ENTITY, CONF_ANDROID_ADB_MEDIA, CONF_TV_SOURCE,
                 CONF_CHANNELS_IP, CONF_CHANNELS_APP, CONF_DEFAULT_CHANNEL,
                 CONF_FAVORITES,
             ):
-                merged[key] = user_input.get(key, "")
+                merged[key] = (
+                    persisted.get(key, "") if persisted is not None
+                    else user_input.get(key, "")
+                )
             # Multiple-entity selectors can omit the key when cleared.
             # Don't keep a stale Office -> Bar assignment after removing it.
             merged[CONF_ALEXA_ECHO_EVENTS] = user_input.get(
                 CONF_ALEXA_ECHO_EVENTS, []
             )
-            errors = _validate(merged)
+            if not errors:
+                errors = _validate(merged)
             # An edit must not let two independently configured rooms point
             # at the same streaming media player.
             if not errors:
@@ -351,7 +427,18 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                 )
             if errors:
                 return self.async_show_form(
-                    step_id="init", data_schema=_schema(merged, show_name=False),
+                    step_id="init",
+                    data_schema=_schema(
+                        {**merged, **{
+                            k: user_input[k] for k in
+                            (QUICK_FAVORITE_NAME, QUICK_FAVORITE_NUMBER)
+                            if k in user_input
+                        }},
+                        show_name=False,
+                        favorite_choices=_favorite_choices(
+                            self.hass.config_entries.async_entries(DOMAIN)
+                        ),
+                    ),
                     errors=errors,
                 )
             merged.pop(CONF_NAME, None)
@@ -370,5 +457,12 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
             if inherited:
                 defaults[CONF_FAVORITES] = inherited
         return self.async_show_form(
-            step_id="init", data_schema=_schema(defaults, show_name=False),
+            step_id="init",
+            data_schema=_schema(
+                defaults,
+                show_name=False,
+                favorite_choices=_favorite_choices(
+                    self.hass.config_entries.async_entries(DOMAIN)
+                ),
+            ),
         )
