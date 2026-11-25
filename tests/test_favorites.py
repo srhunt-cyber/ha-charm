@@ -51,3 +51,41 @@ def test_private_ip_only():
 def test_non_lan_ips_rejected(bad):
     with pytest.raises(ValueError):
         module.normalize_client_ip(bad)
+
+
+
+def test_household_prefill_union_order_and_duplicate_channels():
+    rooms = [
+        "CBS|2.1\nABC|7.1\nESPN|9068",
+        "cbs|2.1\nFood Network|6102\nHGTV|6104",
+        "ABC|7.1\nESPN 2|9068\nWGN|9.1",
+    ]
+    text = module.household_favorite_superset(rooms)
+    assert text == (
+        "CBS|2.1\nABC|7.1\nESPN|9068\n"
+        "Food Network|6102\nHGTV|6104\nWGN|9.1"
+    )
+    # The generated GUI suggestion is valid in the same parser as a normal
+    # manually-entered favorites field.
+    assert len(module.parse_favorites(text)) == 6
+
+
+def test_household_prefill_omits_conflicting_name_not_random_channel():
+    text = module.household_favorite_superset([
+        "NBC 5|5.1\nCBS|2.1",
+        "nbc    5|505\nWGN|9.1",
+    ])
+    assert text == "CBS|2.1\nWGN|9.1"
+
+
+def test_household_prefill_does_not_override_editable_empty():
+    assert module.household_favorite_superset([]) == ""
+    assert module.household_favorite_superset(["", "# no favorites"]) == ""
+
+
+def test_household_prefill_limited_to_hundred():
+    a = "\n".join(f"Room A {i}|{i}" for i in range(1, 101))
+    b = "\n".join(f"Room B {i}|{i+100}" for i in range(1, 101))
+    result = module.household_favorite_superset([a, b])
+    assert len(module.parse_favorites(result)) == 100
+    assert result.splitlines()[0] == "Room A 1|1"
