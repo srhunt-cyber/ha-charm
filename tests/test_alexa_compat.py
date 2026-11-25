@@ -81,8 +81,32 @@ def test_exposed_food_network_script_requires_actual_charm_favorite():
         {"bar": _room(("CBS", "2.1")),
          "kitchen": _room(("Food Network", "6105"))},
     )
-    assert dict(intent.room_channels) == {"kitchen": "6105"}
+    assert dict(intent.room_channels) == {"bar": "6105", "kitchen": "6105"}
     with pytest.raises(ValueError, match="No CHaRM room can resolve favorite"):
         compat.legacy_voice_intent("tune", "", "Food Network", {
             "bar": _room(("CBS", "2.1")),
         })
+
+
+
+def test_legacy_alias_uses_local_numbers_when_same_name_differs():
+    intent = compat.legacy_voice_intent(
+        "tune", "", "ESPN",
+        {"bar": _room(("ESPN", "9068")),
+         "vacation": _room(("ESPN", "206")),
+         "guest": _room(("CBS", "2.1"))},
+    )
+    assert dict(intent.room_channels) == {
+        "bar": "9068", "vacation": "206",
+    }
+
+
+def test_legacy_alias_inherits_unique_favorite_regardless_of_whitespace():
+    intent = compat.legacy_voice_intent(
+        "tune", "", "Food Network",
+        {"bar": _room(("CBS", "2.1")),
+         "kitchen": _room(("Food   Network", "6102"))},
+    )
+    assert dict(intent.room_channels) == {
+        "bar": "6102", "kitchen": "6102",
+    }
