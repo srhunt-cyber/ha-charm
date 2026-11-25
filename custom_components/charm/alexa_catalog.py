@@ -1,7 +1,8 @@
 """Pure Alexa scene catalog: one global intent per favorite label.
 
 No Home Assistant import; deterministic across room start order.
-This builds an inventory, not a TV router. Scene activation is observe-only.
+The public catalog is the union of each room's favorites, independent of
+which favorites are displayed on any particular room's dashboard.
 """
 
 from __future__ import annotations
@@ -52,13 +53,16 @@ def _name_key(name: str) -> str:
 
 
 def build_voice_catalog(rooms: Mapping[str, object]) -> tuple[list[VoiceIntent], tuple[str, ...]]:
-    """Deduplicate favorites across rooms, plus six global control scenes.
+    """Build one household Alexa scene per name, plus control scenes.
 
-    The same favorite name may have a different channel per room. We retain
-    that mapping for a future Echo-aware router; **no default room is picked**.
+    Each room's displayed favorites remain independent. Alexa gets the
+    union across rooms. If all occurrences of a favorite use one channel,
+    make it routable from ANY mapped Echo, even if that room does not show
+    the favorite on its panel. Explicit room overrides always win.
 
-    Ambiguous duplicate favorite names within the SAME room are excluded
-    rather than risk routing a request to an arbitrary channel.
+    When the same name has multiple channel numbers, only rooms with an
+    explicit mapping can tune it; an unmapped room has no safe fallback.
+    Ambiguous duplicate names within one room are never published.
     """
     names: dict[str, str] = {}
     by_name: dict[str, dict[str, str]] = {}
@@ -81,6 +85,16 @@ def build_voice_catalog(rooms: Mapping[str, object]) -> tuple[list[VoiceIntent],
     for folded in sorted(by_name):
         if folded in conflicting:
             continue
+        destinations = by_name[folded]
+        # A single known number is a household-wide Alexa fallback, NOT a
+        # change to any other room's displayed favorites.
+        numbers = set(destinations.values())
+        if len(numbers) == 1:
+            default_number = next(iter(numbers))
+            for room_id in sorted(rooms):
+                destinations.setdefault(room_id, default_number)
+        # Different numbers for one name are resolved solely by explicit
+        # per-room mappings. Never pick one based on publisher/order.
         digest = sha256(folded.encode("utf-8")).hexdigest()[:16]
         intents.append(VoiceIntent(
             key=f"favorite_{digest}",
