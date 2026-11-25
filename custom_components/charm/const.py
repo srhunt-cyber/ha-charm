@@ -3,6 +3,7 @@
 DOMAIN = "charm"
 PLATFORMS = ("remote", "scene")
 CONF_NAME = "name"
+CONF_ROOM_ICON = "room_icon"
 CONF_STREAMER_TYPE = "streamer_type"
 CONF_REMOTE_PROFILE = "remote_profile"
 CONF_STREAMER_MEDIA = "streamer_media"
