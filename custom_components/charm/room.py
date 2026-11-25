@@ -253,9 +253,10 @@ class CharmRoom:
                 if self.observed is True:
                     break
                 await asyncio.sleep(1)
-            else:
-                # We do not claim successful power-on when the physical TV
-                # still reports off/unavailable after a complete CEC pulse.
+            if self.observed is not True:
+                # Check once more after the final second. We do not
+                # claim successful power-on when the physical TV still
+                # reports off/unavailable after the complete CEC pulse.
                 self.inferred_on = None
                 self.notify()
                 raise HomeAssistantError(
