@@ -51,6 +51,7 @@ class DummyStates:
 
 class DummyHass:
     def __init__(self):
+        self.data = {"charm": {"rooms": {}, "household": None}}
         self.services = DummyServices()
         self.states = DummyStates()
         self.config_entries = DummyConfigEntries()
