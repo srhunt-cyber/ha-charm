@@ -510,14 +510,24 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not errors:
                 await self.async_set_unique_id("charm_household")
                 self._abort_if_unique_id_configured()
-                persisted.pop("inherit_rooms", None)
+                selected = set(persisted.pop("inherit_rooms", []))
+                valid = {entry.entry_id for entry in entries if not is_household_entry(entry)}
+                if not selected.issubset(valid):
+                    return self.async_show_form(step_id="household", data_schema=_schema_household(user_input, entries), errors={"base": "invalid_household"})
+                for entry in entries:
+                    if entry.entry_id in selected:
+                        self.hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_FAVORITES_MODE: FAVORITES_INHERIT})
+                        for room in self.hass.data.get(DOMAIN, {}).get("rooms", {}).values():
+                            if room.entry_id == entry.entry_id:
+                                room.config[CONF_FAVORITES_MODE] = FAVORITES_INHERIT
+                                room.notify()
                 return self.async_create_entry(
                     title="CHaRM Household",
                     data={**persisted, CONF_ENTRY_TYPE: ENTRY_HOUSEHOLD},
                 )
         return self.async_show_form(
             step_id="household",
-            data_schema=_schema_household(user_input or defaults), errors=errors,
+            data_schema=_schema_household(user_input or defaults, entries), errors=errors,
         )
 
     async def async_step_room(
