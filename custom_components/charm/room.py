@@ -573,12 +573,18 @@ class CharmRoom:
             ) from err
 
     def app_identifier(self, name: str) -> str:
-        """Map Channels' display label to the configured app launcher ID.
+        """Map streaming app display labels to Android package IDs.
 
         Bravia-native media players match app labels/URIs. Android TV Remote
         media players normally need an installed package ID, not a title.
         """
         if name.casefold() != "channels":
+            if self.streamer_type != STREAMER_APPLE:
+                return {
+                    "netflix": "com.netflix.ninja",
+                    "prime video": "com.amazon.amazonvideo.livingroom",
+                    "apple tv": "com.apple.atve.androidtv.appletv",
+                }.get(name.casefold(), name)
             return name
         configured = str(self.config.get("channels_app", "") or "").strip()
         if configured:
@@ -615,7 +621,7 @@ class CharmRoom:
             return
 
         adb_media = self.config.get(CONF_ANDROID_ADB_MEDIA)
-        if name.casefold() == "channels" and adb_media:
+        if name.casefold() in {"channels", "netflix", "prime video", "apple tv"} and adb_media:
             self.validate_adb_launcher(adb_media)
             # Optional and explicitly selected per room. This calls HA's
             # Android Debug Bridge integration, NOT the Android TV Remote

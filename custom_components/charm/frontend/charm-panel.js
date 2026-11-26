@@ -492,17 +492,17 @@ class CharmHousePanel extends HTMLElement {
     const featuredApps = [
       { match: /^netflix$/i, label: "NETFLIX", brand: "netflix" },
       { match: /^(prime video|amazon prime video)$/i, label: "Prime Video", brand: "prime" },
-      { match: /^(apple tv\\+?|tv)$/i, label: "Apple TV", brand: "apple" },
-    ].map(app => ({ ...app, name: sources.find(name => app.match.test(name.trim())) }))
+      { match: /^(apple tv\+?|tv)$/i, label: "Apple TV", brand: "apple" },
+    ].map(app => ({ ...app, name: room?.type === "apple_tv"
+      ? sources.find(name => app.match.test(name.trim()))
+      : ({ netflix: "Netflix", prime: "Prime Video", apple: "Apple TV" })[app.brand] }))
       .filter(app => app.name);
-    const featuredTiles = room?.type === "apple_tv"
-      ? featuredApps.map(app =>
+    const featuredTiles = featuredApps.map(app =>
           '<button type="button" class="app-tile" data-action="app" data-value="' +
           this._escape(app.name) + '" aria-label="Open ' + this._escape(app.name) + '">' +
           '<span class="app-brand ' + app.brand + '">' +
           this._escape(app.label) + '</span></button>'
-        ).join("")
-      : this._button("Open Channels", "app", "Channels", "open-channels");
+        ).join("");
     const appPicker = room?.type === "apple_tv" && sources.length
       ? '<button type="button" class="control app-toggle" data-action="apps-toggle" aria-expanded="' +
         this._appsOpen + '">' + (this._appsOpen ? "Hide" : "Browse") +
@@ -852,6 +852,7 @@ class CharmHousePanel extends HTMLElement {
             <h3 class="section-label">Apps</h3>
             ${featuredTiles ? '<div class="app-tiles">' + featuredTiles + '</div>' :
               '<p class="muted">Browse available apps below.</p>'}
+            ${room.type !== "apple_tv" ? this._button("Open Channels", "app", "Channels", "open-channels") : ""}
             ${appPicker}
             ${room.type !== "apple_tv"
               ? '<p class="hint">App launch may require a separate ADB launcher configured for this room.</p>'
