@@ -2,7 +2,7 @@
 
 CHaRM is an **unofficial Home Assistant custom integration** for controlling Channels DVR playback across Apple TV and Android TV / Google TV rooms. It is an **alpha**, so install it alongside your normal TV integrations and test one room before adding the rest.
 
-**Prerequisites:** Home Assistant Core (tested against the 2026.11 family), a working Channels DVR and Channels app installed on each playback device, and **each TV/streamer/AVR already integrated into Home Assistant**. Back up HA first. Read the [full prerequisites checklist](PREREQUISITES.md), including the separate Android Debug Bridge launcher and the two Alexa integrations needed for voice routing. Alexa and ADB are **not** mandatory for dashboard-only Apple TV or other working setups.
+**Prerequisites:** Home Assistant Core (tested against the 2026.11 family), a working Channels DVR and Channels app installed on each playback device, and **each TV/streamer/AVR already integrated into Home Assistant**. Back up HA first. Read the [full prerequisites checklist](PREREQUISITES.md), including the separate Android Debug Bridge launcher and the two Alexa integrations needed for voice routing. Alexa is optional; ADB is required for Android / Google TV rooms, not Apple TV.
 
 ## 1. Identify where Channels runs
 
@@ -85,7 +85,7 @@ The configuration is organized by what each device **does**, not its brand:
 | Power-state policy | Hybrid recommended initially; Observed and Inferred also available |
 | Android Channels device IP | Private LAN IP of the *client box or TV running Channels*, not DVR server |
 | Android Channels app package | Usually leave blank if defaults work; beta package is `com.getchannels.dvr.app.beta` |
-| ADB app launcher (optional) | A **separate** Android Debug Bridge integration entity if ordinary app launch fails |
+| ADB app launcher (required for Android) | A **separate** Android Debug Bridge integration entity for full one-touch app launching |
 | HDMI-CEC cold TV wake (optional) | Only for **external Android boxes** when the TV's own HA power command cannot wake it and CEC wake has been tested |
 | Favorites mode (when Household exists) | **Use household favorites** (automatic inheritance) or **Custom for this TV** (independent list; empty means none). Existing TVs default to Custom. |
 | Favorites | Validated multiline `Name|number` entries; used for custom TV favorites, or configured centrally in CHaRM Household |
@@ -94,7 +94,7 @@ The streamer can be a different device from the physical TV. A built-in Android/
 
 ### Android/Google TV app launch
 
-Try opening Channels from the CHaRM panel. Some Google Play versions block Android TV Remote's app-launch mechanism. If app launching fails, configure the **Android Debug Bridge** integration separately, then choose its remote/media player in CHaRM's ADB field. Keep the regular navigation remote unchanged. See [Android/Google TV setup](ANDROID_TV_SETUP.md) for pairing, launch checks and security.
+Try opening Channels from the CHaRM panel. Some Google Play versions block Android TV Remote's app-launch mechanism. Configure the **Android Debug Bridge** integration separately, then choose its remote/media player in CHaRM's ADB field. Keep the regular navigation remote unchanged. See [Android/Google TV setup](ANDROID_TV_SETUP.md) for pairing, launch checks and security.
 
 ### Why the cold TV wake option is separate
 

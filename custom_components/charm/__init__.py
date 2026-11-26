@@ -253,6 +253,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.warning("CHaRM %s: ignoring invalid restored channel", room_id)
     room._last_channel_store = store
     rooms[room_id] = room
+    if room.config.get("streamer_type") in ("android_tv", "integrated_android_tv") and not room.config.get("android_adb_media"):
+        _LOGGER.warning("CHaRM %s: configure Android Debug Bridge for full app-launch functionality; existing room remains enabled", room_id)
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         # The global panel was registered once by async_setup, never per TV.

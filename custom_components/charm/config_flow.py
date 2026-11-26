@@ -162,7 +162,7 @@ def _schema(
         selector.EntitySelectorConfig(domain="media_player")
     ))
     optional(CONF_ANDROID_ADB_MEDIA, selector.EntitySelector(
-        selector.EntitySelectorConfig(domain=["remote", "media_player"])
+        selector.EntitySelectorConfig(domain=["remote", "media_player"], integration="androidtv")
     ))
     required(CONF_ADB_NAVIGATION, bool, False)
     # Legacy per-room publisher remains visible only until household settings
@@ -263,7 +263,7 @@ def _household_entry(entries: list[Any]) -> Any | None:
 # They do not change the flat household values already persisted by CHaRM.
 HOUSEHOLD_FORM_SECTIONS = {
     "display_preferences": (CONF_INTERFACE_MODE, CONF_ROOM_ORDER),
-    "shared_favorites": (CONF_HOUSEHOLD_FAVORITES,),
+    "shared_favorites": (CONF_HOUSEHOLD_FAVORITES, "inherit_rooms"),
     "voice_control": (CONF_ALEXA_SCENES,),
 }
 
@@ -297,6 +297,7 @@ def _flatten_household_form(
 
 def _schema_household(
     values: dict[str, Any] | None = None,
+    rooms: list[Any] | None = None,
 ) -> vol.Schema:
     # Normalize nested submissions before suggesting values so fields
     # remain populated if Home Assistant redisplays an invalid form.
@@ -304,6 +305,9 @@ def _schema_household(
         **household_defaults(),
         **_flatten_household_form(values or {}),
     }
+    room_entries = [entry for entry in (rooms or []) if not is_household_entry(entry)]
+    room_choices = [{"value": entry.entry_id, "label": entry.title} for entry in room_entries]
+    inherited = [entry.entry_id for entry in room_entries if {**entry.data, **entry.options}.get(CONF_FAVORITES_MODE) == FAVORITES_INHERIT]
     return vol.Schema({
         vol.Required("display_preferences"): section(
             vol.Schema({
@@ -336,6 +340,7 @@ def _schema_household(
                         "suggested_value": current.get(CONF_HOUSEHOLD_FAVORITES, "")
                     },
                 ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+                **({vol.Optional("inherit_rooms", description={"suggested_value": current.get("inherit_rooms", inherited)}): selector.SelectSelector(selector.SelectSelectorConfig(options=room_choices, multiple=True, mode=selector.SelectSelectorMode.LIST))} if room_choices else {}),
             }),
             {"collapsed": False},
         ),
@@ -421,6 +426,18 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
     return {}
 
 
+def _validate_adb_room(hass: Any, data: dict[str, Any]) -> dict[str, str]:
+    if data.get(CONF_STREAMER_TYPE) not in (STREAMER_ANDROID, STREAMER_INTEGRATED):
+        return {}
+    entity = data.get(CONF_ANDROID_ADB_MEDIA)
+    if not entity:
+        return {"base": "adb_required"}
+    registered = er.async_get(hass).async_get(entity)
+    if registered is None or registered.platform != "androidtv" or not entity.startswith(("remote.", "media_player.")):
+        return {"base": "adb_invalid"}
+    return {}
+
+
 def _validate_alexa_room_assignments(
     hass: Any,
     candidate: dict[str, Any],
@@ -493,6 +510,7 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not errors:
                 await self.async_set_unique_id("charm_household")
                 self._abort_if_unique_id_configured()
+                persisted.pop("inherit_rooms", None)
                 return self.async_create_entry(
                     title="CHaRM Household",
                     data={**persisted, CONF_ENTRY_TYPE: ENTRY_HOUSEHOLD},
@@ -517,7 +535,7 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not errors and not room_id:
                 errors = {"base": "invalid_room"}
             elif not errors:
-                errors = _validate(persisted)
+                errors = _validate(persisted) or _validate_adb_room(self.hass, persisted)
             if not errors and any(
                 slugify(entry.data.get(CONF_NAME, "")) == room_id
                 or entry.data.get(CONF_STREAMER_MEDIA) == user_input[CONF_STREAMER_MEDIA]
@@ -606,7 +624,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                 CONF_ALEXA_ECHO_EVENTS, []
             )
             if not errors:
-                errors = _validate(merged)
+                errors = _validate(merged) or _validate_adb_room(self.hass, merged)
             # An edit must not let two independently configured rooms point
             # at the same streaming media player.
             if not errors:
@@ -684,6 +702,7 @@ class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         existing = {**self.config_entry.data, **self.config_entry.options}
+        rooms = [entry for entry in self.hass.config_entries.async_entries(DOMAIN) if not is_household_entry(entry)]
         if user_input is not None:
             try:
                 persisted = _flatten_household_form(user_input)
@@ -692,6 +711,21 @@ class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
                 persisted = None
                 errors = {"base": "invalid_household"}
             if not errors:
+                # The room selection is form-only. Preserve each custom list.
+                selected = set(persisted.get("inherit_rooms", []))
+                valid_ids = {entry.entry_id for entry in rooms}
+                if not selected.issubset(valid_ids):
+                    return self.async_show_form(step_id="init", data_schema=_schema_household(user_input, rooms), errors={"base": "invalid_household"})
+                if "inherit_rooms" in persisted or "shared_favorites" in user_input:
+                    for entry in rooms:
+                        mode = FAVORITES_INHERIT if entry.entry_id in selected else FAVORITES_CUSTOM
+                        if {**entry.data, **entry.options}.get(CONF_FAVORITES_MODE, FAVORITES_CUSTOM) != mode:
+                            self.hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_FAVORITES_MODE: mode})
+                            # Loaded room reads favorites dynamically; avoid restarting playback.
+                            for room in self.hass.data.get(DOMAIN, {}).get("rooms", {}).values():
+                                if room.entry_id == entry.entry_id:
+                                    room.config[CONF_FAVORITES_MODE] = mode
+                                    room.notify()
                 return self.async_create_entry(data={
                     **existing,
                     CONF_INTERFACE_MODE: persisted[CONF_INTERFACE_MODE],
@@ -700,8 +734,8 @@ class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
                     CONF_ALEXA_SCENES: persisted.get(CONF_ALEXA_SCENES, False),
                 })
             return self.async_show_form(
-                step_id="init", data_schema=_schema_household(user_input), errors=errors,
+                step_id="init", data_schema=_schema_household(user_input, rooms), errors=errors,
             )
         return self.async_show_form(
-            step_id="init", data_schema=_schema_household(existing),
+            step_id="init", data_schema=_schema_household(existing, rooms),
         )

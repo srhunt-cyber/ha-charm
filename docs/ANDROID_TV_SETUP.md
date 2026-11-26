@@ -18,7 +18,7 @@ Use this guide when the **Channels app** runs on an Android TV/Google TV **strea
 | --- | --- | --- |
 | **Android TV Remote** in Home Assistant | Normal remote keys, power and active application when exposed | Playback media player + normal navigation remote |
 | **Sony Bravia TV** in Home Assistant | Optional Sony-native IP remote/TV control | Alternative **Sony direct** command profile, only if those are the selected remote's actual integration |
-| **Android Debug Bridge** (ADB) in Home Assistant | Runs authorized Android shell commands; useful for launching Channels when ordinary app launch fails | Optional **separate ADB launcher** remote/media_player |
+| **Android Debug Bridge** (ADB) in Home Assistant | Runs authorized Android shell commands; useful for launching Channels when ordinary app launch fails | Required **separate ADB launcher** remote/media_player |
 | **Channels app client HTTP API** | App Guide, channel tuning and verified live playback | Private IP of the **device running Channels**, TCP `57000` |
 | **Google Cast** in Home Assistant | Media casting endpoint, not Android TV Remote control | Not the CHaRM Android playback entity |
 
@@ -45,7 +45,7 @@ Replace the example IP with the **Android TV/box client IP**.
 
 Some devices running Android TV Remote are able to navigate normally but cannot launch apps by package ID. The upstream app-launch mechanism may return a Google Play `market://launch` failure or accept a launch action without opening Channels. This is not specific to Sony, TiVo, Shield, Google TV Streamer or any TV model year.
 
-CHaRM can use **ADB for app launch while keeping Android TV Remote for ordinary navigation**. Configure the Android Debug Bridge integration only if you need it:
+CHaRM can use **ADB for app launch while keeping Android TV Remote for ordinary navigation**. Configure the Android Debug Bridge integration for every Android room:
 
 1. On the Android/Google TV device, enable Developer options (often Settings → About → repeatedly select Build; menus vary) and allow network debugging if available. Keep ADB on a **trusted LAN**; do not expose port `5555` to the Internet.
 2. In Home Assistant, install **[Android Debug Bridge](https://www.home-assistant.io/integrations/androidtv/)** as a **separate integration** for that TV/box. It may provide a `remote.*` or a `media_player.*`, depending on integration version and configuration.

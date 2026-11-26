@@ -16,7 +16,7 @@
           "name": "Room name",
           "streamer_type": "Where is the Channels app installed?",
           "streamer_media": "Channels playback device (media player)",
-          "streamer_remote": "Normal navigation remote (not ADB)",
+          "streamer_remote": "Primary navigation remote",
           "tv_entity": "Physical television power/status entity (optional)",
           "audio_entity": "Volume control (TV or receiver; optional)",
           "power_mode": "How should CHaRM determine TV power?",
@@ -30,8 +30,8 @@
           "channels_scheme": "Apple TV: installed Channels app",
           "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
           "remote_profile": "Navigation remote command type",
-          "android_adb_media": "Separate Android Debug Bridge launcher (optional)",
-          "adb_navigation": "Use ADB for navigation if the normal remote fails",
+          "android_adb_media": "Android Debug Bridge (required for Android / Google TV)",
+          "adb_navigation": "Prefer ADB for navigation",
           "alexa_scenes": "Publish shared CHaRM voice scenes (one room only)",
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
           "alexa_live_enabled": "Enable live Alexa TV control in this room",
@@ -51,7 +51,7 @@
           "streamer_type": "Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
           "remote_profile": "Standard keys for Apple TV, Android TV Remote, or Google TV box. Sony Bravia direct keys ONLY when the navigation remote is provided by the Sony Bravia TV integration—not merely because the TV is a Sony.",
           "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
-          "android_adb_media": "Optional for Android / Google TV devices when standard app launching fails. Add the separate Home Assistant Android Debug Bridge integration first; choose its remote.* or media_player.* entity here. Keep the regular navigation remote in the previous field. Apple TV does not use ADB.",
+          "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
           "streamer_remote": "Select the normal remote.* entity for the same streaming device as above. Android TV Remote, Apple TV or a compatible Sony Bravia TV remote supplies navigation. Do not select an Android Debug Bridge remote here.",
           "adb_navigation": "Normally leave off. When a regular Android TV Remote rejects a navigation command and ADB is configured, CHaRM can retry via ADB. Enable only if keys are ignored or unreliable. This is independent of using ADB just to launch Channels.",
           "alexa_scenes": "Optional one-per-household publisher for CHaRM scenes, including favorites across rooms. This does not automatically enable live voice tuning.",
@@ -98,10 +98,12 @@
             "name": "Household favorite channels",
             "description": "These are the channels you can share across TVs. Change the list here once; any television set to Use household favorites picks up the changes.",
             "data": {
-              "household_favorites": "Shared channel list"
+              "household_favorites": "Shared channel list",
+              "inherit_rooms": "TVs using household favorites"
             },
             "data_description": {
-              "household_favorites": "One name and actual Channels DVR channel number per line, such as CBS|2.1. Existing TVs keep their own lists until you select inheritance for that TV."
+              "household_favorites": "One name and actual Channels DVR channel number per line, such as CBS|2.1. Existing TVs keep their own lists until you select inheritance for that TV.",
+              "inherit_rooms": "Select every TV that should follow this shared list. Unselected TVs retain their custom lists. New favorites automatically reach selected TVs."
             }
           },
           "voice_control": {
@@ -134,7 +136,9 @@
       "cec_wake_needs_external_tv": "CEC cold wake requires an external Android TV streaming box and a separate physical TV entity.",
       "invalid_quick_favorite": "Quick add needs both a station name and a valid, unused channel number. Check for duplicates in the Favorites list.",
       "invalid_household": "Invalid household favorites or room ordering. Use valid Name|number favorites.",
-      "invalid_interface_mode": "Select Auto, Single, or Nested."
+      "invalid_interface_mode": "Select Auto, Single, or Nested.",
+      "adb_required": "Android / Google TV requires an Android Debug Bridge entity. Without it you may need to open Channels manually.",
+      "adb_invalid": "Select a registered remote or media player from the Android Debug Bridge integration."
     },
     "abort": {
       "household_already_configured": "CHaRM Household is already configured. Open its Configure screen instead."
@@ -148,7 +152,7 @@
         "data": {
           "streamer_type": "Where is the Channels app installed?",
           "streamer_media": "Channels playback device (media player)",
-          "streamer_remote": "Normal navigation remote (not ADB)",
+          "streamer_remote": "Primary navigation remote",
           "tv_entity": "Physical television power/status entity (optional)",
           "audio_entity": "Volume control (TV or receiver; optional)",
           "power_mode": "How should CHaRM determine TV power?",
@@ -162,8 +166,8 @@
           "channels_scheme": "Apple TV: installed Channels app",
           "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
           "remote_profile": "Navigation remote command type",
-          "android_adb_media": "Separate Android Debug Bridge launcher (optional)",
-          "adb_navigation": "Use ADB for navigation if the normal remote fails",
+          "android_adb_media": "Android Debug Bridge (required for Android / Google TV)",
+          "adb_navigation": "Prefer ADB for navigation",
           "alexa_scenes": "Publish CHaRM Alexa scenes for the household",
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
           "alexa_live_enabled": "Enable live Alexa TV control in this room",
@@ -195,7 +199,7 @@
           "tv_source": "For external streaming boxes only: optional known HDMI input name on the physical TV. Leave blank if HDMI-CEC or your AVR handles switching; always blank for built-in Android/Google TV.",
           "channels_ip": "Only Android / Google TV: private LAN IP of the TV or streaming box with the Channels client app (port 57000). NOT the Channels DVR server. Leave blank for Apple TV.",
           "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers.",
-          "android_adb_media": "Optional for Android / Google TV devices when standard app launching fails. Add the separate Home Assistant Android Debug Bridge integration first; choose its remote.* or media_player.* entity here. Keep the regular navigation remote in the previous field. Apple TV does not use ADB.",
+          "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
           "adb_navigation": "Normally leave off. When a regular Android TV Remote rejects a navigation command and ADB is configured, CHaRM can retry via ADB. Enable only if keys are ignored or unreliable. This is independent of using ADB just to launch Channels.",
           "interface_mode": "Auto: one TV opens its remote; multiple TVs start at the overview on phones. Single: open a remote first with a room switcher. Nested: always start on the whole-house overview.",
           "household_favorites": "One Name|number per line, using your own Channels lineup. Initially suggested from existing rooms. TVs set to Use household favorites update automatically; custom TV lists are unaffected.",
@@ -220,10 +224,12 @@
             "name": "Household favorite channels",
             "description": "These are the channels you can share across TVs. Change the list here once; any television set to Use household favorites picks up the changes.",
             "data": {
-              "household_favorites": "Shared channel list"
+              "household_favorites": "Shared channel list",
+              "inherit_rooms": "TVs using household favorites"
             },
             "data_description": {
-              "household_favorites": "One name and actual Channels DVR channel number per line, such as CBS|2.1. Existing TVs keep their own lists until you select inheritance for that TV."
+              "household_favorites": "One name and actual Channels DVR channel number per line, such as CBS|2.1. Existing TVs keep their own lists until you select inheritance for that TV.",
+              "inherit_rooms": "Select every TV that should follow this shared list. Unselected TVs retain their custom lists. New favorites automatically reach selected TVs."
             }
           },
           "voice_control": {
@@ -255,7 +261,9 @@
       "cec_wake_needs_external_tv": "CEC cold wake requires an external Android TV streaming box and a separate physical TV entity.",
       "invalid_quick_favorite": "Quick add needs both a station name and a valid, unused channel number. Check for duplicates in the Favorites list.",
       "invalid_household": "Invalid household favorites or room ordering. Use valid Name|number favorites.",
-      "invalid_interface_mode": "Select Auto, Single, or Nested."
+      "invalid_interface_mode": "Select Auto, Single, or Nested.",
+      "adb_required": "Android / Google TV requires an Android Debug Bridge entity. Without it you may need to open Channels manually.",
+      "adb_invalid": "Select a registered remote or media player from the Android Debug Bridge integration."
     }
   }
 }

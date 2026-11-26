@@ -40,12 +40,11 @@ the Android TV Remote `media_player`. A Chromecast **with Google TV** can
 run Channels; a cast-only Chromecast with no installed Channels app cannot
 act as this integration's Android TV client.
 
-## Android app launching — optional, but strongly recommended if needed
+## Android app launching — required for CHaRM Android rooms
 
 Install Home Assistant's separate
 [**Android Debug Bridge** integration](https://www.home-assistant.io/integrations/androidtv/)
-(**ADB**; HA integration domain `androidtv`) **when the normal Android TV
-Remote integration cannot launch Channels**. This is a known real-world
+(**ADB**; HA integration domain `androidtv`) for every Android / Google TV room. This is a known real-world
 possibility, even when navigation and power work. CHaRM supports an ADB
 `remote.*` or compatible `media_player.*` as a launcher, while continuing
 to use the **normal Android TV Remote** integration for D-pad keys.
@@ -57,9 +56,7 @@ to use the **normal Android TV Remote** integration for D-pad keys.
 - Do **not** expose ADB port 5555, or the Channels app's client API port
   57000, to the public Internet. Use trusted local connectivity.
 
-**ADB is not mandatory for Apple TV and is not universally required for
-Android TV/Google TV.** It is a recommended fallback when app launch fails,
-and can be helpful during diagnostics and recovery. Do not configure an ADB
+**ADB is required for full CHaRM Android / Google TV functionality, not for Apple TV.** Without ADB, some devices require manually opening Channels before tuning works. Existing rooms remain usable until their settings are edited. Do not configure an ADB
 remote as CHaRM's normal navigation remote.
 
 ## Alexa voice control — two separate Home Assistant integrations

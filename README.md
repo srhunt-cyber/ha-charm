@@ -2,7 +2,11 @@
 
 **Channels Home Automation Remote Manager** — an independent Home Assistant custom integration for controlling the [Channels DVR](https://getchannels.com/) app on multiple TVs.
 
-**Alpha v0.2.0a21 room-card UI preview (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+**Alpha v0.2.0a24 combined test build (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+
+## Combined alpha test build
+
+One button. One voice command. Any room. CHaRM combines one-touch live Channels favorites, a whole-house mobile remote, and optional room-aware Alexa control. Android rooms require a separate Android Debug Bridge integration for reliable one-touch app launching; without it, manually opening Channels may be necessary. Netflix, Prime Video and Apple TV shortcuts launch installed apps on Android. Household → Configure now lets you select the TVs that inherit shared favorites; unselected TVs retain their custom lists. New Alexa scenes still need exposure and routines in Alexa as applicable.
 
 ## Uniform television cards and room icons — v0.2.0a21 preview
 
@@ -140,7 +144,7 @@ explains the required and optional integrations.
 | Use case | Home Assistant integrations / requirements |
 | --- | --- |
 | **Basic TV controls** | Channels DVR and a working Channels client app; Apple TV, Android TV Remote, or compatible Sony Bravia TV integration (streamer media player and remote); optional physical TV/AVR integration for power and volume |
-| **Android app launch fallback** | Home Assistant **Android Debug Bridge** (ADB) integration, authorized on the TV/box, recommended when normal package launch fails; **optional** otherwise |
+| **Android app launch (required)** | Home Assistant **Android Debug Bridge** (ADB) integration, authorized on the TV/box, required for Android / Google TV; not used for Apple TV |
 | **Alexa scene exposure** | **Home Assistant Cloud / Nabu Casa Alexa** (or separately configured manual Alexa Smart Home alternative) to expose the scene to Alexa |
 | **Which Echo issued a voice request** | The separate **Alexa Devices** integration, providing `event.*_voice_event` entities for each Echo; required for the tested source-aware voice router |
 | **Extra Android now-playing metadata** | Optional separate Channels Android MQTT companion and its MQTT broker; not required for controls |
@@ -167,7 +171,7 @@ The code is currently distributed through a private GitHub repository; invited c
 2. Select that device's **playback media player** and **normal navigation remote**. Do not pick the audio AVR as the streamer. For Android boxes with both Google Cast and Android TV Remote, use the **Android TV Remote** player.
 3. Optionally choose a separate **physical TV power/status entity** and **volume-control device** (TV or AV receiver).
 4. On Android/Google TV, supply the **IP address of the device running Channels**, *not* the Channels DVR server IP. The local Channels client API uses TCP port `57000`.
-5. If ordinary app launching fails, configure the separate **Android Debug Bridge (ADB)** integration and choose its launcher entity. ADB launches Channels; the regular Android TV Remote can still handle D-pad navigation.
+5. For Android / Google TV, configure the separate **Android Debug Bridge (ADB)** integration and choose its launcher entity. ADB launches Channels; the regular Android TV Remote can still handle D-pad navigation.
 6. Configure the **CEC cold-wake workaround only for TVs that cannot be awakened through their HA TV entity** and where a streamer HDMI-CEC pulse is verified to work. This is not tied to LG, Sony or any particular TV brand.
 7. If household settings exist, choose **Use household favorites** or **Use my own favorites**. Enter custom favorites as one `Name|number` pair per line (e.g. `PBS|11.1`). Legacy rooms retain custom favorites until you switch them.
 
