@@ -127,6 +127,7 @@ class AlexaSceneManager:
         self._lock = asyncio.Lock()
         self._store = Store(hass, 1, "charm_voice_catalog")
         self._intents = None
+        self.migration_missing = []
 
     async def _async_load_catalog(self) -> None:
         if self._intents is not None:
@@ -134,6 +135,7 @@ class AlexaSceneManager:
         saved = await self._store.async_load()
         if saved is not None:
             self._intents = deserialize_intents(saved["intents"])
+            self.migration_missing = saved.get("migration_missing", [])
             return
         data = self.hass.data[DOMAIN]
         entries = self.hass.config_entries.async_entries(DOMAIN)
@@ -156,7 +158,8 @@ class AlexaSceneManager:
             _LOGGER.warning("CHaRM: registry contains %s historical scenes not present in the current legacy favorites; registry entries are untouched", len(missing))
         for name in conflicts:
             _LOGGER.warning("CHaRM: ambiguous legacy voice favorite %r", name)
-        await self._store.async_save({"intents": serialize_intents(intents)})
+        self.migration_missing = sorted(missing)
+        await self._store.async_save({"intents": serialize_intents(intents), "migration_missing": self.migration_missing})
         self._intents = intents
 
     @property
@@ -186,7 +189,7 @@ class AlexaSceneManager:
             if not rooms:
                 raise ValueError("Configure a television first.")
             updated = add_voice_channel(self._intents, label, number, rooms)
-            await self._store.async_save({"intents": serialize_intents(updated)})
+            await self._store.async_save({"intents": serialize_intents(updated), "migration_missing": self.migration_missing})
             self._intents = updated
             self._publish()
 
@@ -196,7 +199,7 @@ class AlexaSceneManager:
             if not any(i.key == key and i.kind == "favorite" for i in self._intents):
                 raise ValueError("Only existing channel voice scenes can be removed.")
             updated = [i for i in self._intents if i.key != key]
-            await self._store.async_save({"intents": serialize_intents(updated)})
+            await self._store.async_save({"intents": serialize_intents(updated), "migration_missing": self.migration_missing})
             self._intents = updated
             entity = self._entities.pop(key, None)
             if entity is not None:

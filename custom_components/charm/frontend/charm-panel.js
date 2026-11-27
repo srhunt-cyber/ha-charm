@@ -476,6 +476,11 @@ class CharmHousePanel extends HTMLElement {
         [this._editDraft[n], this._editDraft[other]] = [this._editDraft[other], this._editDraft[n]];
       this._renderEditor(); return;
     }
+    if (action === "editor-voice-pick") {
+      const channel = this._editor.catalog?.channels?.find(c => c.number === value);
+      if (channel) { this.shadowRoot.querySelector("[data-voice-name]").value = channel.name; this.shadowRoot.querySelector("[data-voice-number]").value = channel.number; }
+      return;
+    }
     if (action === "editor-import") {
       for (const c of this._editorResults()) {
         if (this._editDraft.length >= 100) break;
@@ -538,6 +543,7 @@ class CharmHousePanel extends HTMLElement {
       <div class="editor">
         <div class="line">${btn("← Remote","editor-close")}<h2>CHaRM channel setup</h2></div>
         ${this._editError ? '<p class="error">'+esc(this._editError)+'</p>':""}
+        ${e.migration_missing?.length ? '<p class="error">Historical Alexa scenes need review; favorites saving is locked. Existing registry entries are untouched.</p>' : ""}
         <div class="pane"><h3>Channels DVR server</h3><div class="line"><label>Hostname or LAN IP<input data-dvr-host value="${esc(e.host)}" placeholder="dvr.local"></label>${btn("Connect / refresh","editor-refresh")}</div><div class="notice">${e.catalog?.channels?.length || 0} cached channels. Port 8089 is automatic.</div></div>
         <div class="pane"><h3>Remote favorites</h3><label>Applies to<select data-editor-field="target">${options([["household","Household defaults"],...e.rooms.map(r=>[r.id,r.name])],this._editTarget)}</select></label>
         ${this._editTarget !== "household" ? '<label>Favorites mode<select data-editor-field="mode">'+options([["inherit","Inherit household"],["extend","Household + additional channels"],["custom","Custom list"]],this._editMode)+'</select></label>':""}
@@ -545,7 +551,7 @@ class CharmHousePanel extends HTMLElement {
         ${group?.dynamic ? '<p class="notice">Dynamic collection: only explicit members shown; DVR category rules are not expanded.</p>':""}
         ${group?.unresolved ? '<p class="notice">'+group.unresolved+' unavailable or ambiguous members omitted.</p>':""}
         <div class="line">${btn("Import displayed","editor-import","",this._editMode==="inherit" && this._editTarget!=="household")}<span class="notice">${results.length} matching</span></div>
-        <div class="scroll">${results.map(c=>'<div class="row">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" alt="">':"")+'<span>'+esc(c.name)+' · '+esc(c.number)+'<small>'+esc([c.call_sign,c.source].filter(Boolean).join(" · "))+'</small></span>'+btn(chosen.has(c.number)?"Added":"Add","editor-add",c.number,chosen.has(c.number)||(this._editTarget!=="household"&&this._editMode==="inherit"))+'</div>').join("")}</div></div>
+        <div class="scroll">${results.map(c=>'<div class="row">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" alt="">':"")+'<span>'+esc(c.name)+' · '+esc(c.number)+'<small>'+esc([c.call_sign,c.source].filter(Boolean).join(" · "))+'</small></span>'+btn(chosen.has(c.number)?"Added":"Add","editor-add",c.number,chosen.has(c.number)||(this._editTarget!=="household"&&this._editMode==="inherit"))+(e.voice_enabled?btn("Voice","editor-voice-pick",c.number):"")+'</div>').join("")}</div></div>
         <div><h3>Selected (${this._editDraft.length}/100)</h3><p class="notice">In inherit mode the saved custom list is kept but not displayed.</p><div class="scroll">${this._editDraft.map((c,n)=>'<div class="row"><span>'+esc(c.name)+' · '+esc(c.number)+'</span>'+btn("↑","editor-up",c.number,n===0)+btn("↓","editor-down",c.number,n===this._editDraft.length-1)+btn("×","editor-remove",c.number)+'</div>').join("")}</div>${btn("Save remote favorites","editor-save")}</div></div></div>
         <div class="pane"><h3>Alexa channel scenes — independent</h3><p class="notice">Existing names and room mappings are preserved. Remote favorite changes never remove scenes. New aliases apply to all currently configured rooms.</p>
         ${e.voice_enabled ? '<div class="line"><label>Voice alias<input data-voice-name placeholder="Kansas City CBS"></label><label>Channel number<input data-voice-number placeholder="2.7"></label>'+btn("Add Alexa scene","editor-voice-add")+'</div><div class="scroll">'+e.voice.filter(v=>v.kind==="favorite").map(v=>'<div class="row"><span>'+esc(v.name)+'<small>'+esc(v.room_channels.map(([r,n])=>r+": "+n).join(" · "))+'</small></span>'+btn("Remove","editor-voice-remove",v.key)+'</div>').join("")+'</div>':'<p>Enable scene publishing in Household configuration to manage voice channels.</p>'}
