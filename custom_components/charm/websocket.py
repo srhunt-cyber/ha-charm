@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+import logging
 import voluptuous as vol
 from .favorites import parse_favorites, normalize_channel
 from .alexa_catalog import serialize_intents
@@ -14,6 +15,8 @@ from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN, CONF_ROOM_ORDER
 from .household import ordered_rooms, public_household_settings
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @websocket_api.websocket_command({"type": "charm/rooms"})
@@ -77,7 +80,9 @@ def _editor_payload(data, settings):
 })
 @websocket_api.async_response
 async def ws_editor(hass, connection, msg):
-    connection.require_admin()
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator access required.")
+        return
     try:
         data, entry, settings = _settings(hass)
         host = msg.get("host", settings.get("dvr_host", ""))
@@ -91,6 +96,7 @@ async def ws_editor(hass, connection, msg):
                 data["household"] = settings
         connection.send_result(msg["id"], _editor_payload(data, settings))
     except Exception as error:
+        _LOGGER.exception("CHaRM editor request failed: %s", msg.get("type"))
         connection.send_error(msg["id"], "charm_editor_error", str(error))
 
 
@@ -100,7 +106,9 @@ async def ws_editor(hass, connection, msg):
 })
 @websocket_api.async_response
 async def ws_save_favorites(hass, connection, msg):
-    connection.require_admin()
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator access required.")
+        return
     try:
         data, entry, settings = _settings(hass)
         _require_voice_snapshot(data, settings)
@@ -129,6 +137,7 @@ async def ws_save_favorites(hass, connection, msg):
             room.notify()
         connection.send_result(msg["id"], _editor_payload(data, settings))
     except Exception as error:
+        _LOGGER.exception("CHaRM editor request failed: %s", msg.get("type"))
         connection.send_error(msg["id"], "charm_editor_error", str(error))
 
 
@@ -138,7 +147,9 @@ async def ws_save_favorites(hass, connection, msg):
 })
 @websocket_api.async_response
 async def ws_voice_channel(hass, connection, msg):
-    connection.require_admin()
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator access required.")
+        return
     try:
         data, entry, settings = _settings(hass)
         manager = data.get("alexa_scene_manager")
@@ -150,4 +161,5 @@ async def ws_voice_channel(hass, connection, msg):
             await manager.async_delete_channel(msg["key"])
         connection.send_result(msg["id"], _editor_payload(data, settings))
     except Exception as error:
+        _LOGGER.exception("CHaRM editor request failed: %s", msg.get("type"))
         connection.send_error(msg["id"], "charm_editor_error", str(error))
