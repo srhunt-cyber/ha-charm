@@ -33,6 +33,8 @@ class DummyHass:
         self.bus = DummyBus()
         self.service_calls = []
         self.tasks = []
+        self.config_entries = types.SimpleNamespace(async_entries=lambda domain: [])
+        self.storage = {}
 
     def async_create_task(self, coro, name=None):
         task = asyncio.create_task(coro, name=name)
@@ -65,12 +67,13 @@ def _load_scene():
     registry.async_get = lambda hass: types.SimpleNamespace(entities={})
     storage = types.ModuleType("homeassistant.helpers.storage")
     class Store:
-        def __init__(self, *args): pass
-        async def async_load(self): return None
-        async def async_save(self, data): pass
+        def __init__(self, hass, version, key): self.hass, self.key = hass, key
+        async def async_load(self): return self.hass.storage.get(self.key)
+        async def async_save(self, data): self.hass.storage[self.key] = data
     storage.Store = Store
     util = types.ModuleType("homeassistant.util")
     util.__path__ = []
+    util.slugify = lambda s: s.lower().replace(" ", "_")
     dt = types.ModuleType("homeassistant.util.dt")
     from datetime import datetime
     dt.parse_datetime = datetime.fromisoformat
@@ -165,16 +168,23 @@ def test_second_publisher_is_ignored_and_refresh_tracks_room_changes():
         await scene.async_setup_entry(hass, second, add)
         initial = len(added)
         assert initial == 22
+        manager = hass.data["charm"]["alexa_scene_manager"]
+        original = tuple(manager.intents)
         hass.data["charm"]["rooms"]["kitchen"] = _room(("NBC 5", "505"), ("CBS 2", "2.1"))
-        await hass.data["charm"]["alexa_scene_manager"].async_refresh()
+        await manager.async_refresh()
+        assert len(added) == initial
+        assert manager.intents == original
+        await manager.async_add_channel("CBS 2", "2.1")
         assert len(added) == 23
-        nbc = next(entity for entity in added if entity._attr_name == "CHaRM Watch NBC 5")
-        assert nbc.extra_state_attributes["charm_room_channels"] == {
-            "bar": "5.1", "kitchen": "505"
-        }
-        hass.data["charm"]["rooms"]["kitchen"] = _room(("NBC 5", "505"))
-        await hass.data["charm"]["alexa_scene_manager"].async_refresh()
         cbs = next(entity for entity in added if entity._attr_name == "CHaRM Watch CBS 2")
+        hass.data["charm"]["rooms"]["kitchen"] = _room()
+        await manager.async_refresh()
+        assert not getattr(cbs, "removed", False)
+        # Simulate reloading after favorite edits, using the same persistent store.
+        new_manager = scene.AlexaSceneManager(hass, "first", lambda entities: None)
+        await new_manager.async_refresh()
+        assert new_manager.intents == manager.intents
+        await manager.async_delete_channel(cbs.intent.key)
         assert cbs.removed
     asyncio.run(run())
 
@@ -366,7 +376,8 @@ def test_household_owns_scene_publisher_and_shared_favorites_refresh():
         # Global favorite updates reconcile immediately; no TV entry reload.
         hass.data["charm"]["household"]["household_favorites"] = "ESPN|9068"
         await manager.async_refresh()
-        assert cbs.removed
+        assert not getattr(cbs, "removed", False)
+        await manager.async_add_channel("ESPN", "9068")
         espn = next(x for x in added if x._attr_name == "CHaRM Watch ESPN")
         assert dict(espn.intent.room_channels) == {
             "bar": "9068", "kitchen": "9068",

@@ -131,3 +131,50 @@ def build_voice_catalog(
             action=action,
         ))
     return intents, tuple(sorted(conflicting))
+
+
+def snapshot_intents(rooms, household, entries, slugify, effective_favorites):
+    """Build the legacy catalog from configured rooms, not startup order."""
+    from types import SimpleNamespace
+    all_rooms = dict(rooms)
+    for entry in entries:
+        cfg = {**entry.data, **entry.options}
+        if cfg.get("entry_type") == "household":
+            household = cfg
+    for entry in entries:
+        cfg = {**entry.data, **entry.options}
+        if cfg.get("entry_type") == "household" or getattr(entry, "disabled_by", None):
+            continue
+        if cfg.get("name"):
+            all_rooms[slugify(cfg["name"])] = SimpleNamespace(
+                favorites=effective_favorites(cfg, household)
+            )
+    from .favorites import parse_favorites
+    return build_voice_catalog(all_rooms, parse_favorites(
+        (household or {}).get("household_favorites", "")
+    ))
+
+
+def serialize_intents(intents):
+    from dataclasses import asdict
+    return [asdict(intent) for intent in intents]
+
+
+def deserialize_intents(records):
+    return [VoiceIntent(
+        key=item["key"], name=item["name"], kind=item["kind"],
+        action=item["action"],
+        room_channels=tuple(tuple(pair) for pair in item.get("room_channels", [])),
+    ) for item in records]
+
+
+def add_voice_channel(intents, label, number, room_ids):
+    """Explicit addition only; never rename or remap a published intent."""
+    from .favorites import parse_favorites
+    favorite = parse_favorites(f"{label}|{number}")[0]
+    normalized = _name_key(favorite["name"])
+    key = "favorite_" + sha256(normalized.encode("utf-8")).hexdigest()[:16]
+    if any(intent.key == key for intent in intents):
+        raise ValueError("That voice name already exists. Choose a different alias.")
+    return [*intents, VoiceIntent(key, "CHaRM Watch " + favorite["name"],
+        "favorite", "tune", tuple((room, favorite["number"]) for room in sorted(room_ids)))]

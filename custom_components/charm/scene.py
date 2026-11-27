@@ -18,11 +18,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .alexa_catalog import VoiceIntent, build_voice_catalog
+from .alexa_catalog import (VoiceIntent, snapshot_intents, serialize_intents,
+    deserialize_intents, add_voice_channel)
 from .const import (
     CONF_ALEXA_LIVE_ENABLED, CONF_ALEXA_SCENES, CONF_HOUSEHOLD_FAVORITES, DOMAIN
 )
-from .household import is_household_entry
+from .household import is_household_entry, effective_favorites
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import slugify
 from .favorites import parse_favorites
 from .alexa_voice import AlexaVoiceRouter
 
@@ -121,38 +125,82 @@ class AlexaSceneManager:
         self._add_entities = add_entities
         self._entities: dict[str, CharmAlexaScene] = {}
         self._lock = asyncio.Lock()
+        self._store = Store(hass, 1, "charm_voice_catalog")
+        self._intents = None
+
+    async def _async_load_catalog(self) -> None:
+        if self._intents is not None:
+            return
+        saved = await self._store.async_load()
+        if saved is not None:
+            self._intents = deserialize_intents(saved["intents"])
+            return
+        data = self.hass.data[DOMAIN]
+        entries = self.hass.config_entries.async_entries(DOMAIN)
+        intents, conflicts = snapshot_intents(
+            data["rooms"], data.get("household"), entries, slugify, effective_favorites
+        )
+        # Preserve existing registry names and unique IDs across the upgrade.
+        from dataclasses import replace
+        registry = er.async_get(self.hass)
+        previous = {entity.unique_id: entity for entity in registry.entities.values()
+                    if entity.platform == DOMAIN and entity.entity_id.startswith("scene.")}
+        intents = [replace(intent, name=previous["charm_voice_" + intent.key].original_name)
+                   if "charm_voice_" + intent.key in previous
+                   and previous["charm_voice_" + intent.key].original_name
+                   else intent for intent in intents]
+        # Do not silently discard a registered scene that cannot be reconstructed.
+        missing = set(previous) - {"charm_voice_" + intent.key for intent in intents}
+        missing = {key for key in missing if key.startswith("charm_voice_")}
+        if missing:
+            _LOGGER.warning("CHaRM: registry contains %s historical scenes not present in the current legacy favorites; registry entries are untouched", len(missing))
+        for name in conflicts:
+            _LOGGER.warning("CHaRM: ambiguous legacy voice favorite %r", name)
+        await self._store.async_save({"intents": serialize_intents(intents)})
+        self._intents = intents
+
+    @property
+    def intents(self):
+        return tuple(self._intents or ())
 
     async def async_refresh(self) -> None:
-        """Reconcile global favorites without creating duplicate scenes."""
+        """Publish the independent, persistent catalog; never infer deletions."""
         async with self._lock:
-            rooms = self.hass.data[DOMAIN]["rooms"]
-            household = self.hass.data[DOMAIN].get("household") or {}
-            shared = parse_favorites(
-                household.get(CONF_HOUSEHOLD_FAVORITES, "")
-            )
-            intents, conflicts = build_voice_catalog(rooms, shared)
-            for name in conflicts:
-                _LOGGER.warning(
-                    "CHaRM Alexa scenes: ambiguous favorite %r within one "
-                    "room; no scene was created for that name",
-                    name,
-                )
-            desired = {intent.key: intent for intent in intents}
-            for key in set(self._entities) - set(desired):
-                entity = self._entities.pop(key)
-                await entity.async_remove()
+            await self._async_load_catalog()
+            self._publish()
 
-            new: list[CharmAlexaScene] = []
-            for key, intent in desired.items():
-                if key in self._entities:
-                    if self._entities[key].intent != intent:
-                        self._entities[key].update_intent(intent)
-                    continue
+    def _publish(self):
+        new = []
+        for intent in self._intents:
+            if intent.key not in self._entities:
                 entity = CharmAlexaScene(intent)
-                self._entities[key] = entity
+                self._entities[intent.key] = entity
                 new.append(entity)
-            if new:
-                self._add_entities(new)
+        if new:
+            self._add_entities(new)
+
+    async def async_add_channel(self, label, number):
+        async with self._lock:
+            await self._async_load_catalog()
+            rooms = self.hass.data[DOMAIN]["rooms"]
+            if not rooms:
+                raise ValueError("Configure a television first.")
+            updated = add_voice_channel(self._intents, label, number, rooms)
+            await self._store.async_save({"intents": serialize_intents(updated)})
+            self._intents = updated
+            self._publish()
+
+    async def async_delete_channel(self, key):
+        async with self._lock:
+            await self._async_load_catalog()
+            if not any(i.key == key and i.kind == "favorite" for i in self._intents):
+                raise ValueError("Only existing channel voice scenes can be removed.")
+            updated = [i for i in self._intents if i.key != key]
+            await self._store.async_save({"intents": serialize_intents(updated)})
+            self._intents = updated
+            entity = self._entities.pop(key, None)
+            if entity is not None:
+                await entity.async_remove()
 
     async def async_remove_all(self) -> None:
         """Retire legacy room-owned scenes before household takes ownership."""
@@ -171,7 +219,9 @@ async def async_setup_entry(
     data = hass.data[DOMAIN]
     household = data.get("household")
     is_household = is_household_entry(entry)
-    if household is not None and not is_household:
+    if not is_household and (household is not None or any(
+        is_household_entry(item) for item in hass.config_entries.async_entries(DOMAIN)
+    )):
         # A household entry owns publishing even if the old room still has
         # its legacy publisher option. No duplicate scene platforms.
         return
