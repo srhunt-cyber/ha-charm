@@ -225,3 +225,7 @@ Updates to Python code require a Home Assistant Core restart. Reloading one CHaR
 Please report an issue with the CHaRM version, HA version, streamer type, whether Channels runs natively or via HDMI, integration names (Apple TV / Android TV Remote / Sony Bravia TV / ADB), and relevant error log. **Do not post passwords, MQTT credentials, access tokens or public IP addresses.**
 
 MIT licensed. Unofficial community software; not affiliated with Channels DVR/Fancy Bits, Apple, Google, Sony, TiVo or Home Assistant.
+
+
+### Fresh installation (a29)
+Install the integration through HACS (custom repository, Integration category) when the repository is publicly accessible and the desired version is published. Restart Home Assistant. In Settings → Devices & services → Add integration → CHaRM, create **Household** first, enter the Channels DVR server hostname or LAN IP, then add each television as a separate Room. Open CHaRM in the sidebar and use the star button to manage household and room favorites. For Alexa voice routing, configure Home Assistant Cloud Alexa exposure and Alexa Devices, assign each room's Echo event, and enable scene publishing and live routing as appropriate. Android TV app control requires Android Debug Bridge. Existing Alexa scene names and mappings are not automatically removed or changed by favorites edits.

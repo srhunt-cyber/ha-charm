@@ -102,7 +102,7 @@ async def ws_editor(hass, connection, msg):
 
 @websocket_api.websocket_command({
     "type": "charm/save_favorites", vol.Required("target"): str,
-    vol.Required("favorites"): list, vol.Optional("mode"): vol.In(["inherit", "extend", "custom"]),
+    vol.Required("favorites"): list, vol.Optional("mode"): vol.In(["inherit", "extend", "custom"]), vol.Optional("auto_voice", default=True): bool,
 })
 @websocket_api.async_response
 async def ws_save_favorites(hass, connection, msg):
@@ -121,6 +121,11 @@ async def ws_save_favorites(hass, connection, msg):
             raise ValueError("Invalid favorite entries.")
         target = msg["target"]
         if target == "household":
+            manager = data.get("alexa_scene_manager")
+            if manager and msg.get("auto_voice", True):
+                old_names = {" ".join(item["name"].split()).casefold() for item in parse_favorites(settings.get("household_favorites", ""))}
+                additions = [item for item in parse_favorites(text) if " ".join(item["name"].split()).casefold() not in old_names]
+                await manager.async_add_household_favorites(additions)
             hass.config_entries.async_update_entry(entry, options={**entry.options, "household_favorites": text})
             settings["household_favorites"] = text
             data["household"] = settings

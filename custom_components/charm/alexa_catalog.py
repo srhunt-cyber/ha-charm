@@ -178,3 +178,21 @@ def add_voice_channel(intents, label, number, room_ids):
         raise ValueError("That voice name already exists. Choose a different alias.")
     return [*intents, VoiceIntent(key, "CHaRM Watch " + favorite["name"],
         "favorite", "tune", tuple((room, favorite["number"]) for room in sorted(room_ids)))]
+
+
+def add_household_voice_channels(intents, favorites, room_ids, reserved=()):
+    """Add only new unambiguous names; never modify existing mappings."""
+    updated = list(intents)
+    groups = {}
+    for item in favorites:
+        groups.setdefault(_name_key(item["name"]), []).append(item)
+    if not room_ids:
+        return updated
+    for label, items in groups.items():
+        key = "favorite_" + sha256(label.encode("utf-8")).hexdigest()[:16]
+        if len({item["number"] for item in items}) != 1:
+            continue
+        if any(intent.key == key for intent in updated) or "charm_voice_" + key in reserved:
+            continue
+        updated = add_voice_channel(updated, items[0]["name"], items[0]["number"], room_ids)
+    return updated

@@ -248,25 +248,6 @@ def _schema(
         "channels",
     )
     optional(CONF_DEFAULT_CHANNEL, selector.TextSelector())
-    if household_configured:
-        required(
-            CONF_FAVORITES_MODE,
-            selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[
-                    {"value": FAVORITES_INHERIT, "label": "Use household favorites"},
-                    {"value": "extend", "label": "Household favorites plus my own channels"},
-                    {"value": FAVORITES_CUSTOM, "label": "Use my own favorites for this TV"},
-                ], mode=selector.SelectSelectorMode.DROPDOWN,
-            )),
-            FAVORITES_INHERIT if new_room else FAVORITES_CUSTOM,
-        )
-    if not household_configured:
-        optional(CONF_FAVORITES, selector.TextSelector(
-            selector.TextSelectorConfig(multiline=True)
-        ))
-    # The inherited/editable multiline favorites list remains the sole
-    # visible editing control. Avoid a misleading generic channel-name
-    # picker: station names and numbers depend on each household lineup.
     grouped = {}
     for group, keys in ROOM_FORM_SECTIONS.items():
         members = {key: value for key, value in fields.items() if key.schema in keys}
@@ -642,8 +623,6 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                     persisted.get(key, "") if persisted is not None
                     else user_input.get(key, "")
                 )
-            if not household_active:
-                merged[CONF_FAVORITES] = user_input.get(CONF_FAVORITES, "")
             # Multiple-entity selectors can omit the key when cleared.
             # Don't keep a stale Office -> Bar assignment after removing it.
             merged[CONF_ALEXA_ECHO_EVENTS] = user_input.get(

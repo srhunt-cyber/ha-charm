@@ -82,7 +82,9 @@ def _load_scene():
               platform, registry, storage, util, dt):
         sys.modules[m.__name__] = m
 
-    return importlib.import_module(package_name + ".scene")
+    module = importlib.import_module(package_name + ".scene")
+    module.er = registry
+    return module
 
 
 def _room(*favorite_specs):
@@ -403,3 +405,18 @@ def test_legacy_publisher_still_works_without_global_household():
         ],
     ))
     assert any(x._attr_name == "CHaRM Watch WGN" for x in added)
+
+
+def test_auto_household_voice_additions_preserve_existing_and_reserved():
+    scene = _load_scene()
+    from hashlib import sha256
+    existing = scene.add_voice_channel([], "CBS", "2.1", ["bar"])
+    reserved = "charm_voice_favorite_" + sha256(b"old").hexdigest()[:16]
+    result = scene.add_household_voice_channels(existing, [
+        {"name": "CBS", "number": "2.7"},
+        {"name": "ESPN", "number": "9068"},
+        {"name": "Old", "number": "5.1"},
+    ], ["bar", "kitchen"], [reserved])
+    assert result[0] == existing[0]
+    assert len(result) == 2
+    assert dict(result[1].room_channels) == {"bar": "9068", "kitchen": "9068"}

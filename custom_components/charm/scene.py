@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .alexa_catalog import (VoiceIntent, snapshot_intents, serialize_intents,
-    deserialize_intents, add_voice_channel)
+    deserialize_intents, add_voice_channel, add_household_voice_channels)
 from .const import (
     CONF_ALEXA_LIVE_ENABLED, CONF_ALEXA_SCENES, CONF_HOUSEHOLD_FAVORITES, DOMAIN
 )
@@ -192,6 +192,18 @@ class AlexaSceneManager:
             await self._store.async_save({"intents": serialize_intents(updated), "migration_missing": self.migration_missing})
             self._intents = updated
             self._publish()
+
+    async def async_add_household_favorites(self, favorites):
+        async with self._lock:
+            await self._async_load_catalog()
+            rooms = self.hass.data[DOMAIN]["rooms"]
+            updated = add_household_voice_channels(
+                self._intents, favorites, rooms, self.migration_missing
+            )
+            if updated != self._intents:
+                await self._store.async_save({"intents": serialize_intents(updated), "migration_missing": self.migration_missing})
+                self._intents = updated
+                self._publish()
 
     async def async_delete_channel(self, key):
         async with self._lock:

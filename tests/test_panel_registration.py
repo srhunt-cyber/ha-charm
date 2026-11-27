@@ -34,6 +34,7 @@ def _panel_function(panel):
         "Path": Path,
         "__file__": str(SOURCE),
         "DOMAIN": "charm",
+        "PANEL_VERSION": __import__("json").loads((SOURCE.parent / "manifest.json").read_text())["version"],
         "StaticPathConfig": lambda url, file, cache_headers: SimpleNamespace(
             url=url, file=file, cache_headers=cache_headers
         ),
