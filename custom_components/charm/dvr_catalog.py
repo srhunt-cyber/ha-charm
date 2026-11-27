@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import re
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -93,13 +94,24 @@ class DvrCatalog:
         self.cache = {}
         self.host = ""
         self.lock = asyncio.Lock()
+        self.status = "Not connected"
+        self.last_refresh = ""
 
     async def async_load(self):
         saved = await self.store.async_load() or {}
         self.host = saved.get("host", "")
         self.cache = saved.get("catalog", {})
+        self.last_refresh = saved.get("last_refresh", "")
+        self.status = "Cached lineup" if self.cache else "Not connected"
 
     async def async_refresh(self, host):
+        try:
+            return await self._async_refresh(host)
+        except Exception:
+            self.status = "Connection failed — cached data retained"
+            raise
+
+    async def _async_refresh(self, host):
         base = server_url(host)
         async with self.lock:
             session = async_get_clientsession(self.hass)
@@ -112,8 +124,11 @@ class DvrCatalog:
                 get("/api/v1/channels"), get("/dvr/guide/channels"),
                 get("/dvr/collections/channels"))
             catalog = build_catalog(raw, guide, collections)
-            await self.store.async_save({"host": host, "catalog": catalog})
+            refreshed = datetime.now(timezone.utc).isoformat()
+            await self.store.async_save({"host": host, "catalog": catalog, "last_refresh": refreshed})
             self.host, self.cache = host, catalog
+            self.last_refresh = refreshed
+            self.status = "Connected"
             return catalog
 
     def for_host(self, host):

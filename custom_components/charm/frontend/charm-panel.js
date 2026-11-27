@@ -510,6 +510,21 @@ class CharmHousePanel extends HTMLElement {
       this._editBusy = false;
       if (this._editor) this._renderEditor();
     }
+    if (action === "editor-open" && this._editor?.host) {
+      const current = this._editor;
+      try {
+        const refreshed = await this._hass.callWS({type:"charm/editor",refresh:true});
+        if (this._editor === current) {
+          this._editor = refreshed;
+          this._renderEditor();
+        }
+      } catch (error) {
+        if (this._editor === current) {
+          this._editError = "DVR refresh failed; cached channels remain available: " + (error.message || String(error));
+          this._renderEditor();
+        }
+      }
+    }
   }
 
   _editorResults() {
@@ -543,8 +558,9 @@ class CharmHousePanel extends HTMLElement {
       <div class="editor">
         <div class="line">${btn("← Remote","editor-close")}<h2>CHaRM channel setup</h2></div>
         ${this._editError ? '<p class="error">'+esc(this._editError)+'</p>':""}
-        ${e.migration_missing?.length ? '<p class="error">Historical Alexa scenes need review; favorites saving is locked. Existing registry entries are untouched.</p>' : ""}
-        <div class="pane"><h3>Channels DVR server</h3><div class="line"><label>Hostname or LAN IP<input data-dvr-host value="${esc(e.host)}" placeholder="dvr.local"></label>${btn("Connect / refresh","editor-refresh")}</div><div class="notice">${e.catalog?.channels?.length || 0} cached channels. Port 8089 is automatic.</div></div>
+        ${e.migration_missing?.length ? '<p class="error">Some historical Alexa scenes need review. Remote favorites can still be saved. Existing registry entries are untouched.</p>' : ""}
+        ${e.migration_missing?.length ? '<details><summary>Historical scene identifiers</summary>'+e.migration_missing.map(k=>'<div>'+esc(k)+'</div>').join("")+'</details>' : ""}
+        <div class="pane"><h3>Channels DVR server</h3><div class="line"><label>Hostname or LAN IP<input data-dvr-host value="${esc(e.host)}" placeholder="dvr.local"></label>${btn("Refresh lineup","editor-refresh")}</div><div class="notice">${esc(e.dvr_status || "Not connected")} · ${e.catalog?.channels?.length || 0} channels · ${e.catalog?.collections?.length || 0} collections. ${e.dvr_last_refresh ? "Last refreshed: "+esc(new Date(e.dvr_last_refresh).toLocaleString()) : ""} Port 8089 is automatic.</div></div>
         <div class="pane"><h3>Remote favorites</h3><label>Applies to<select data-editor-field="target">${options([["household","Household defaults"],...e.rooms.map(r=>[r.id,r.name])],this._editTarget)}</select></label>
         ${this._editTarget !== "household" ? '<label>Favorites mode<select data-editor-field="mode">'+options([["inherit","Inherit household"],["extend","Household + additional channels"],["custom","Custom list"]],this._editMode)+'</select></label>':""}
         <div class="columns"><div><h3>Browse channels</h3><select aria-label="Collection" data-editor-field="group">${options([["favorites","Channels DVR favorites"],["all","All visible channels"],...groups.map(g=>[g.id,g.name])],this._editGroup)}</select><input data-editor-field="search" placeholder="Search name, number, call sign or source" value="${esc(this._editSearch)}">

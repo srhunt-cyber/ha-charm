@@ -260,9 +260,10 @@ def _schema(
             )),
             FAVORITES_INHERIT if new_room else FAVORITES_CUSTOM,
         )
-    optional(CONF_FAVORITES, selector.TextSelector(
-        selector.TextSelectorConfig(multiline=True)
-    ))
+    if not household_configured:
+        optional(CONF_FAVORITES, selector.TextSelector(
+            selector.TextSelectorConfig(multiline=True)
+        ))
     # The inherited/editable multiline favorites list remains the sole
     # visible editing control. Avoid a misleading generic channel-name
     # picker: station names and numbers depend on each household lineup.
@@ -353,18 +354,6 @@ def _schema_household(
                     CONF_ROOM_ORDER,
                     description={"suggested_value": current.get(CONF_ROOM_ORDER, "")},
                 ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
-            }),
-            {"collapsed": False},
-        ),
-        vol.Required("shared_favorites"): section(
-            vol.Schema({
-                vol.Optional(
-                    CONF_HOUSEHOLD_FAVORITES,
-                    description={
-                        "suggested_value": current.get(CONF_HOUSEHOLD_FAVORITES, "")
-                    },
-                ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
-                **({vol.Optional("inherit_rooms", description={"suggested_value": current.get("inherit_rooms", inherited)}): selector.SelectSelector(selector.SelectSelectorConfig(options=room_choices, multiple=True, mode=selector.SelectSelectorMode.LIST))} if room_choices else {}),
             }),
             {"collapsed": False},
         ),
@@ -547,7 +536,7 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                 room.notify()
                 return self.async_create_entry(
                     title="CHaRM Household",
-                    data={**persisted, CONF_ENTRY_TYPE: ENTRY_HOUSEHOLD},
+                    data={**defaults, **persisted, CONF_ENTRY_TYPE: ENTRY_HOUSEHOLD},
                 )
         return self.async_show_form(
             step_id="household",
@@ -648,12 +637,13 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
             for key in (
                 CONF_TV_ENTITY, CONF_AUDIO_ENTITY, CONF_ANDROID_ADB_MEDIA, CONF_TV_SOURCE,
                 CONF_CHANNELS_IP, CONF_CHANNELS_APP, CONF_DEFAULT_CHANNEL,
-                CONF_FAVORITES,
             ):
                 merged[key] = (
                     persisted.get(key, "") if persisted is not None
                     else user_input.get(key, "")
                 )
+            if not household_active:
+                merged[CONF_FAVORITES] = user_input.get(CONF_FAVORITES, "")
             # Multiple-entity selectors can omit the key when cleared.
             # Don't keep a stale Office -> Bar assignment after removing it.
             merged[CONF_ALEXA_ECHO_EVENTS] = user_input.get(
@@ -766,7 +756,7 @@ class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
                 return self.async_create_entry(data={
                     **existing,
                     CONF_INTERFACE_MODE: persisted[CONF_INTERFACE_MODE],
-                    CONF_HOUSEHOLD_FAVORITES: persisted.get(CONF_HOUSEHOLD_FAVORITES, ""),
+                    CONF_HOUSEHOLD_FAVORITES: existing.get(CONF_HOUSEHOLD_FAVORITES, ""),
                     CONF_ROOM_ORDER: persisted.get(CONF_ROOM_ORDER, ""),
                     CONF_ALEXA_SCENES: persisted.get(CONF_ALEXA_SCENES, False),
                     "dvr_host": persisted.get("dvr_host", ""),

@@ -52,8 +52,6 @@ def _settings(hass):
 
 def _require_voice_snapshot(data, settings):
     manager = data.get("alexa_scene_manager")
-    if manager and manager.migration_missing:
-        raise ValueError("Some historical Alexa scenes could not be reconstructed. Favorites are locked until reviewed.")
     if settings.get("alexa_scenes") and (not manager or manager._intents is None):
         raise ValueError("Alexa scene catalog is not ready. Favorites were not changed.")
 
@@ -71,6 +69,8 @@ def _editor_payload(data, settings):
         "voice": serialize_intents(manager.intents) if manager else [],
         "voice_enabled": manager is not None,
         "migration_missing": manager.migration_missing if manager else [],
+        "dvr_status": data["dvr_catalog"].status,
+        "dvr_last_refresh": data["dvr_catalog"].last_refresh,
     }
 
 
