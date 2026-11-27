@@ -2,7 +2,11 @@
 
 **Channels Home Automation Remote Manager** — an independent Home Assistant custom integration for controlling the [Channels DVR](https://getchannels.com/) app on multiple TVs.
 
-**Alpha v0.2.0a24 combined test build (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+**Alpha v0.2.0a25 remote usability build (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+
+## a25 remote usability build
+
+Compact room/power header, four app shortcuts in a single row (Channels first), three-column phone favorites, larger Guide action and smaller Channels Home navigation action. Playback uses the existing play/pause toggle service; the icon follows available playback metadata. ADB setup guidance remains in configuration documentation rather than the remote. App shortcuts use compact text branding pending verified logo assets. DVR catalog and collections integration is intentionally deferred to a26.
 
 ## Combined alpha test build
 

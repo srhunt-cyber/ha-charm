@@ -490,16 +490,17 @@ class CharmHousePanel extends HTMLElement {
       : room?.type === "integrated_android_tv"
         ? "Built-in Android / Google TV" : "Android / Google TV";
     const featuredApps = [
+      { match: /^channels$/i, label: "Channels", brand: "channels" },
       { match: /^netflix$/i, label: "NETFLIX", brand: "netflix" },
       { match: /^(prime video|amazon prime video)$/i, label: "Prime Video", brand: "prime" },
       { match: /^(apple tv\+?|tv)$/i, label: "Apple TV", brand: "apple" },
     ].map(app => ({ ...app, name: room?.type === "apple_tv"
       ? sources.find(name => app.match.test(name.trim()))
-      : ({ netflix: "Netflix", prime: "Prime Video", apple: "Apple TV" })[app.brand] }))
+      : ({ channels: "Channels", netflix: "Netflix", prime: "Prime Video", apple: "Apple TV" })[app.brand] }))
       .filter(app => app.name);
     const featuredTiles = featuredApps.map(app =>
           '<button type="button" class="app-tile" data-action="app" data-value="' +
-          this._escape(app.name) + '" aria-label="Open ' + this._escape(app.name) + '">' +
+          this._escape(app.name) + '" aria-label="Open ' + this._escape(app.name) + '" title="Open ' + this._escape(app.name) + '">' +
           '<span class="app-brand ' + app.brand + '">' +
           this._escape(app.label) + '</span></button>'
         ).join("");
@@ -514,6 +515,8 @@ class CharmHousePanel extends HTMLElement {
             '</div>'
           : "")
       : "";
+    const playbackState = room && this._tivoPlaybackSensor(room)?.state || state?.state;
+    const playing = playbackState === "playing";
     const oldAppScroll = this.shadowRoot.querySelector("[data-app-list]")?.scrollTop || 0;
     const markup = `
       <style>
@@ -791,9 +794,30 @@ class CharmHousePanel extends HTMLElement {
         .advanced-grid { grid-template-columns:minmax(0,1fr); }
         .layout.mode-auto.list-view .sidebar { grid-auto-rows:146px; }
         @media (max-width:780px) {
-          :host { padding:12px; padding-top:max(12px,env(safe-area-inset-top)); padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+          :host { padding:12px; padding-top:calc(12px + env(safe-area-inset-top, 0px)); padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
           .remote-stage { padding:12px; }
           .layout.mode-single.list-view .room,.layout.mode-nested.list-view .room { height:96px; min-height:96px; }
+        }
+        /* a25: keep the daily controls compact at every viewport width. */
+        .room-topbar { flex-wrap:nowrap; gap:8px; margin-bottom:5px; }
+        .room-heading-compact { flex:1; min-width:0; }
+        .room-heading-compact h2 { overflow-wrap:anywhere; }
+        .power-grid { flex:none; margin:0; gap:5px; }
+        .power-grid .control { min-height:44px; padding:5px 8px; font-size:11px; white-space:nowrap; }
+        .power-grid .control ha-icon { --mdc-icon-size:16px; margin-right:3px; }
+        .compact-status { display:flex; align-items:center; gap:8px; min-height:22px; }
+        .compact-detail { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--secondary-text-color); }
+        .app-tiles { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+        .app-tile { min-height:52px; padding:4px 2px; border-radius:12px; }
+        .app-tile .app-brand { font-size:clamp(9px,2.7vw,15px); letter-spacing:-.035em; white-space:nowrap; overflow-wrap:normal; }
+        .app-brand.channels { color:var(--primary-color,#9463dc); }
+        .transport { grid-template-columns:1fr 2fr 1fr; }
+        .favorites { grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); }
+        .favorite { min-height:48px; text-align:center; padding:5px; font-size:12px; }
+        @media (max-width:780px) {
+          .favorites { grid-template-columns:repeat(3,minmax(0,1fr)); }
+          .mobile-back { margin-bottom:7px; }
+          .section-label { margin:12px 0 6px; }
         }
       </style>
       <header>
@@ -826,43 +850,30 @@ class CharmHousePanel extends HTMLElement {
             <button type="button" class="control mobile-back" data-action="rooms-back"
               aria-label="Back to list of televisions">← All rooms</button>
             <div class="room-topbar">
-              <div>
+              <div class="room-heading-compact">
                 <h2>${this._escape(room.name)}</h2>
                 <div class="muted">${this._escape(platformLabel)}</div>
               </div>
-              <span class="power-pill ${powered.toLowerCase()}" title="Power quality: ${this._escape(quality)}">
-                TV ${powered}</span>
-            </div>
-            <div class="playback-card">
-              <div class="playback-icon" aria-hidden="true">${currentStatus.power === "OFF" ? "◯" : "▶"}</div>
-              <div class="playback-info">
-                <strong>${powered === "OFF" ? "TV OFF" :
-                  "TV " + powered + " · " + (
-                    state?.state === "paused" ? "Paused" :
-                    state?.state === "playing" ? "Playing" : "Status"
-                  )}</strong>
-                <div class="playback-title">${this._escape(currentStatus.detail)}</div>
+              <div class="power-grid" role="group" aria-label="TV power controls">
+                ${this._button("ON","power_on","","primary",busy,"mdi:power")}
+                ${this._button("OFF","power_off","","poweroff",busy,"mdi:power")}
               </div>
             </div>
-            <div class="power-grid">
-              ${this._button("⏻  TV ON","power_on","","primary",busy)}
-              ${this._button("◯  TV OFF","power_off","","poweroff",busy)}
+            <div class="compact-status" title="Power quality: ${this._escape(quality)}">
+              <span class="room-power ${powered.toLowerCase()}"><span class="room-dot"></span>TV ${powered}</span>
+              ${powered !== "OFF" ? '<span class="compact-detail">' + this._escape(currentStatus.detail) + '</span>' : ""}
             </div>
 
             <h3 class="section-label">Apps</h3>
             ${featuredTiles ? '<div class="app-tiles">' + featuredTiles + '</div>' :
               '<p class="muted">Browse available apps below.</p>'}
-            ${room.type !== "apple_tv" ? this._button("Open Channels", "app", "Channels", "open-channels") : ""}
             ${appPicker}
-            ${room.type !== "apple_tv"
-              ? '<p class="hint">App launch may require a separate ADB launcher configured for this room.</p>'
-              : !sources.length ? '<p class="hint">No app list was supplied by the Apple TV integration.</p>' : ""}
+            ${room.type === "apple_tv" && !sources.length ? '<p class="hint">No app list was supplied by the Apple TV integration.</p>' : ""}
 
             <h3 class="section-label">Playback</h3>
             <div class="transport" role="group" aria-label="Playback transport controls">
               ${this._button("◀◀","key","skip_backward","transport-back")}
-              ${this._button("▶","key","play","transport-play")}
-              ${this._button("Ⅱ","key","pause","transport-pause")}
+              <button type="button" class="control transport-toggle" data-action="key" data-value="play_pause" aria-label="${playing ? "Pause" : "Play / Pause"}" title="Play / Pause">${playing ? "Ⅱ" : "▶"}</button>
               ${this._button("▶▶","key","skip_forward","transport-forward")}
             </div>
             <div class="level-grid">
@@ -883,12 +894,12 @@ class CharmHousePanel extends HTMLElement {
             </div>
             <div class="utility-grid">
               ${this._button("Mute","mute","","",false,"mdi:volume-mute")}
-              ${this._button("Channels Home","channels_home","","",busy||isAndroidNoApi,"mdi:home-outline")}
+              ${this._button("Guide","guide","","",busy||isAndroidNoApi,"mdi:television-guide")}
             </div>
             <h3 class="section-label">Navigation</h3>
             <div class="navigation" role="group" aria-label="Directional navigation">
               ${keys}
-              ${this._button("Guide","guide","","dpad-guide",busy||isAndroidNoApi,"mdi:television-guide")}
+              ${this._button("Channels Home","channels_home","","dpad-guide",busy||isAndroidNoApi,"mdi:home-outline")}
               ${this._button("Watch Live","watch","","dpad-live",isAndroidNoApi||!(room.last_channel||room.default_channel),"mdi:television-play")}
             </div>
 

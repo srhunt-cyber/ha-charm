@@ -224,9 +224,9 @@ function check(states, room) {
   assert.match(panel.shadowRoot.innerHTML, /class="level-stack" role="group" aria-label="Volume controls"/);
   assert.match(panel.shadowRoot.innerHTML, /class="level-stack" role="group" aria-label="Channel controls"/);
   const transportBlock = panel.shadowRoot.innerHTML.split('class="transport"')[1].split('</div>')[0];
-  assert.ok(transportBlock.indexOf('skip_backward') < transportBlock.indexOf('key" data-value="play"'));
-  assert.ok(transportBlock.indexOf('key" data-value="play"') < transportBlock.indexOf('key" data-value="pause"'));
-  assert.ok(transportBlock.indexOf('key" data-value="pause"') < transportBlock.indexOf('skip_forward'));
+  assert.ok(transportBlock.indexOf("skip_backward") < transportBlock.indexOf("play_pause"));
+  assert.ok(transportBlock.indexOf("play_pause") < transportBlock.indexOf("skip_forward"));
+  assert.match(transportBlock, /aria-label="Pause"/);
 
   const click = (dataset) => panel._click({
     target: { closest: () => ({ dataset, disabled: false }) },
@@ -235,8 +235,7 @@ function check(states, room) {
   assert.equal(panel._mobileView, "remote");
   assert.match(panel.shadowRoot.innerHTML, /class="layout mobile-detail/);
   assert.match(panel.shadowRoot.innerHTML, /data-action="rooms-back"/);
-  assert.ok(!panel.shadowRoot.innerHTML.includes('aria-label="Directional navigation"'),
-    "Advanced D-pad should be collapsed on first opening");
+  assert.match(panel.shadowRoot.innerHTML, /aria-label="Directional navigation"/);
   click({ action: "advanced-toggle" });
   assert.equal(panel._advancedOpen, true);
   assert.match(panel.shadowRoot.innerHTML, /aria-label="Directional navigation"/);
@@ -247,6 +246,11 @@ function check(states, room) {
   click({ room: "kitchen" });
   assert.match(panel.shadowRoot.innerHTML, /data-action="channels_home"/);
   assert.match(panel.shadowRoot.innerHTML, /Open Channels/);
+  const appBlock = panel.shadowRoot.innerHTML.split('class="app-tiles"')[1].split("</div>")[0];
+  assert.ok(appBlock.indexOf("Open Channels") < appBlock.indexOf("Open Netflix"));
+  assert.ok(!panel.shadowRoot.innerHTML.includes("App launch may require"));
+  assert.match(panel.shadowRoot.innerHTML, /data-action="guide"/);
+  assert.match(panel.shadowRoot.innerHTML, /compact-status/);
   assert.match(panel.shadowRoot.innerHTML, /data-action="power_on"/);
 }
 
