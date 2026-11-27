@@ -249,6 +249,9 @@ function check(states, room) {
   assert.match(panel.shadowRoot.innerHTML, /Open Channels/);
   const appBlock = panel.shadowRoot.innerHTML.split('class="app-tiles"')[1].split("</div>")[0];
   assert.ok(appBlock.indexOf("Open Channels") < appBlock.indexOf("Open Netflix"));
+  assert.equal((appBlock.match(/class="app-logo"/g) || []).length, 3);
+  assert.match(appBlock, /data:image\/png;base64,/);
+  assert.match(appBlock, /data:image\/svg\+xml,/);
   assert.ok(!panel.shadowRoot.innerHTML.includes("App launch may require"));
   assert.match(panel.shadowRoot.innerHTML, /data-action="guide"/);
   assert.match(panel.shadowRoot.innerHTML, /compact-status/);
