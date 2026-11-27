@@ -132,6 +132,13 @@ class CharmRoom:
         )
 
     def as_dict(self) -> dict[str, Any]:
+        data = self.hass.data.get("charm", {})
+        catalog = data.get("dvr_catalog")
+        host = (data.get("household") or {}).get("dvr_host", "")
+        channels = (catalog.for_host(host).get("channels", []) if catalog else [])
+        logos = {item["number"]: item["logo"] for item in channels if item.get("logo")}
+        favorites = [{**fav, **({"logo": logos[fav["number"]]} if fav["number"] in logos else {})}
+                     for fav in self.favorites]
         return {
             "id": self.room_id,
             "name": self.name,
@@ -163,7 +170,7 @@ class CharmRoom:
             "tune_status": self.tune_status,
             "tune_detail": self.tune_detail,
             "last_channel": self.last_channel,
-            "favorites": self.favorites,
+            "favorites": favorites,
             "default_channel": self.config.get(CONF_DEFAULT_CHANNEL, ""),
             "android_api_configured": bool(self.config.get("channels_ip")),
         }

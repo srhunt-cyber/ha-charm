@@ -26,6 +26,14 @@ class CharmHousePanel extends HTMLElement {
     this._roomReadFailureAt = null;
     this._lastMarkup = null;
     this._interacting = false;
+    this._editor = null;
+    this._editTarget = "household";
+    this._editDraft = [];
+    this._editMode = "custom";
+    this._editGroup = "favorites";
+    this._editSearch = "";
+    this._editError = "";
+    this._editBusy = false;
     this._resume = () => { if (!document.hidden) this._loadRooms(); };
     this.shadowRoot.addEventListener("pointerdown", () => { this._interacting = true; });
     for (const type of ["pointerup", "pointercancel"]) {
@@ -45,7 +53,7 @@ class CharmHousePanel extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     // Avoid replacing a focused channel-entry input during frequent HA updates.
-    if (this.isConnected && !this.shadowRoot.querySelector("[data-channel-input]:focus")) {
+    if (this.isConnected && !this._editor && !this.shadowRoot.querySelector("[data-channel-input]:focus")) {
       this._render();
     }
   }
@@ -148,7 +156,7 @@ class CharmHousePanel extends HTMLElement {
     } finally {
       this._loading = false;
       // Don't drop keyboard focus while a user types a channel number.
-      if (!this.shadowRoot.querySelector("[data-channel-input]:focus")) this._render();
+      if (!this._editor && !this.shadowRoot.querySelector("[data-channel-input]:focus")) this._render();
     }
   }
 
@@ -370,6 +378,10 @@ class CharmHousePanel extends HTMLElement {
     const action = button.dataset.action;
     const value = button.dataset.value;
     if (!action) return;
+    if (action.startsWith("editor-")) {
+      this._editorAction(action, value);
+      return;
+    }
     if (action === "rooms-back") {
       this._mobileView = "rooms";
       this._clearKeypadTimer();
@@ -410,6 +422,13 @@ class CharmHousePanel extends HTMLElement {
   }
 
   _change(event) {
+    if (event.target.dataset.editorField !== undefined) {
+      const field = event.target.dataset.editorField;
+      if (field === "target") { this._editTarget = event.target.value; this._resetDraft(); }
+      if (field === "group") this._editGroup = event.target.value;
+      if (field === "mode") this._editMode = event.target.value;
+      this._renderEditor(); return;
+    }
     if (event.target.dataset.appSelect !== undefined) {
       const app = event.target.value;
       if (app) this._send("launch_app", { app });
@@ -418,14 +437,128 @@ class CharmHousePanel extends HTMLElement {
   }
 
   _input(event) {
+    if (event.target.dataset.editorField === "search") {
+      this._editSearch = event.target.value;
+      this._renderEditor(true); return;
+    }
     if (event.target.dataset.channelInput !== undefined) {
       this._digits = event.target.value.trim();
       this._scheduleKeypadTune();
     }
   }
 
+
+  _resetDraft() {
+    const room = this._editor.rooms.find(r => r.id === this._editTarget);
+    this._editDraft = (this._editTarget === "household" ? this._editor.household_favorites : room?.favorites || []).map(x => ({...x}));
+    this._editMode = room?.mode || "custom";
+  }
+
+  async _editorAction(action, value) {
+    if (this._editBusy) return;
+    if (action === "editor-close") {
+      this._editor = null; this._lastMarkup = null; this._render(); this._loadRooms(); return;
+    }
+    if (action === "editor-add") {
+      const channel = this._editor.catalog?.channels?.find(c => c.number === value);
+      if (channel && !this._editDraft.some(c => c.number === value) && this._editDraft.length < 100)
+        this._editDraft.push({name: channel.name, number: channel.number});
+      this._renderEditor(); return;
+    }
+    if (action === "editor-remove") {
+      this._editDraft = this._editDraft.filter(c => c.number !== value);
+      this._renderEditor(); return;
+    }
+    if (action === "editor-up" || action === "editor-down") {
+      const n = this._editDraft.findIndex(c => c.number === value);
+      const other = n + (action === "editor-up" ? -1 : 1);
+      if (n >= 0 && other >= 0 && other < this._editDraft.length)
+        [this._editDraft[n], this._editDraft[other]] = [this._editDraft[other], this._editDraft[n]];
+      this._renderEditor(); return;
+    }
+    if (action === "editor-import") {
+      for (const c of this._editorResults()) {
+        if (this._editDraft.length >= 100) break;
+        if (!this._editDraft.some(f => f.number === c.number)) this._editDraft.push({name:c.name,number:c.number});
+      }
+      this._renderEditor(); return;
+    }
+    let request;
+    if (action === "editor-open") request = {type:"charm/editor"};
+    if (action === "editor-refresh") request = {type:"charm/editor", host:this.shadowRoot.querySelector("[data-dvr-host]").value.trim(), refresh:true};
+    if (action === "editor-save") request = {type:"charm/save_favorites", target:this._editTarget, favorites:this._editDraft, mode:this._editMode};
+    if (action === "editor-voice-add") request = {type:"charm/voice_channel", operation:"add", name:this.shadowRoot.querySelector("[data-voice-name]").value.trim(), number:this.shadowRoot.querySelector("[data-voice-number]").value.trim()};
+    if (action === "editor-voice-remove") {
+      if (!window.confirm("Remove this Alexa scene? Existing routines using it may stop working.")) return;
+      request = {type:"charm/voice_channel",operation:"remove",key:value};
+    }
+    if (!request) return;
+    this._editBusy = true; this._editError = "";
+    try {
+      this._editor = await this._hass.callWS(request);
+      if (action === "editor-open" || action === "editor-save") this._resetDraft();
+      if (action === "editor-open") { this._editTarget = "household"; this._resetDraft(); }
+    } catch(error) {
+      this._editError = error.message || String(error);
+      if (!this._editor) { this._error = this._editError; this._render(); }
+    } finally {
+      this._editBusy = false;
+      if (this._editor) this._renderEditor();
+    }
+  }
+
+  _editorResults() {
+    const catalog = this._editor?.catalog || {};
+    const group = (catalog.collections || []).find(c => c.id === this._editGroup);
+    const all = catalog.channels || [];
+    const ordered = group ? group.numbers.map(n => all.find(c => c.number === n)).filter(Boolean)
+      : this._editGroup === "favorites" ? all.filter(c => c.favorite) : all;
+    const q = this._editSearch.trim().toLowerCase();
+    return ordered.filter(c => [c.name,c.number,c.call_sign,c.source].join(" ").toLowerCase().includes(q));
+  }
+
+  _renderEditor(restoreFocus=false) {
+    if (!this._editor) return;
+    const e = this._editor, esc = x => this._escape(x);
+    const options = (values, current) => values.map(([v,l]) => '<option value="' + esc(v) + '"' + (v === current ? " selected" : "") + '>' + esc(l) + '</option>').join("");
+    const groups = e.catalog?.collections || [];
+    const group = groups.find(c => c.id === this._editGroup);
+    const results = this._editorResults();
+    const chosen = new Set(this._editDraft.map(c => c.number));
+    const btn = (label,action,value="",disabled=false) => '<button data-action="' + action + '" data-value="' + esc(value) + '"' + (disabled ? " disabled" : "") + '>' + esc(label) + '</button>';
+    const cursor = restoreFocus ? this.shadowRoot.querySelector("[data-editor-field=search]")?.selectionStart : null;
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host{display:block;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));color:var(--primary-text-color);background:var(--primary-background-color);font-family:system-ui,sans-serif}
+        *{box-sizing:border-box} .editor{max-width:1000px;margin:auto} .line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.line label{flex:1;min-width:140px}
+        .pane{border:1px solid var(--divider-color);border-radius:14px;padding:14px;margin:12px 0;background:var(--card-background-color)}
+        .columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}.scroll{max-height:440px;overflow:auto}
+        button,input,select{font:inherit;color:inherit;background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px;min-height:40px}button{cursor:pointer}button:disabled{opacity:.45} input,select{width:100%;margin:4px 0} .row{display:flex;gap:7px;align-items:center;padding:7px 0;border-bottom:1px solid var(--divider-color)}.row span{flex:1;min-width:0}.row small{display:block;color:var(--secondary-text-color)}.row img{width:48px;height:30px;object-fit:contain}.row button{flex:none} h2,h3{margin:8px 0} .notice{color:var(--secondary-text-color);font-size:13px}.error{color:var(--error-color)} @media(max-width:720px){.columns{grid-template-columns:1fr}}
+      </style>
+      <div class="editor">
+        <div class="line">${btn("← Remote","editor-close")}<h2>CHaRM channel setup</h2></div>
+        ${this._editError ? '<p class="error">'+esc(this._editError)+'</p>':""}
+        <div class="pane"><h3>Channels DVR server</h3><div class="line"><label>Hostname or LAN IP<input data-dvr-host value="${esc(e.host)}" placeholder="dvr.local"></label>${btn("Connect / refresh","editor-refresh")}</div><div class="notice">${e.catalog?.channels?.length || 0} cached channels. Port 8089 is automatic.</div></div>
+        <div class="pane"><h3>Remote favorites</h3><label>Applies to<select data-editor-field="target">${options([["household","Household defaults"],...e.rooms.map(r=>[r.id,r.name])],this._editTarget)}</select></label>
+        ${this._editTarget !== "household" ? '<label>Favorites mode<select data-editor-field="mode">'+options([["inherit","Inherit household"],["extend","Household + additional channels"],["custom","Custom list"]],this._editMode)+'</select></label>':""}
+        <div class="columns"><div><h3>Browse channels</h3><select aria-label="Collection" data-editor-field="group">${options([["favorites","Channels DVR favorites"],["all","All visible channels"],...groups.map(g=>[g.id,g.name])],this._editGroup)}</select><input data-editor-field="search" placeholder="Search name, number, call sign or source" value="${esc(this._editSearch)}">
+        ${group?.dynamic ? '<p class="notice">Dynamic collection: only explicit members shown; DVR category rules are not expanded.</p>':""}
+        ${group?.unresolved ? '<p class="notice">'+group.unresolved+' unavailable or ambiguous members omitted.</p>':""}
+        <div class="line">${btn("Import displayed","editor-import","",this._editMode==="inherit" && this._editTarget!=="household")}<span class="notice">${results.length} matching</span></div>
+        <div class="scroll">${results.map(c=>'<div class="row">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" alt="">':"")+'<span>'+esc(c.name)+' · '+esc(c.number)+'<small>'+esc([c.call_sign,c.source].filter(Boolean).join(" · "))+'</small></span>'+btn(chosen.has(c.number)?"Added":"Add","editor-add",c.number,chosen.has(c.number)||(this._editTarget!=="household"&&this._editMode==="inherit"))+'</div>').join("")}</div></div>
+        <div><h3>Selected (${this._editDraft.length}/100)</h3><p class="notice">In inherit mode the saved custom list is kept but not displayed.</p><div class="scroll">${this._editDraft.map((c,n)=>'<div class="row"><span>'+esc(c.name)+' · '+esc(c.number)+'</span>'+btn("↑","editor-up",c.number,n===0)+btn("↓","editor-down",c.number,n===this._editDraft.length-1)+btn("×","editor-remove",c.number)+'</div>').join("")}</div>${btn("Save remote favorites","editor-save")}</div></div></div>
+        <div class="pane"><h3>Alexa channel scenes — independent</h3><p class="notice">Existing names and room mappings are preserved. Remote favorite changes never remove scenes. New aliases apply to all currently configured rooms.</p>
+        ${e.voice_enabled ? '<div class="line"><label>Voice alias<input data-voice-name placeholder="Kansas City CBS"></label><label>Channel number<input data-voice-number placeholder="2.7"></label>'+btn("Add Alexa scene","editor-voice-add")+'</div><div class="scroll">'+e.voice.filter(v=>v.kind==="favorite").map(v=>'<div class="row"><span>'+esc(v.name)+'<small>'+esc(v.room_channels.map(([r,n])=>r+": "+n).join(" · "))+'</small></span>'+btn("Remove","editor-voice-remove",v.key)+'</div>').join("")+'</div>':'<p>Enable scene publishing in Household configuration to manage voice channels.</p>'}
+        </div>
+      </div>`;
+    if (restoreFocus) {
+      const input = this.shadowRoot.querySelector("[data-editor-field=search]");
+      input?.focus(); if (cursor !== null) input?.setSelectionRange(cursor,cursor);
+    }
+  }
+
   _render() {
-    if (!this._hass) return;
+    if (!this._hass || this._editor) return;
     const room = this._room();
     const powered = room?.is_on === true ? "ON" :
       room?.is_on === false ? "OFF" : "UNKNOWN";
@@ -440,8 +573,9 @@ class CharmHousePanel extends HTMLElement {
     // Native <select> popups were destroyed by HA's frequent panel rerenders,
     // making long app lists impossible to scroll or select. Use a persistent
     // scrollable list of regular buttons instead.
-    const favoriteButtons = room?.favorites?.map(
-      (fav) => this._button(fav.name + " · " + fav.number, "tune", fav.number, "favorite", isAndroidNoApi)
+    const favoriteButtons = room?.favorites?.map(fav => fav.logo
+      ? '<button class="control favorite logo-favorite" data-action="tune" data-value="' + this._escape(fav.number) + '"' + (isAndroidNoApi ? " disabled" : "") + '><img src="' + this._escape(fav.logo) + '" alt="" loading="lazy"><span>' + this._escape(fav.name + " · " + fav.number) + '</span></button>'
+      : this._button(fav.name + " · " + fav.number, "tune", fav.number, "favorite", isAndroidNoApi)
     ).join("") || "";
     const keys = [
       ["Back", "back", "dpad-back", "mdi:arrow-u-left-top"],
@@ -814,6 +948,8 @@ class CharmHousePanel extends HTMLElement {
         .transport { grid-template-columns:1fr 2fr 1fr; }
         .favorites { grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); }
         .favorite { min-height:48px; text-align:center; padding:5px; font-size:12px; }
+        .logo-favorite { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:3px; min-height:68px; }
+        .logo-favorite img { width:72px; max-width:100%; height:34px; object-fit:contain; }
         @media (max-width:780px) {
           .favorites { grid-template-columns:repeat(3,minmax(0,1fr)); }
           .mobile-back { margin-bottom:7px; }
@@ -828,6 +964,7 @@ class CharmHousePanel extends HTMLElement {
           <div class="muted header-subtitle">Channels · whole-home remote</div>
         </div>
         <div class="header-actions">
+          <button type="button" class="control" data-action="editor-open" aria-label="Edit channel favorites">★</button>
           <button type="button" class="control manage-rooms" data-action="settings"
             aria-label="Manage CHaRM configuration" title="Configure CHaRM rooms">
             <span class="manage-long">Configure rooms</span>
@@ -905,7 +1042,7 @@ class CharmHousePanel extends HTMLElement {
 
             <h3 class="section-label">Favorite channels</h3>
             ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
-              '<p class="hint">Configure favorites as Name|number in this room’s CHaRM settings.</p>'}
+              '<p class="hint">Use ★ to choose favorites from your DVR lineup.</p>'}
             ${isAndroidNoApi ? '<p class="hint">Android live tuning and Guide need the Channels client IP in room settings.</p>' : ""}
             ${channelStatus}
 

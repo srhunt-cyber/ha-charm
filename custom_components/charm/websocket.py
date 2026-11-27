@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from typing import Any
+import voluptuous as vol
+from .favorites import parse_favorites, normalize_channel
+from .alexa_catalog import serialize_intents
+from .dvr_catalog import server_url
+from .household import is_household_entry
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
@@ -32,3 +37,113 @@ def ws_rooms(
             "household": public_household_settings(household),
         },
     )
+
+
+def _settings(hass):
+    data = hass.data[DOMAIN]
+    entry = next((e for e in hass.config_entries.async_entries(DOMAIN) if is_household_entry(e)), None)
+    if entry is None:
+        raise ValueError("Create CHaRM Household in Home Assistant first.")
+    return data, entry, {**entry.data, **entry.options}
+
+
+def _require_voice_snapshot(data, settings):
+    if settings.get("alexa_scenes") and not data.get("alexa_scene_manager"):
+        raise ValueError("Alexa scene catalog is not ready. Favorites were not changed.")
+
+
+def _editor_payload(data, settings):
+    manager = data.get("alexa_scene_manager")
+    return {
+        "host": settings.get("dvr_host", ""),
+        "catalog": data["dvr_catalog"].for_host(settings.get("dvr_host", "")),
+        "household_favorites": parse_favorites(settings.get("household_favorites", "")),
+        "rooms": [{"id": r.room_id, "name": r.name,
+                   "mode": r.config.get("favorites_mode", "custom"),
+                   "favorites": parse_favorites(r.config.get("favorites", ""))}
+                  for r in data["rooms"].values()],
+        "voice": serialize_intents(manager.intents) if manager else [],
+        "voice_enabled": manager is not None,
+    }
+
+
+@websocket_api.websocket_command({
+    "type": "charm/editor", vol.Optional("refresh", default=False): bool,
+    vol.Optional("host"): str,
+})
+@websocket_api.async_response
+async def ws_editor(hass, connection, msg):
+    connection.require_admin()
+    try:
+        data, entry, settings = _settings(hass)
+        host = msg.get("host", settings.get("dvr_host", ""))
+        if msg.get("refresh") or "host" in msg:
+            host = host.strip()
+            server_url(host)
+            await data["dvr_catalog"].async_refresh(host)
+            if host != settings.get("dvr_host", ""):
+                hass.config_entries.async_update_entry(entry, options={**entry.options, "dvr_host": host})
+                settings["dvr_host"] = host
+                data["household"] = settings
+        connection.send_result(msg["id"], _editor_payload(data, settings))
+    except Exception as error:
+        connection.send_error(msg["id"], "charm_editor_error", str(error))
+
+
+@websocket_api.websocket_command({
+    "type": "charm/save_favorites", vol.Required("target"): str,
+    vol.Required("favorites"): list, vol.Optional("mode"): vol.In(["inherit", "extend", "custom"]),
+})
+@websocket_api.async_response
+async def ws_save_favorites(hass, connection, msg):
+    connection.require_admin()
+    try:
+        data, entry, settings = _settings(hass)
+        _require_voice_snapshot(data, settings)
+        rows = msg["favorites"]
+        if not all(isinstance(item, dict) and isinstance(item.get("name"), str)
+                   and isinstance(item.get("number"), str) for item in rows):
+            raise ValueError("Invalid favorite entries.")
+        text = "\n".join(item["name"] + "|" + item["number"] for item in rows)
+        if len(parse_favorites(text)) != len(rows):
+            raise ValueError("Invalid favorite entries.")
+        target = msg["target"]
+        if target == "household":
+            hass.config_entries.async_update_entry(entry, options={**entry.options, "household_favorites": text})
+            settings["household_favorites"] = text
+            data["household"] = settings
+        else:
+            room = data["rooms"].get(target)
+            if room is None:
+                raise ValueError("Unknown television.")
+            room_entry = hass.config_entries.async_get_entry(room.entry_id)
+            mode = msg.get("mode", "custom")
+            options = {**room_entry.options, "favorites": text, "favorites_mode": mode}
+            hass.config_entries.async_update_entry(room_entry, options=options)
+            room.config.update({"favorites": text, "favorites_mode": mode})
+        for room in data["rooms"].values():
+            room.notify()
+        connection.send_result(msg["id"], _editor_payload(data, settings))
+    except Exception as error:
+        connection.send_error(msg["id"], "charm_editor_error", str(error))
+
+
+@websocket_api.websocket_command({
+    "type": "charm/voice_channel", vol.Required("operation"): vol.In(["add", "remove"]),
+    vol.Optional("name"): str, vol.Optional("number"): str, vol.Optional("key"): str,
+})
+@websocket_api.async_response
+async def ws_voice_channel(hass, connection, msg):
+    connection.require_admin()
+    try:
+        data, entry, settings = _settings(hass)
+        manager = data.get("alexa_scene_manager")
+        if manager is None:
+            raise ValueError("Enable Alexa scene publishing in Household settings first.")
+        if msg["operation"] == "add":
+            await manager.async_add_channel(msg["name"], normalize_channel(msg["number"]))
+        else:
+            await manager.async_delete_channel(msg["key"])
+        connection.send_result(msg["id"], _editor_payload(data, settings))
+    except Exception as error:
+        connection.send_error(msg["id"], "charm_editor_error", str(error))
