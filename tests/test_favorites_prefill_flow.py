@@ -18,7 +18,7 @@ def _source_functions():
     tree = ast.parse((ROOT / "config_flow.py").read_text())
     function_names = (
         "_inherited_favorites", "_favorite_choices", "_apply_quick_favorite",
-        "_household_entry", "_validate_household", "_flatten_household_form",
+        "_household_entry", "_validate_household", "_flatten_household_form", "_flatten_room_form",
     )
     functions = [
         next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
@@ -79,7 +79,9 @@ def _source_functions():
             "room_order": "", "alexa_scenes": False,
         },
         "room_order_ids": lambda value: tuple(str(value).splitlines()),
-        "_schema_household": lambda defaults: (defaults, {}),
+        "_schema_household": lambda defaults, *args: (defaults, {}),
+        "ROOM_FORM_SECTIONS": {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_media","streamer_remote","remote_profile"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity"],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds","default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]},
+        "_validate_adb_room": lambda *args: {},
         "HOUSEHOLD_FORM_SECTIONS": {
             "display_preferences": ("interface_mode", "room_order"),
             "shared_favorites": ("household_favorites",),

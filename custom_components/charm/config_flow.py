@@ -101,12 +101,26 @@ def _apply_quick_favorite(user_input: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+ROOM_FORM_SECTIONS = {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_media","streamer_remote","remote_profile"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity"],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds","default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]}
+
+
+def _flatten_room_form(values):
+    result = dict(values)
+    for group, keys in ROOM_FORM_SECTIONS.items():
+        if group in result:
+            nested = result.pop(group)
+            if not isinstance(nested, dict) or set(nested) - set(keys):
+                raise ValueError("Invalid room section")
+            result.update(nested)
+    return result
+
+
 def _schema(
     defaults: dict[str, Any] | None = None, *, show_name: bool = True,
     favorite_choices: list[str] | None = None,
     household_configured: bool = False, new_room: bool = False,
 ) -> vol.Schema:
-    values = defaults or {}
+    values = _flatten_room_form(defaults or {})
     fields: dict[Any, Any] = {}
 
     def required(key: str, validator: Any, default: Any = None) -> None:
@@ -240,6 +254,7 @@ def _schema(
             selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[
                     {"value": FAVORITES_INHERIT, "label": "Use household favorites"},
+                    {"value": "extend", "label": "Household favorites plus my own channels"},
                     {"value": FAVORITES_CUSTOM, "label": "Use my own favorites for this TV"},
                 ], mode=selector.SelectSelectorMode.DROPDOWN,
             )),
@@ -251,7 +266,12 @@ def _schema(
     # The inherited/editable multiline favorites list remains the sole
     # visible editing control. Avoid a misleading generic channel-name
     # picker: station names and numbers depend on each household lineup.
-    return vol.Schema(fields)
+    grouped = {}
+    for group, keys in ROOM_FORM_SECTIONS.items():
+        members = {key: value for key, value in fields.items() if key.schema in keys}
+        if members:
+            grouped[vol.Required(group)] = section(vol.Schema(members), {"collapsed": False})
+    return vol.Schema(grouped)
 
 
 
@@ -263,6 +283,7 @@ def _household_entry(entries: list[Any]) -> Any | None:
 # They do not change the flat household values already persisted by CHaRM.
 HOUSEHOLD_FORM_SECTIONS = {
     "display_preferences": (CONF_INTERFACE_MODE, CONF_ROOM_ORDER),
+    "dvr_connection": ("dvr_host",),
     "shared_favorites": (CONF_HOUSEHOLD_FAVORITES, "inherit_rooms"),
     "voice_control": (CONF_ALEXA_SCENES,),
 }
@@ -309,6 +330,9 @@ def _schema_household(
     room_choices = [{"value": entry.entry_id, "label": entry.title} for entry in room_entries]
     inherited = [entry.entry_id for entry in room_entries if {**entry.data, **entry.options}.get(CONF_FAVORITES_MODE) == FAVORITES_INHERIT]
     return vol.Schema({
+        vol.Optional("dvr_connection"): section(vol.Schema({
+            vol.Optional("dvr_host", description={"suggested_value": current.get("dvr_host", "")}): selector.TextSelector(),
+        }), {"collapsed": False}),
         vol.Required("display_preferences"): section(
             vol.Schema({
                 vol.Required(
@@ -535,6 +559,7 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _flatten_room_form(user_input)
             name = user_input[CONF_NAME].strip()
             room_id = slugify(name)
             try:
@@ -612,6 +637,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
         if household_active:
             existing.setdefault(CONF_FAVORITES_MODE, FAVORITES_CUSTOM)
         if user_input is not None:
+            user_input = _flatten_room_form(user_input)
             try:
                 persisted = _apply_quick_favorite(user_input)
                 errors: dict[str, str] = {}
@@ -728,7 +754,8 @@ class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
                     return self.async_show_form(step_id="init", data_schema=_schema_household(user_input, rooms), errors={"base": "invalid_household"})
                 if "inherit_rooms" in persisted or "shared_favorites" in user_input:
                     for entry in rooms:
-                        mode = FAVORITES_INHERIT if entry.entry_id in selected else FAVORITES_CUSTOM
+                        prior = {**entry.data, **entry.options}.get(CONF_FAVORITES_MODE, FAVORITES_CUSTOM)
+                        mode = FAVORITES_INHERIT if entry.entry_id in selected else ("extend" if prior == "extend" else FAVORITES_CUSTOM)
                         if {**entry.data, **entry.options}.get(CONF_FAVORITES_MODE, FAVORITES_CUSTOM) != mode:
                             self.hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_FAVORITES_MODE: mode})
                             # Loaded room reads favorites dynamically; avoid restarting playback.
@@ -742,6 +769,7 @@ class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
                     CONF_HOUSEHOLD_FAVORITES: persisted.get(CONF_HOUSEHOLD_FAVORITES, ""),
                     CONF_ROOM_ORDER: persisted.get(CONF_ROOM_ORDER, ""),
                     CONF_ALEXA_SCENES: persisted.get(CONF_ALEXA_SCENES, False),
+                    "dvr_host": persisted.get("dvr_host", ""),
                 })
             return self.async_show_form(
                 step_id="init", data_schema=_schema_household(user_input, rooms), errors=errors,

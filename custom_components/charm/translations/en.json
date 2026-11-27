@@ -15,10 +15,10 @@
         "data": {
           "name": "Room name",
           "streamer_type": "Where is the Channels app installed?",
-          "streamer_media": "Channels playback device (media player)",
-          "streamer_remote": "Primary navigation remote",
-          "tv_entity": "Physical television power/status entity (optional)",
-          "audio_entity": "Volume control (TV or receiver; optional)",
+          "streamer_media": "Streaming device — playback/status (media_player)",
+          "streamer_remote": "Streaming device — navigation commands (remote)",
+          "tv_entity": "Physical TV — power/status (media_player or remote)",
+          "audio_entity": "AVR / soundbar / TV — volume (media_player)",
           "power_mode": "How should CHaRM determine TV power?",
           "unavailable_is_off": "Treat an unavailable TV entity as powered off",
           "tv_source": "HDMI input on the television (optional)",
@@ -30,13 +30,13 @@
           "channels_scheme": "Apple TV: installed Channels app",
           "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
           "remote_profile": "Navigation remote command type",
-          "android_adb_media": "Android Debug Bridge (required for Android / Google TV)",
+          "android_adb_media": "Streaming device — Android Debug Bridge entity",
           "adb_navigation": "Prefer ADB for navigation",
           "alexa_scenes": "Publish shared CHaRM voice scenes (one room only)",
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
           "alexa_live_enabled": "Enable live Alexa TV control in this room",
           "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV",
-          "favorites_mode": "Favorite channels for this TV",
+          "favorites_mode": "Favorites for this television",
           "room_icon": "Room icon (optional)"
         },
         "data_description": {
@@ -62,8 +62,123 @@
           "tv_wake_via_streamer_cec": "External Android/Google TV streaming box with a separate TV only. For a TV that will not wake through its own Home Assistant integration, CHaRM pulses the streamer's remote OFF, waits two seconds, then ON to trigger HDMI-CEC wake. It waits up to 15 seconds for the TV to report on. Enable only after testing your specific TV, box and CEC chain; do not use for every LG or other brand by default.",
           "unavailable_is_off": "Only enable if this TV consistently becomes unavailable whenever switched off. A network outage can also cause unavailable, so verify it against the physical screen first.",
           "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers.",
-          "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in.",
+          "favorites_mode": "Inherit the household list, extend it with additional favorites below, or use only this TV's custom list.",
           "room_icon": "Choose an icon for this TV's room card. Leave blank to use CHaRM's automatic icon based on the room name (for example, kitchen, bedroom, bar or TV)."
+        },
+        "sections": {
+          "room_identity": {
+            "name": "Room name and icon",
+            "description": "Identify this room in CHaRM.",
+            "data": {
+              "name": "Room name",
+              "room_icon": "Room icon (optional)"
+            },
+            "data_description": {
+              "room_icon": "Choose an icon for this TV's room card. Leave blank to use CHaRM's automatic icon based on the room name (for example, kitchen, bedroom, bar or TV)."
+            }
+          },
+          "physical_tv": {
+            "name": "1. Physical television (the screen)",
+            "description": "Select the actual television, not the external streaming device. Built-in smart TV users may leave the separate TV entity blank.",
+            "data": {
+              "tv_entity": "Physical TV — power/status (media_player or remote)",
+              "power_mode": "How should CHaRM determine TV power?",
+              "unavailable_is_off": "Treat an unavailable TV entity as powered off",
+              "tv_source": "HDMI input on the television (optional)",
+              "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV"
+            },
+            "data_description": {
+              "tv_entity": "Optional for a separate streaming box or Apple TV: choose the physical television's power/status media_player or remote. For a smart TV with built-in Channels, leave this empty; the streaming media player is itself the TV.",
+              "power_mode": "Hybrid is recommended: trust observed TV power when known and otherwise remember the last CHaRM command. Observed never guesses; Inferred cannot detect physical remote changes.",
+              "unavailable_is_off": "Only enable if this TV consistently becomes unavailable whenever switched off. A network outage can also cause unavailable, so verify it against the physical screen first.",
+              "tv_source": "For external streaming boxes only: optional known HDMI input name on the physical TV. Leave blank if HDMI-CEC or your AVR handles switching; always blank for built-in Android/Google TV.",
+              "tv_wake_via_streamer_cec": "External Android/Google TV streaming box with a separate TV only. For a TV that will not wake through its own Home Assistant integration, CHaRM pulses the streamer's remote OFF, waits two seconds, then ON to trigger HDMI-CEC wake. It waits up to 15 seconds for the TV to report on. Enable only after testing your specific TV, box and CEC chain; do not use for every LG or other brand by default."
+            }
+          },
+          "streaming_device": {
+            "name": "2. Streaming device — where Channels runs",
+            "description": "Both playback and remote entities should refer to the same device running Channels. They serve different purposes.",
+            "data": {
+              "streamer_type": "Where is the Channels app installed?",
+              "streamer_media": "Streaming device — playback/status (media_player)",
+              "streamer_remote": "Streaming device — navigation commands (remote)",
+              "remote_profile": "Navigation remote command type"
+            },
+            "data_description": {
+              "streamer_type": "Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
+              "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
+              "streamer_remote": "Select the normal remote.* entity for the same streaming device as above. Android TV Remote, Apple TV or a compatible Sony Bravia TV remote supplies navigation. Do not select an Android Debug Bridge remote here.",
+              "remote_profile": "Standard keys for Apple TV, Android TV Remote, or Google TV box. Sony Bravia direct keys ONLY when the navigation remote is provided by the Sony Bravia TV integration—not merely because the TV is a Sony."
+            }
+          },
+          "android_control": {
+            "name": "3. Android Debug Bridge (Android only)",
+            "description": "Select the separate Android Debug Bridge integration for this streaming device. Leave blank on Apple TV.",
+            "data": {
+              "android_adb_media": "Streaming device — Android Debug Bridge entity",
+              "adb_navigation": "Prefer ADB for navigation"
+            },
+            "data_description": {
+              "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
+              "adb_navigation": "Normally leave off. When a regular Android TV Remote rejects a navigation command and ADB is configured, CHaRM can retry via ADB. Enable only if keys are ignored or unreliable. This is independent of using ADB just to launch Channels."
+            }
+          },
+          "audio_equipment": {
+            "name": "4. Audio equipment / volume",
+            "description": "Select the equipment actually controlling speaker volume.",
+            "data": {
+              "audio_entity": "AVR / soundbar / TV — volume (media_player)"
+            },
+            "data_description": {
+              "audio_entity": "Choose the media_player that actually changes listening volume: an AV receiver for home theater or the physical TV when using TV speakers. Leave empty to use the TV/player fallback."
+            }
+          },
+          "channels_client": {
+            "name": "5. Channels app and startup",
+            "description": "These settings refer to the Channels app on this television, not the household DVR server.",
+            "data": {
+              "channels_ip": "Android/Google TV client IP address (not DVR server)",
+              "channels_app": "Android Channels app (select or enter package ID)",
+              "channels_scheme": "Apple TV: installed Channels app",
+              "hdmi_settle_seconds": "Extra startup wait after TV/receiver wake (seconds)",
+              "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
+              "default_channel": "Default live channel number"
+            },
+            "data_description": {
+              "channels_ip": "Only Android / Google TV: private LAN IP of the TV or streaming box with the Channels client app (port 57000). NOT the Channels DVR server. Leave blank for Apple TV.",
+              "channels_app": "Android/Google TV only. Choose Channels (stable) or Channels Beta, or type another installed package ID if required. Leave blank to use CHaRM's default. Apple TV ignores this field.",
+              "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
+              "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
+              "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
+              "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers."
+            }
+          },
+          "room_voice": {
+            "name": "6. Alexa voice control",
+            "description": "Assign the Echo voice event to this television.",
+            "data": {
+              "alexa_scenes": "Publish shared CHaRM voice scenes (one room only)",
+              "alexa_live_enabled": "Enable live Alexa TV control in this room",
+              "alexa_echo_events": "Echo voice-event entities assigned to this room"
+            },
+            "data_description": {
+              "alexa_scenes": "Optional one-per-household publisher for CHaRM scenes, including favorites across rooms. This does not automatically enable live voice tuning.",
+              "alexa_live_enabled": "Only enable after selecting an Echo voice event, then test voice routing before relying on it. Leave disabled while testing basic TV controls.",
+              "alexa_echo_events": "Optional. Select Alexa Devices event.*_voice_event entities, not Echo media_player entities. Each Echo can control only one room."
+            }
+          },
+          "room_favorites": {
+            "name": "7. Favorite channels",
+            "description": "Choose inheritance or an independent list. The CHaRM channel editor can populate the list from your DVR.",
+            "data": {
+              "favorites_mode": "Favorites for this television",
+              "favorites": "Favorite channels (Name|number, one per line)"
+            },
+            "data_description": {
+              "favorites_mode": "Inherit the household list, extend it with additional favorites below, or use only this TV's custom list.",
+              "favorites": "Edit favorites as Name|number, one per line. New rooms can inherit a merged editable list from other CHaRM rooms. Numbers come from your own Channels DVR lineup."
+            }
+          }
         }
       },
       "household": {
@@ -115,6 +230,16 @@
             "data_description": {
               "alexa_scenes": "Enable only if you use Alexa. Home Assistant Cloud / Nabu Casa exposes scenes to Alexa; the separate Alexa Devices integration identifies which Echo heard the request."
             }
+          },
+          "dvr_connection": {
+            "name": "Channels DVR server",
+            "description": "Optional. The server supplies channel collections and logos for the CHaRM editor.",
+            "data": {
+              "dvr_host": "DVR server hostname or LAN IP"
+            },
+            "data_description": {
+              "dvr_host": "Example: dvr.local or 192.168.1.20. Port 8089 is automatic. Do not enter an Android client IP or URL."
+            }
           }
         }
       }
@@ -147,14 +272,14 @@
   "options": {
     "step": {
       "init": {
-        "title": "Household settings",
-        "description": "Update shared preferences for your CHaRM home. These changes do not rewrite TV hardware settings or existing custom favorite lists.",
+        "title": "CHaRM configuration",
+        "description": "Configure your equipment or household preferences. Existing Alexa scene names and channel mappings are maintained separately.",
         "data": {
           "streamer_type": "Where is the Channels app installed?",
-          "streamer_media": "Channels playback device (media player)",
-          "streamer_remote": "Primary navigation remote",
-          "tv_entity": "Physical television power/status entity (optional)",
-          "audio_entity": "Volume control (TV or receiver; optional)",
+          "streamer_media": "Streaming device — playback/status (media_player)",
+          "streamer_remote": "Streaming device — navigation commands (remote)",
+          "tv_entity": "Physical TV — power/status (media_player or remote)",
+          "audio_entity": "AVR / soundbar / TV — volume (media_player)",
           "power_mode": "How should CHaRM determine TV power?",
           "unavailable_is_off": "Treat an unavailable TV entity as powered off",
           "tv_source": "HDMI input on the television (optional)",
@@ -166,7 +291,7 @@
           "channels_scheme": "Apple TV: installed Channels app",
           "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
           "remote_profile": "Navigation remote command type",
-          "android_adb_media": "Android Debug Bridge (required for Android / Google TV)",
+          "android_adb_media": "Streaming device — Android Debug Bridge entity",
           "adb_navigation": "Prefer ADB for navigation",
           "alexa_scenes": "Publish CHaRM Alexa scenes for the household",
           "alexa_echo_events": "Echo voice-event entities assigned to this room",
@@ -175,7 +300,7 @@
           "interface_mode": "CHaRM start screen",
           "household_favorites": "Household favorite channels (Name|number)",
           "room_order": "Television display order (room IDs, one per line)",
-          "favorites_mode": "Favorite channels for this TV",
+          "favorites_mode": "Favorites for this television",
           "room_icon": "Room icon (optional)"
         },
         "data_description": {
@@ -204,7 +329,7 @@
           "interface_mode": "Auto: one TV opens its remote; multiple TVs start at the overview on phones. Single: open a remote first with a room switcher. Nested: always start on the whole-house overview.",
           "household_favorites": "One Name|number per line, using your own Channels lineup. Initially suggested from existing rooms. TVs set to Use household favorites update automatically; custom TV lists are unaffected.",
           "room_order": "Optional. Put room IDs (e.g. family_room, kitchen) one per line in display order. Rooms not listed appear alphabetically. Rename room references here if names change.",
-          "favorites_mode": "Use household favorites for automatic updates, or choose a custom list for this TV. An empty custom list hides favorites. Existing TVs remain custom until you opt in.",
+          "favorites_mode": "Inherit the household list, extend it with additional favorites below, or use only this TV's custom list.",
           "room_icon": "Choose an icon for this TV's room card. Leave blank to use CHaRM's automatic icon based on the room name (for example, kitchen, bedroom, bar or TV)."
         },
         "sections": {
@@ -240,6 +365,128 @@
             },
             "data_description": {
               "alexa_scenes": "Enable only if you use Alexa. Home Assistant Cloud / Nabu Casa exposes scenes to Alexa; the separate Alexa Devices integration identifies which Echo heard the request."
+            }
+          },
+          "room_identity": {
+            "name": "Room name and icon",
+            "description": "Identify this room in CHaRM.",
+            "data": {
+              "room_icon": "Room icon (optional)"
+            },
+            "data_description": {
+              "room_icon": "Choose an icon for this TV's room card. Leave blank to use CHaRM's automatic icon based on the room name (for example, kitchen, bedroom, bar or TV)."
+            }
+          },
+          "physical_tv": {
+            "name": "1. Physical television (the screen)",
+            "description": "Select the actual television, not the external streaming device. Built-in smart TV users may leave the separate TV entity blank.",
+            "data": {
+              "tv_entity": "Physical TV — power/status (media_player or remote)",
+              "power_mode": "How should CHaRM determine TV power?",
+              "unavailable_is_off": "Treat an unavailable TV entity as powered off",
+              "tv_source": "HDMI input on the television (optional)",
+              "tv_wake_via_streamer_cec": "Use streamer HDMI-CEC to wake an unresponsive TV"
+            },
+            "data_description": {
+              "tv_entity": "Optional for a separate streaming box or Apple TV: choose the physical television's power/status media_player or remote. For a smart TV with built-in Channels, leave this empty; the streaming media player is itself the TV.",
+              "power_mode": "Hybrid is recommended: trust observed TV power when known and otherwise remember the last CHaRM command. Observed never guesses; Inferred cannot detect physical remote changes.",
+              "unavailable_is_off": "Only enable if this TV consistently becomes unavailable whenever switched off. A network outage can also cause unavailable, so verify it against the physical screen first.",
+              "tv_source": "For external streaming boxes only: optional known HDMI input name on the physical TV. Leave blank if HDMI-CEC or your AVR handles switching; always blank for built-in Android/Google TV.",
+              "tv_wake_via_streamer_cec": "External Android/Google TV streaming box with a separate TV only. For a TV that will not wake through its own Home Assistant integration, CHaRM pulses the streamer's remote OFF, waits two seconds, then ON to trigger HDMI-CEC wake. It waits up to 15 seconds for the TV to report on. Enable only after testing your specific TV, box and CEC chain; do not use for every LG or other brand by default."
+            }
+          },
+          "streaming_device": {
+            "name": "2. Streaming device — where Channels runs",
+            "description": "Both playback and remote entities should refer to the same device running Channels. They serve different purposes.",
+            "data": {
+              "streamer_type": "Where is the Channels app installed?",
+              "streamer_media": "Streaming device — playback/status (media_player)",
+              "streamer_remote": "Streaming device — navigation commands (remote)",
+              "remote_profile": "Navigation remote command type"
+            },
+            "data_description": {
+              "streamer_type": "Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
+              "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
+              "streamer_remote": "Select the normal remote.* entity for the same streaming device as above. Android TV Remote, Apple TV or a compatible Sony Bravia TV remote supplies navigation. Do not select an Android Debug Bridge remote here.",
+              "remote_profile": "Standard keys for Apple TV, Android TV Remote, or Google TV box. Sony Bravia direct keys ONLY when the navigation remote is provided by the Sony Bravia TV integration—not merely because the TV is a Sony."
+            }
+          },
+          "android_control": {
+            "name": "3. Android Debug Bridge (Android only)",
+            "description": "Select the separate Android Debug Bridge integration for this streaming device. Leave blank on Apple TV.",
+            "data": {
+              "android_adb_media": "Streaming device — Android Debug Bridge entity",
+              "adb_navigation": "Prefer ADB for navigation"
+            },
+            "data_description": {
+              "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
+              "adb_navigation": "Normally leave off. When a regular Android TV Remote rejects a navigation command and ADB is configured, CHaRM can retry via ADB. Enable only if keys are ignored or unreliable. This is independent of using ADB just to launch Channels."
+            }
+          },
+          "audio_equipment": {
+            "name": "4. Audio equipment / volume",
+            "description": "Select the equipment actually controlling speaker volume.",
+            "data": {
+              "audio_entity": "AVR / soundbar / TV — volume (media_player)"
+            },
+            "data_description": {
+              "audio_entity": "Choose the media_player that actually changes listening volume: an AV receiver for home theater or the physical TV when using TV speakers. Leave empty to use the TV/player fallback."
+            }
+          },
+          "channels_client": {
+            "name": "5. Channels app and startup",
+            "description": "These settings refer to the Channels app on this television, not the household DVR server.",
+            "data": {
+              "channels_ip": "Android/Google TV client IP address (not DVR server)",
+              "channels_app": "Android Channels app (select or enter package ID)",
+              "channels_scheme": "Apple TV: installed Channels app",
+              "hdmi_settle_seconds": "Extra startup wait after TV/receiver wake (seconds)",
+              "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
+              "default_channel": "Default live channel number"
+            },
+            "data_description": {
+              "channels_ip": "Only Android / Google TV: private LAN IP of the TV or streaming box with the Channels client app (port 57000). NOT the Channels DVR server. Leave blank for Apple TV.",
+              "channels_app": "Android/Google TV only. Choose Channels (stable) or Channels Beta, or type another installed package ID if required. Leave blank to use CHaRM's default. Apple TV ignores this field.",
+              "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
+              "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
+              "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
+              "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers."
+            }
+          },
+          "room_voice": {
+            "name": "6. Alexa voice control",
+            "description": "Assign the Echo voice event to this television.",
+            "data": {
+              "alexa_scenes": "Publish CHaRM Alexa scenes for the household",
+              "alexa_live_enabled": "Enable live Alexa TV control in this room",
+              "alexa_echo_events": "Echo voice-event entities assigned to this room"
+            },
+            "data_description": {
+              "alexa_scenes": "Create one set of Home Assistant Alexa scenes for the household, independent of any room. To use voice control, configure Nabu Casa's Alexa connection plus the Alexa Devices integration for source-Echo voice events. Rooms must still opt in to live routing.",
+              "alexa_live_enabled": "Only enable after selecting an Echo voice event, then test voice routing before relying on it. Leave disabled while testing basic TV controls.",
+              "alexa_echo_events": "Optional. Select Alexa Devices event.*_voice_event entities, not Echo media_player entities. Each Echo can control only one room."
+            }
+          },
+          "room_favorites": {
+            "name": "7. Favorite channels",
+            "description": "Choose inheritance or an independent list. The CHaRM channel editor can populate the list from your DVR.",
+            "data": {
+              "favorites_mode": "Favorites for this television",
+              "favorites": "Favorite channels (Name|number, one per line)"
+            },
+            "data_description": {
+              "favorites_mode": "Inherit the household list, extend it with additional favorites below, or use only this TV's custom list.",
+              "favorites": "Edit favorites as Name|number, one per line. New rooms can inherit a merged editable list from other CHaRM rooms. Numbers come from your own Channels DVR lineup."
+            }
+          },
+          "dvr_connection": {
+            "name": "Channels DVR server",
+            "description": "Optional. The server supplies channel collections and logos for the CHaRM editor.",
+            "data": {
+              "dvr_host": "DVR server hostname or LAN IP"
+            },
+            "data_description": {
+              "dvr_host": "Example: dvr.local or 192.168.1.20. Port 8089 is automatic. Do not enter an Android client IP or URL."
             }
           }
         }

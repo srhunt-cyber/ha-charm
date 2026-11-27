@@ -43,7 +43,7 @@ def public_household_settings(data: Mapping[str, Any] | None) -> dict[str, Any]:
 def room_favorites_mode(room_config: Mapping[str, Any]) -> str:
     """Legacy rooms remain custom even after first household creation."""
     value = room_config.get(CONF_FAVORITES_MODE, FAVORITES_CUSTOM)
-    return value if value in (FAVORITES_INHERIT, FAVORITES_CUSTOM) else FAVORITES_CUSTOM
+    return value if value in (FAVORITES_INHERIT, FAVORITES_CUSTOM, "extend") else FAVORITES_CUSTOM
 
 
 def effective_favorites(
@@ -52,7 +52,12 @@ def effective_favorites(
 ) -> list[dict[str, str]]:
     if room_favorites_mode(room_config) == FAVORITES_INHERIT:
         return parse_favorites((household or {}).get(CONF_HOUSEHOLD_FAVORITES, ""))
-    return parse_favorites(room_config.get(CONF_FAVORITES, ""))
+    own = parse_favorites(room_config.get(CONF_FAVORITES, ""))
+    if room_favorites_mode(room_config) == "extend":
+        shared = parse_favorites((household or {}).get(CONF_HOUSEHOLD_FAVORITES, ""))
+        seen = {item["number"] for item in shared}
+        return shared + [item for item in own if item["number"] not in seen]
+    return own
 
 
 def room_order_ids(room_order: str | None) -> tuple[str, ...]:
