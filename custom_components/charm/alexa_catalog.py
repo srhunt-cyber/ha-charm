@@ -19,6 +19,7 @@ class VoiceIntent:
     kind: str
     action: str
     room_channels: tuple[tuple[str, str], ...] = ()
+    household_channel: str | None = None
 
 
 CONTROL_ACTIONS: tuple[tuple[str, str], ...] = (
@@ -165,6 +166,7 @@ def deserialize_intents(records):
         key=item["key"], name=item["name"], kind=item["kind"],
         action=item["action"],
         room_channels=tuple(tuple(pair) for pair in item.get("room_channels", [])),
+        household_channel=item.get("household_channel"),
     ) for item in records]
 
 
@@ -186,13 +188,13 @@ def add_household_voice_channels(intents, favorites, room_ids, reserved=()):
     groups = {}
     for item in favorites:
         groups.setdefault(_name_key(item["name"]), []).append(item)
-    if not room_ids:
-        return updated
     for label, items in groups.items():
         key = "favorite_" + sha256(label.encode("utf-8")).hexdigest()[:16]
         if len({item["number"] for item in items}) != 1:
             continue
         if any(intent.key == key for intent in updated) or "charm_voice_" + key in reserved:
             continue
+        from dataclasses import replace
         updated = add_voice_channel(updated, items[0]["name"], items[0]["number"], room_ids)
+        updated[-1] = replace(updated[-1], household_channel=items[0]["number"])
     return updated

@@ -223,7 +223,8 @@ class AlexaVoiceRouter:
 
                 # A favorite can have different live channel numbers in each
                 # room. Never guess a default for a missing room favorite.
-                if intent.kind == "favorite" and room_id not in dict(intent.room_channels):
+                if (intent.kind == "favorite" and room_id not in dict(intent.room_channels)
+                        and not getattr(intent, "household_channel", None)):
                     self._result("favorite_not_in_room", intent, room=room_id)
                     return
 
@@ -266,7 +267,7 @@ class AlexaVoiceRouter:
         """One CHaRM action; room.py owns platform-specific HDMI/Channels timing."""
         action = intent.action
         if intent.kind == "favorite":
-            await room.async_tune(dict(intent.room_channels)[room_id])
+            await room.async_tune(dict(intent.room_channels).get(room_id) or getattr(intent, "household_channel", None))
         elif action == "tv_on":
             await room.async_watch()  # Historical TV On resumes last live channel.
         elif action == "tv_off":

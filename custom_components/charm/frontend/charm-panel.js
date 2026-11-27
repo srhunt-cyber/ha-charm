@@ -34,6 +34,7 @@ class CharmHousePanel extends HTMLElement {
     this._editSearch = "";
     this._editError = "";
     this._editBusy = false;
+    this._autoVoice = true;
     this._resume = () => { if (!document.hidden) this._loadRooms(); };
     this.shadowRoot.addEventListener("pointerdown", () => { this._interacting = true; });
     for (const type of ["pointerup", "pointercancel"]) {
@@ -326,6 +327,11 @@ class CharmHousePanel extends HTMLElement {
   async _send(action, values = {}) {
     const room = this._room();
     if (!room) return;
+    if (this._hass?.connection?.connected === false || this._roomReadFailureAt !== null) {
+      this._clearKeypadTimer();
+      this._render();
+      return;
+    }
     // Transport/volume can always respond during a slow tune. Prevent only
     // duplicate power/app/guide requests while a room command is pending.
     const isTune = action === "tune" || action === "watch";
@@ -350,7 +356,11 @@ class CharmHousePanel extends HTMLElement {
       // Superseded channel requests are expected when channel surfing.
       // Don't show an obsolete cancellation over the newer request.
       if (!isTune || this._tuneSeq.get(room.id) === seq) {
-        this._error = room.name + ": " + (error.message || String(error));
+        if (this._hass?.connection?.connected === false || /connection lost/i.test(error.message || String(error))) {
+          this._roomReadFailureAt ??= Date.now();
+        } else {
+          this._error = room.name + ": " + (error.message || String(error));
+        }
       }
     } finally {
       const remaining = (this._pending.get(room.id) || 1) - 1;
@@ -422,6 +432,7 @@ class CharmHousePanel extends HTMLElement {
   }
 
   _change(event) {
+    if (event.target.dataset.autoVoice !== undefined) { this._autoVoice = event.target.checked; return; }
     if (event.target.dataset.editorField !== undefined) {
       const field = event.target.dataset.editorField;
       if (field === "target") { this._editTarget = event.target.value; this._resetDraft(); }
@@ -491,7 +502,7 @@ class CharmHousePanel extends HTMLElement {
     let request;
     if (action === "editor-open") request = {type:"charm/editor"};
     if (action === "editor-refresh") request = {type:"charm/editor", host:this.shadowRoot.querySelector("[data-dvr-host]").value.trim(), refresh:true};
-    if (action === "editor-save") request = {type:"charm/save_favorites", target:this._editTarget, favorites:this._editDraft, mode:this._editMode, auto_voice:this.shadowRoot.querySelector("[data-auto-voice]")?.checked ?? true};
+    if (action === "editor-save") request = {type:"charm/save_favorites", target:this._editTarget, favorites:this._editDraft, mode:this._editMode, auto_voice:this._autoVoice};
     if (action === "editor-voice-add") request = {type:"charm/voice_channel", operation:"add", name:this.shadowRoot.querySelector("[data-voice-name]").value.trim(), number:this.shadowRoot.querySelector("[data-voice-number]").value.trim()};
     if (action === "editor-voice-remove") {
       if (!window.confirm("Remove this Alexa scene? Existing routines using it may stop working.")) return;
@@ -502,7 +513,7 @@ class CharmHousePanel extends HTMLElement {
     try {
       this._editor = await this._hass.callWS(request);
       if (action === "editor-open" || action === "editor-save") this._resetDraft();
-      if (action === "editor-open") { this._editTarget = "household"; this._resetDraft(); }
+      if (action === "editor-open") { this._autoVoice = true; this._editTarget = "household"; this._resetDraft(); }
     } catch(error) {
       this._editError = error.message || String(error);
       if (!this._editor) { this._error = this._editError; this._render(); }
@@ -566,7 +577,7 @@ class CharmHousePanel extends HTMLElement {
         ${group?.unresolved ? '<p class="notice">'+group.unresolved+' unavailable or ambiguous members omitted.</p>':""}
         <div class="line">${btn("Import displayed","editor-import","",this._editMode==="inherit" && this._editTarget!=="household")}<span class="notice">${results.length} matching</span></div>
         <div class="scroll">${results.map(c=>'<div class="row">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" alt="">':"")+'<span>'+esc(c.name)+' · '+esc(c.number)+'<small>'+esc([c.call_sign,c.source].filter(Boolean).join(" · "))+'</small></span>'+btn(chosen.has(c.number)?"Added":"Add","editor-add",c.number,chosen.has(c.number)||(this._editTarget!=="household"&&this._editMode==="inherit"))+(e.voice_enabled?btn("Voice","editor-voice-pick",c.number):"")+'</div>').join("")}</div></div>
-        <div><h3>${this._editTarget==="household"?"Household favorites":this._editMode==="extend"?"Additional room favorites":this._editMode==="inherit"?"Stored custom favorites":"Custom room favorites"} (${this._editDraft.length}/100)</h3>${this._editTarget!=="household" && this._editMode!=="custom" ? '<details open><summary>Inherited household favorites ('+e.household_favorites.length+')</summary>'+e.household_favorites.map(c=>'<div>'+esc(c.name)+' · '+esc(c.number)+'</div>').join("")+'</details>':""}<p class="notice">In inherit mode the saved custom list is kept but not displayed.</p><div class="scroll">${this._editDraft.map((c,n)=>'<div class="row"><span>'+esc(c.name)+' · '+esc(c.number)+'</span>'+btn("↑","editor-up",c.number,n===0)+btn("↓","editor-down",c.number,n===this._editDraft.length-1)+btn("×","editor-remove",c.number)+'</div>').join("")}</div>${this._editTarget==="household" && e.voice_enabled ? '<label class="line"><input style="width:auto" type="checkbox" data-auto-voice checked> Automatically create Alexa scenes for new household favorites</label>':""}${btn("Save remote favorites","editor-save")}</div></div></div>
+        <div><h3>${this._editTarget==="household"?"Household favorites":this._editMode==="extend"?"Additional room favorites":this._editMode==="inherit"?"Stored custom favorites":"Custom room favorites"} (${this._editDraft.length}/100)</h3>${this._editTarget!=="household" && this._editMode!=="custom" ? '<details open><summary>Inherited household favorites ('+e.household_favorites.length+')</summary>'+e.household_favorites.map(c=>'<div>'+esc(c.name)+' · '+esc(c.number)+'</div>').join("")+'</details>':""}<p class="notice">In inherit mode the saved custom list is kept but not displayed.</p><div class="scroll">${this._editDraft.map((c,n)=>'<div class="row"><span>'+esc(c.name)+' · '+esc(c.number)+'</span>'+btn("↑","editor-up",c.number,n===0)+btn("↓","editor-down",c.number,n===this._editDraft.length-1)+btn("×","editor-remove",c.number)+'</div>').join("")}</div>${this._editTarget==="household" && e.voice_enabled ? '<label class="line"><input style="width:auto" type="checkbox" data-auto-voice '+(this._autoVoice?"checked":"")+' > Automatically create Alexa scenes for new household favorites</label>':""}${btn("Save remote favorites","editor-save")}</div></div></div>
         <div class="pane"><h3>Alexa channel scenes — independent</h3>${e.migration_missing?.length ? '<details><summary>Migration diagnostics ('+e.migration_missing.length+' historical identifiers)</summary><p>Existing registry entries are untouched; these mappings were not reconstructed.</p>'+e.migration_missing.map(k=>'<div>'+esc(k)+'</div>').join("")+'</details>':""}<p class="notice">Existing names and room mappings are preserved. Remote favorite changes never remove scenes. New aliases apply to all currently configured rooms.</p>
         ${e.voice_enabled ? '<div class="line"><label>Voice alias<input data-voice-name placeholder="Kansas City CBS"></label><label>Channel number<input data-voice-number placeholder="2.7"></label>'+btn("Add Alexa scene","editor-voice-add")+'</div><div class="scroll">'+e.voice.filter(v=>v.kind==="favorite").map(v=>'<div class="row"><span>'+esc(v.name)+'<small>'+esc(v.room_channels.map(([r,n])=>r+": "+n).join(" · "))+'</small></span>'+btn("Remove","editor-voice-remove",v.key)+'</div>').join("")+'</div>':'<p>Enable scene publishing in Household configuration to manage voice channels.</p>'}
         </div>

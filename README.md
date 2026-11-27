@@ -161,13 +161,12 @@ want the CHaRM dashboard.
 
 ## Installation (alpha)
 
-1. Download the alpha source from this repository (or clone it, if you have GitHub access).
-2. Copy `custom_components/charm/` to your Home Assistant configuration directory at `/config/custom_components/charm/`.
-3. Restart **Home Assistant Core**. You do not need to reboot the host operating system.
-4. In Home Assistant, open **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** once to configure shared favorites, start screen and Alexa scenes. You can also skip this and keep existing per-room behavior.
-5. Use **Add integration → CHaRM → Add television** to create independent TV rooms. Choose household or custom favorites for each TV. Open **CHaRM** in the sidebar to control all rooms.
+1. In HACS, open the menu and choose **Custom repositories**. Add `https://github.com/srhunt-cyber/ha-charm` as an **Integration** after the repository is public.
+2. Download CHaRM (enable prereleases if needed), then restart Home Assistant Core.
+3. Open **Settings → Devices & services → Add integration → CHaRM**. Configure Household first, including your Channels DVR server address and optional Alexa scene publishing.
+4. Add each television as a separate CHaRM room. Open CHaRM in the sidebar and use the star button to configure household and room favorites.
 
-The code is currently distributed through a private GitHub repository; invited collaborators can download it. See [step-by-step alpha onboarding](docs/ALPHA_INSTALL.md). A public Marketplace listing is **not** implied by the presence of a GitHub repository or this alpha label.
+This is an alpha, not an official HACS default repository. Home Assistant 2026.9.1 compatibility is a test target, not yet a verified minimum. Manual installation is also possible by copying `custom_components/charm/` into `/config/custom_components/` and restarting Core.
 
 ### Setting up a room correctly
 
@@ -227,5 +226,3 @@ Please report an issue with the CHaRM version, HA version, streamer type, whethe
 MIT licensed. Unofficial community software; not affiliated with Channels DVR/Fancy Bits, Apple, Google, Sony, TiVo or Home Assistant.
 
 
-### Fresh installation (a29)
-Install the integration through HACS (custom repository, Integration category) when the repository is publicly accessible and the desired version is published. Restart Home Assistant. In Settings → Devices & services → Add integration → CHaRM, create **Household** first, enter the Channels DVR server hostname or LAN IP, then add each television as a separate Room. Open CHaRM in the sidebar and use the star button to manage household and room favorites. For Alexa voice routing, configure Home Assistant Cloud Alexa exposure and Alexa Devices, assign each room's Echo event, and enable scene publishing and live routing as appropriate. Android TV app control requires Android Debug Bridge. Existing Alexa scene names and mappings are not automatically removed or changed by favorites edits.

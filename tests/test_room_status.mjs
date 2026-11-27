@@ -18,6 +18,7 @@ runInNewContext(source, {
     },
   },
   Date,
+  document: { hidden: false },
 });
 assert.ok(Panel, "Frontend must register CHaRM component");
 

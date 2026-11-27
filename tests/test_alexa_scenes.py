@@ -420,3 +420,11 @@ def test_auto_household_voice_additions_preserve_existing_and_reserved():
     assert result[0] == existing[0]
     assert len(result) == 2
     assert dict(result[1].room_channels) == {"bar": "9068", "kitchen": "9068"}
+
+
+def test_household_voice_before_first_room():
+    scene = _load_scene()
+    intents = scene.add_household_voice_channels([], [{"name": "ESPN", "number": "9068"}], [])
+    assert len(intents) == 1
+    assert intents[0].household_channel == "9068"
+    assert scene.deserialize_intents(scene.serialize_intents(intents)) == intents
