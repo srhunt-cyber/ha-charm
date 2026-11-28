@@ -46,8 +46,9 @@ from .keymaps import KEYS
 from .room import CharmRoom
 
 PANEL_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
-from .websocket import ws_rooms, ws_editor, ws_save_favorites, ws_voice_channel
+from .websocket import ws_rooms, ws_editor, ws_save_favorites, ws_voice_channel, ws_client_mapping
 from .dvr_catalog import DvrCatalog
+from .dvr_activity import DvrActivity
 
 _LOGGER = logging.getLogger(__name__)
 SCHEMA_ROOM = vol.Schema({vol.Required(ATTR_ROOM): cv.string})
@@ -91,6 +92,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     websocket_api.async_register_command(hass, ws_editor)
     websocket_api.async_register_command(hass, ws_save_favorites)
     websocket_api.async_register_command(hass, ws_voice_channel)
+    websocket_api.async_register_command(hass, ws_client_mapping)
     data["dvr_catalog"] = DvrCatalog(hass)
     await data["dvr_catalog"].async_load()
 
@@ -238,6 +240,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             data["household"] = None
             data["household_entry_id"] = None
             raise
+        activity = DvrActivity(hass)
+        await activity.start()
+        data["dvr_activity"] = activity
         return True
 
     room_id = slugify(str(entry.data[CONF_NAME]))
@@ -286,6 +291,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             manager = data.get("alexa_scene_manager")
             if manager is not None and manager.entry_id == entry.entry_id:
                 data.pop("alexa_scene_manager", None)
+            activity = data.pop("dvr_activity", None)
+            if activity:
+                activity.close()
             data["household"] = None
             data["household_entry_id"] = None
         return unloaded

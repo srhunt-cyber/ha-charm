@@ -249,7 +249,7 @@ function check(states, room) {
   assert.match(panel.shadowRoot.innerHTML, /Open Channels/);
   const appBlock = panel.shadowRoot.innerHTML.split('class="app-tiles"')[1].split("</div>")[0];
   assert.ok(appBlock.indexOf("Open Channels") < appBlock.indexOf("Open Netflix"));
-  assert.equal((appBlock.match(/class="app-logo"/g) || []).length, 4);
+  assert.equal((appBlock.match(/class="app-logo"/g) || []).length, 5);
   assert.ok(appBlock.includes("Open Disney+"));
   assert.match(appBlock, /data:image\/png;base64,/);
   assert.match(appBlock, /data:image\/svg\+xml,/);

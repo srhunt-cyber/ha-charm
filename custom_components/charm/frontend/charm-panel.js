@@ -279,6 +279,11 @@ class CharmHousePanel extends HTMLElement {
 
     if (app === "Android Home") return { power, detail: "Android Home" };
     if (channels) {
+      const streams = room.dvr_streams || [];
+      if (streams.length) {
+        const names = streams.map(s => s.number + (s.station ? " — " + s.station : ""));
+        return {power, detail: names.join(" / ") + (streams.length === 1 && mediaTitle ? " · " + mediaTitle : "")};
+      }
       const sensor = this._tivoPlaybackSensor(room);
       if (sensor && ["playing", "paused"].includes(sensor.state)) {
         const channel = this._firstText(
@@ -510,6 +515,8 @@ class CharmHousePanel extends HTMLElement {
     let request;
     if (action === "editor-open") request = {type:"charm/editor"};
     if (action === "editor-refresh") request = {type:"charm/editor", host:this.shadowRoot.querySelector("[data-dvr-host]").value.trim(), refresh:true};
+    if (action === "editor-map-save") request = {type:"charm/client_mapping", mapping:Object.fromEntries(Array.from(this.shadowRoot.querySelectorAll("[data-client-room]")).map(el=>[el.dataset.clientRoom,el.value]))};
+    if (action === "editor-map-refresh") request = {type:"charm/editor"};
     if (action === "editor-save") request = {type:"charm/save_favorites", target:this._editTarget, favorites:this._editDraft, mode:this._editMode, auto_voice:this._autoVoice};
     if (action === "editor-voice-add") request = {type:"charm/voice_channel", operation:"add", name:this.shadowRoot.querySelector("[data-voice-name]").value.trim(), number:this.shadowRoot.querySelector("[data-voice-number]").value.trim()};
     if (action === "editor-voice-remove") {
@@ -578,6 +585,7 @@ class CharmHousePanel extends HTMLElement {
         <div class="line">${btn("← Remote","editor-close")}<h2>CHaRM channel setup</h2></div>
         ${this._editError ? '<p class="error">'+esc(this._editError)+'</p>':""}
         <div class="pane"><h3>Channels DVR server</h3><div class="line"><label>Hostname or LAN IP<input data-dvr-host value="${esc(e.host)}" placeholder="dvr.local"></label>${btn("Refresh lineup","editor-refresh")}</div><div class="notice">${esc(e.dvr_status || "Not connected")} · ${e.catalog?.channels?.length || 0} channels · ${e.catalog?.collections?.length || 0} collections. ${e.dvr_last_refresh ? "Last refreshed: "+esc(new Date(e.dvr_last_refresh).toLocaleString()) : ""} Port 8089 is automatic.</div></div>
+        <div class="pane"><h3>Channels DVR client mapping</h3><p class="notice">${esc(e.activity_status)} · Start live TV on each device to discover it. Unassigned devices are ignored.</p>${e.rooms.map(r=>`<label>${esc(r.name)}<select data-client-room="${esc(r.id)}">${options([["auto","Automatic"+(e.automatic_mapping?.[r.id] && e.automatic_mapping[r.id]!=="auto" ? " — "+e.automatic_mapping[r.id] : "")],["none","Disabled"],...(e.clients||[]).map(c=>[c.id,c.name+" — "+c.ip]),...((e.client_mapping?.[r.id] && !["auto","none"].includes(e.client_mapping[r.id]) && !(e.clients||[]).some(c=>c.id===e.client_mapping[r.id]))?[[e.client_mapping[r.id],"Saved: "+e.client_mapping[r.id]]]:[])],e.client_mapping?.[r.id]||"auto")}</select></label>`).join("")}<div class="line">${btn("Refresh clients","editor-map-refresh")}${btn("Save mappings","editor-map-save")}</div></div>
         <div class="pane"><h3>Remote favorites</h3><label>Applies to<select data-editor-field="target">${options([["household","Household defaults"],...e.rooms.map(r=>[r.id,r.name])],this._editTarget)}</select></label>
         ${this._editTarget !== "household" ? '<label>Favorites mode<select data-editor-field="mode">'+options([["inherit","Inherit household"],["extend","Household + additional channels"],["custom","Custom list"]],this._editMode)+'</select></label>':""}
         <div class="columns"><div><h3>Browse channels</h3><select aria-label="Collection" data-editor-field="group">${options([["favorites","Channels DVR favorites"],["all","All visible channels"],...groups.map(g=>[g.id,g.name])],this._editGroup)}</select><input data-editor-field="search" placeholder="Search name, number, call sign or source" value="${esc(this._editSearch)}">

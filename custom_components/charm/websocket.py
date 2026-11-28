@@ -34,7 +34,7 @@ def ws_rooms(
         msg["id"],
         {
             "rooms": [
-                room.as_dict()
+                {**room.as_dict(), "dvr_streams": data["dvr_activity"].streams(room, household) if data.get("dvr_activity") else []}
                 for room in ordered_rooms(rooms, household.get(CONF_ROOM_ORDER, ""))
             ],
             "household": public_household_settings(household),
@@ -58,7 +58,12 @@ def _require_voice_snapshot(data, settings):
 
 def _editor_payload(data, settings):
     manager = data.get("alexa_scene_manager")
+    activity = data.get("dvr_activity")
     return {
+        "clients": activity.choices(settings) if activity else [],
+        "activity_status": activity.status if activity else "Not configured",
+        "client_mapping": settings.get("dvr_client_mapping", {}),
+        "automatic_mapping": {r.room_id: activity.mapping(r, {**settings, "dvr_client_mapping": {}}) for r in data["rooms"].values()} if activity else {},
         "host": settings.get("dvr_host", ""),
         "catalog": data["dvr_catalog"].for_host(settings.get("dvr_host", "")),
         "household_favorites": parse_favorites(settings.get("household_favorites", "")),
@@ -167,4 +172,27 @@ async def ws_voice_channel(hass, connection, msg):
         connection.send_result(msg["id"], _editor_payload(data, settings))
     except Exception as error:
         _LOGGER.exception("CHaRM editor request failed: %s", msg.get("type"))
+        connection.send_error(msg["id"], "charm_editor_error", str(error))
+
+@websocket_api.websocket_command({"type": "charm/client_mapping", vol.Required("mapping"): dict})
+@websocket_api.async_response
+async def ws_client_mapping(hass, connection, msg):
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator access required.")
+        return
+    try:
+        data, entry, settings = _settings(hass)
+        activity = data.get("dvr_activity")
+        valid = {"auto", "none"} | {c["id"] for c in activity.choices(settings)} if activity else {"auto", "none"}
+        mapping = msg["mapping"]
+        if any(k not in data["rooms"] or not isinstance(v, str) or v not in valid for k, v in mapping.items()):
+            raise ValueError("Unknown room or DVR client. Refresh the setup.")
+        assigned = [v for v in mapping.values() if v not in ("auto", "none")]
+        if len(assigned) != len(set(assigned)):
+            raise ValueError("A DVR client may only be assigned to one room.")
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "dvr_client_mapping": mapping})
+        settings["dvr_client_mapping"] = mapping
+        data["household"] = settings
+        connection.send_result(msg["id"], _editor_payload(data, settings))
+    except Exception as error:
         connection.send_error(msg["id"], "charm_editor_error", str(error))
