@@ -51,7 +51,7 @@ function check(states, room) {
   room.is_on = true;
   assert.deepEqual(
     JSON.parse(JSON.stringify(check(states, room))),
-    { power: "ON", detail: "WGN 9.1 · Morning News" }
+    { power: "ON", channels: true, detail: "WGN 9.1 · Morning News" }
   );
   states["sensor.kitchen_tivo_mqtt_playback"].state = "paused";
   assert.equal(check(states, room).detail, "Paused · WGN 9.1 · Morning News");

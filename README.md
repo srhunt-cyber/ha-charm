@@ -226,3 +226,9 @@ Please report an issue with the CHaRM version, HA version, streamer type, whethe
 MIT licensed. Unofficial community software; not affiliated with Channels DVR/Fancy Bits, Apple, Google, Sony, TiVo or Home Assistant.
 
 
+
+### 0.2.0a35 (alpha)
+
+- Settings gear consolidates setup; household display preferences control favorites placement.
+- Existing Alexa scene catalogs gain Apple TV, Disney Plus and Channels controls without changing existing IDs. Expose new scenes and add Alexa routines.
+- Channels playback exposes native configurable seeks, commercial-marker skips, and a confirmation-protected record toggle when a mapped LAN client is in the foreground. Native transport remains available otherwise. Record confirmation is not proof of recording; verify in Channels. Apple TV and Android live testing is still required.

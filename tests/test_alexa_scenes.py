@@ -118,8 +118,8 @@ def test_one_opted_in_publisher_creates_six_controls_plus_global_favorites():
             for entity in entities
         ]
     ))
-    assert len(added) == 23
-    assert len({a._attr_unique_id for a in added}) == 23
+    assert len(added) == 26
+    assert len({a._attr_unique_id for a in added}) == 26
     nbc = next(a for a in added if a._attr_name == "CHaRM Watch NBC 5")
     assert nbc.extra_state_attributes["charm_room_channels"] == {
         "bar": "5.1",
@@ -177,7 +177,7 @@ def test_second_publisher_is_ignored_and_refresh_tracks_room_changes():
         assert len(added) == initial
         assert manager.intents == original
         await manager.async_add_channel("CBS 2", "2.1")
-        assert len(added) == 23
+        assert len(added) == 26
         cbs = next(entity for entity in added if entity._attr_name == "CHaRM Watch CBS 2")
         hass.data["charm"]["rooms"]["kitchen"] = _room()
         await manager.async_refresh()
