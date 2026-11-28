@@ -129,6 +129,11 @@ class CharmHousePanel extends HTMLElement {
 
   async _loadRooms() {
     if (!this._hass || this._loading || document.hidden) return;
+    if (this._hass.connection?.connected === false) {
+      this._roomReadFailureAt ??= Date.now();
+      if (!this._editor) this._render();
+      return;
+    }
     this._loading = true;
     try {
       const result = await this._hass.callWS({ type: "charm/rooms" });
@@ -369,7 +374,7 @@ class CharmHousePanel extends HTMLElement {
       // Superseded channel requests are expected when channel surfing.
       // Don't show an obsolete cancellation over the newer request.
       if (!isTune || this._tuneSeq.get(room.id) === seq) {
-        if (this._hass?.connection?.connected === false || /connection lost/i.test(error.message || String(error))) {
+        if (this._hass?.connection?.connected === false || /connection lost|connection closed|not connected|websocket.*(?:timeout|timed out|closed|disconnect)|(?:timeout|timed out).*websocket/i.test(error.message || String(error))) {
           this._roomReadFailureAt ??= Date.now();
         } else {
           this._error = room.name + ": " + (error.message || String(error));
@@ -627,9 +632,11 @@ class CharmHousePanel extends HTMLElement {
     // Native <select> popups were destroyed by HA's frequent panel rerenders,
     // making long app lists impossible to scroll or select. Use a persistent
     // scrollable list of regular buttons instead.
+    const observed = room ? this._roomStatus(room) : null;
+    const active = new Set(observed?.power === "ON" && observed.channels && this._roomReadFailureAt === null && this._hass?.connection?.connected !== false ? (room.dvr_streams || []).map(s => String(s.number)) : []);
     const favoriteButtons = room?.favorites?.map(fav => fav.logo
-      ? '<button class="control favorite logo-favorite" data-action="tune" data-value="' + this._escape(fav.number) + '"' + (isAndroidNoApi ? " disabled" : "") + '><img src="' + this._escape(fav.logo) + '" alt="" loading="lazy"><span>' + this._escape(fav.name + " · " + fav.number) + '</span></button>'
-      : this._button(fav.name + " · " + fav.number, "tune", fav.number, "favorite", isAndroidNoApi)
+      ? '<button class="control favorite logo-favorite' + (active.has(String(fav.number)) ? " favorite-active" : "") + '" data-action="tune" data-value="' + this._escape(fav.number) + '"' + (isAndroidNoApi ? " disabled" : "") + '><img src="' + this._escape(fav.logo) + '" alt="" loading="lazy"><span>' + this._escape(fav.name + " · " + fav.number) + '</span></button>'
+      : this._button(fav.name + " · " + fav.number, "tune", fav.number, active.has(String(fav.number)) ? "favorite favorite-active" : "favorite", isAndroidNoApi)
     ).join("") || "";
     const favoritesSection = `            <h3 class="section-label">Favorite channels</h3>
             ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
@@ -731,6 +738,8 @@ class CharmHousePanel extends HTMLElement {
           display:flex; justify-content:space-between; align-items:center; gap:12px;
         }
         header h1 { margin:0; font-size:clamp(21px,3vw,27px); font-weight:750; letter-spacing:-.025em; }
+        .header-brand { display:grid; grid-template-columns:auto 1fr; column-gap:9px; align-items:center; }
+        .charm-brand-icon { width:44px; height:44px; grid-row:span 2; border-radius:8px; }
         .header-subtitle { margin-top:2px; }
         .muted,.hint { color:var(--secondary-text-color); font-size:13px; }
         .header-actions { display:flex; gap:8px; align-items:center; }
@@ -897,6 +906,7 @@ class CharmHousePanel extends HTMLElement {
           border:1px solid var(--divider-color,#8884); border-radius:13px; padding:7px; }
         .app-choice { min-height:40px; text-align:left; font-weight:500; }
         .favorites { display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:8px; }
+        .favorite.favorite-active { border:2px solid #00b8dc; background:rgba(0,184,220,.12); box-shadow:0 0 9px rgba(0,184,220,.55); }
         .favorite { text-align:left; font-size:13px; line-height:1.3; overflow-wrap:anywhere; }
         .advanced-actions .control { min-height:48px; }
         .advanced-panel { background:var(--secondary-background-color,#8881);
@@ -993,7 +1003,7 @@ class CharmHousePanel extends HTMLElement {
         .advanced-grid { grid-template-columns:minmax(0,1fr); }
         .layout.mode-auto.list-view .sidebar { grid-auto-rows:146px; }
         @media (max-width:780px) {
-          :host { padding:12px; padding-top:calc(12px + env(safe-area-inset-top, 0px)); padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
+          :host { padding:12px; padding-top:calc(12px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))); padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
           .remote-stage { padding:12px; }
           .layout.mode-single.list-view .room,.layout.mode-nested.list-view .room { height:96px; min-height:96px; }
         }
@@ -1004,8 +1014,8 @@ class CharmHousePanel extends HTMLElement {
         .power-grid { flex:none; margin:0; gap:5px; }
         .power-grid .control { min-height:44px; padding:5px 8px; font-size:11px; white-space:nowrap; }
         .power-grid .control ha-icon { --mdc-icon-size:16px; margin-right:3px; }
-        .compact-status { display:flex; align-items:center; gap:8px; min-height:22px; }
-        .compact-detail { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--secondary-text-color); }
+        .compact-status { display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; min-height:22px; }
+        .compact-detail { flex:1 1 180px; min-width:0; white-space:normal; overflow-wrap:anywhere; font-size:20px; font-weight:650; line-height:1.35; color:var(--primary-text-color); }
         .app-tiles { grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
         .app-tile { min-height:62px; padding:4px 2px; border-radius:12px; }
         .app-tile .app-logo { width:52px; height:27px; }
@@ -1026,6 +1036,7 @@ class CharmHousePanel extends HTMLElement {
         <button type="button" class="control header-menu" data-action="menu"
           aria-label="Open Home Assistant navigation" title="Home Assistant menu">☰</button>
         <div class="header-brand">
+          <img class="charm-brand-icon" src="/charm_static/charm-dashboard-icon.png" alt="">
           <h1>CHaRM</h1>
           <div class="muted header-subtitle">Channels · whole-home remote</div>
         </div>

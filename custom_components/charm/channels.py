@@ -160,6 +160,21 @@ class ChannelsClient:
             or any(value.casefold() in valid_app_names for value in current_ids)
         )
 
+        if remote_activity == "com.google.android.backdrop":
+            latest = self.room.hass.states.get(remote)
+            if latest and latest.attributes.get("current_activity") == remote_activity:
+                self._stage("Waking Android TV from screensaver")
+                await self.room.async_send_key("select")
+            for _ in range(12):
+                await asyncio.sleep(0.25)
+                latest = self.room.hass.states.get(remote)
+                observed = str(latest.attributes.get("current_activity", "") if latest else "")
+                if observed and observed != remote_activity:
+                    channels_foreground = observed in valid_foreground_ids or observed.casefold() in valid_app_names
+                    break
+            else:
+                raise RuntimeError("Android screensaver did not exit after Select; no background live tune attempted.")
+
         if not channels_foreground:
             adb_entity = self.room.config.get(CONF_ANDROID_ADB_MEDIA)
             tivo_activity_launch = (

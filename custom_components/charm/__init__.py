@@ -199,6 +199,11 @@ async def _register_panel(hass: HomeAssistant) -> None:
                     "/charm_static/charm-panel.js",
                     str(panel_file),
                     cache_headers=False,
+                ),
+                StaticPathConfig(
+                    "/charm_static/charm-dashboard-icon.png",
+                    str(panel_file.parent / "charm-dashboard-icon.png"),
+                    cache_headers=False,
                 )
             ])
             data["panel_static_ready"] = True
