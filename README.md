@@ -1,5 +1,7 @@
 # CHaRM — Channels DVR for Home Assistant
 
+<img src="charm-logo.png" alt="CHaRM logo: television, home and remote control" width="160">
+
 **Channels Home Automation Remote Manager** is an independent Home Assistant custom integration for [Channels DVR](https://getchannels.com/), with a whole-house TV remote, live channel favorites and optional room-aware Alexa voice control for Apple TV and Android TV / Google TV.
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm?include_prereleases)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
@@ -7,6 +9,19 @@
 **Current public alpha: v0.2.0a35.** Automated checks have passed; compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing.
 
 One button. One voice command. Any room.
+
+## Before you install — prerequisites
+
+CHaRM combines existing devices and integrations; it does not pair televisions or install Channels for you.
+
+- **All rooms:** A working Channels DVR and Channels app on each playback device. Pair and test the actual streamer in Home Assistant first (Apple TV or Android TV Remote, or compatible Sony Bravia native control). Confirm its media player and navigation remote work.
+- **Separate television and audio equipment:** Add the TV and AVR to Home Assistant first if CHaRM will control their power, status or volume. A Google TV television used only as an Apple TV display does not need ADB.
+- **Network:** Reserve stable LAN IP addresses on your router (DHCP reservations) for the DVR server, streaming devices and separately network-controlled TVs/AVRs. Record the DVR hostname/IP and each Channels client's IP. The DVR server uses TCP 8089; the client API uses TCP 57000. Home Assistant must be able to reach the relevant devices.
+- **Android / Google TV playback:** Enable Developer options and network debugging on the device, authorize Home Assistant, and configure the separate [Android Debug Bridge integration](https://www.home-assistant.io/integrations/androidtv/) alongside [Android TV Remote](https://www.home-assistant.io/integrations/androidtv_remote/) (or the supported Sony native remote). ADB is required for full Android app-launch functionality, not Apple TV.
+- **Optional room-aware Alexa:** Configure both [Home Assistant Cloud / Nabu Casa Alexa](https://www.home-assistant.io/cloud/alexa/) for scene exposure and [Alexa Devices](https://www.home-assistant.io/integrations/alexa_devices/) for each Echo's voice-event entity. Neither is required for the dashboard.
+- **Optional:** MQTT companion for additional Android monitoring.
+
+Read the [complete prerequisite checklist](docs/PREREQUISITES.md) and [Android setup guide](docs/ANDROID_TV_SETUP.md). Keep ADB and the Channels client API on trusted networks; never forward their ports to the public Internet.
 
 ## Install with HACS
 

@@ -1,6 +1,6 @@
 # Android TV / Google TV setup for CHaRM
 
-For the complete Home Assistant integration and optional ADB requirements,
+For the complete Home Assistant integration and ADB requirements,
 start with the [prerequisite checklist](PREREQUISITES.md).
 
 Use this guide when the **Channels app** runs on an Android TV/Google TV **streaming device** or directly on an Android/Google smart TV. Android TV and Google TV refer to compatible application platforms, not a specific manufacturer.
@@ -30,7 +30,7 @@ Use this guide when the **Channels app** runs on an Android TV/Google TV **strea
 2. Confirm the Channels Android TV application starts from the physical remote.
 3. Add CHaRM room type **External Android / Google TV streaming device** or **Built-in Android / Google TV**, matching where Channels is installed.
 4. Set **playback media player** and **normal navigation remote** to that same streamer's Android TV Remote entities (or corresponding Sony native entities). Keep **Sony direct remote command type** off unless the navigation remote is actually from the Sony Bravia TV integration.
-5. Enter the **device's private LAN IP** in **Android Channels device IP**. This is **not** the computer/NAS IP hosting the Channels DVR server.
+5. Enter the **device's private LAN IP** in **Android Channels device IP**. This is **not** the computer/NAS IP hosting the Channels DVR server. Reserve the client's IP on your router using DHCP reservation before configuring ADB or CHaRM; also reserve the DVR server and separately IP-controlled TV/AVR addresses.
 6. Test opening Channels and tuning a known, currently live channel. CHaRM checks the Channels app's status twice before declaring live tuning verified.
 
 Example read-only test from the same LAN:

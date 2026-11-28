@@ -15,59 +15,16 @@ CHaRM is an **unofficial Home Assistant custom integration** for controlling Cha
 
 **Do not confuse Google Cast with Android TV Remote.** A Chromecast *with Google TV* runs Android/Google TV apps. A Google Cast `media_player` is a casting endpoint and should not be the CHaRM playback player when the same device has an Android TV Remote entity. A cast-only Chromecast that cannot install Channels is not a supported playback streamer.
 
-### Preview UI (development branch)
-
-If testing the **v0.2.0a19 household + mobile preview**, use branch
-`feat/mobile-remote-polish` instead of `main`; it has not replaced the
-v0.2.0a17 Alpha release baseline. On a phone, CHaRM starts on the list of
-rooms; tap one to open its remote, then use **All rooms** to return.
-The D-pad and keypad are under **Advanced remote**. Volume is left,
-channel right; transport keeps rewind/play/pause/forward together.
-
-The Android Channels app setup dropdown now offers stable and beta
-packages with a custom text value. Favorite editing continues to use
-the multiline Name|number field (not a generic channel picker).
-A new optional household config entry adds shared favorites, Auto/Single/Nested
-start-screen mode, one Alexa scene publisher, and room ordering. Existing
-TVs keep their individual favorites until you explicitly choose inheritance.
-
-### Overview room tiles
-
-In the v0.2.0a21 preview, desktop overview cards have equal height
-even when room names wrap or the final row has fewer televisions.
-The cards display a room-specific icon. CHaRM picks a generic icon
-from familiar names such as Kitchen, Bedroom, Media Room, Bar, and
-Family Room; an unfamiliar room gets a television icon.
-
-To override any icon, open that TV's **CHaRM → Configure → Room icon**
-picker and select the desired Home Assistant MDI icon. Leave it
-empty for the automatic default. Existing rooms and the household
-room order are unchanged; this is purely presentational.
-
-### Household form labels
-
-Starting with the v0.2.0a20 preview, the Household form is divided
-into three expanded native Home Assistant sections: **Display and room
-navigation**, **Household favorite channels** and **Alexa voice control**.
-This makes the setting purpose readable above the large entry boxes,
-instead of relying on small floating text such as `room_order`.
-Saved field names and values are unchanged; no settings migration is
-necessary. A full Core restart is required to load new translations.
-
 ## 2. Install the integration
 
-1. With access to the GitHub repository, download the tested alpha source from its main branch. For developer builds, use the separately identified development branch.
-2. Copy the entire `custom_components/charm/` folder into `/config/custom_components/charm/` on your Home Assistant machine. For upgrades, replace all files in this folder to avoid mixed versions.
-3. Restart **Home Assistant Core** (not the physical computer/VM).
-4. Open **Settings → Devices & services → Add integration** and choose **CHaRM**. If it doesn't appear, check that `manifest.json` exists in the target folder and inspect HA logs.
-5. Select **Household settings** if you want global favorites, start-screen
-   choices, room order and a shared Alexa scene publisher. It is independent
-   of the TVs and can also be added after existing rooms. Create it only once.
-6. Select **Add television** to configure each room. Existing TV entries are
-   preserved when the household entry is created. Open **CHaRM** in the
-   Home Assistant sidebar.
+1. Reserve stable device IPs and verify existing HA device integrations using the [prerequisite checklist](PREREQUISITES.md).
+2. Install through HACS: add `https://github.com/srhunt-cyber/ha-charm` as a custom **Integration** repository, download the published alpha (enable prereleases if necessary), and restart Home Assistant Core. See the [README](../README.md#install-with-hacs) for the one-click link.
+3. Alternatively, download the published release and copy the entire `custom_components/charm/` folder to `/config/custom_components/charm/`, then restart Core.
+4. Open **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first; create it once.
+5. Add each television using **Add television**. Start with one room and verify its controls.
+6. Open CHaRM in the sidebar. Use the settings gear to configure the DVR hostname/IP, refresh the lineup, select favorites, and map discovered clients. Start live TV on each client to discover it.
 
-The GitHub repository is currently private: another tester must be granted GitHub access to download its files. This is a manual custom-integration installation; a public Marketplace listing is not assumed.
+The repository is public, but CHaRM is not yet in the default HACS catalog.
 
 ## 3. Fill in the room configuration
 
@@ -87,8 +44,7 @@ The configuration is organized by what each device **does**, not its brand:
 | Android Channels app package | Usually leave blank if defaults work; beta package is `com.getchannels.dvr.app.beta` |
 | ADB app launcher (required for Android) | A **separate** Android Debug Bridge integration entity for full one-touch app launching |
 | HDMI-CEC cold TV wake (optional) | Only for **external Android boxes** when the TV's own HA power command cannot wake it and CEC wake has been tested |
-| Favorites mode (when Household exists) | **Use household favorites** (automatic inheritance) or **Custom for this TV** (independent list; empty means none). Existing TVs default to Custom. |
-| Favorites | Validated multiline `Name|number` entries; used for custom TV favorites, or configured centrally in CHaRM Household |
+| Favorites | Use the CHaRM sidebar settings gear to configure household and room favorites. |
 
 The streamer can be a different device from the physical TV. A built-in Android/Google TV usually needs **no separate TV entity** and **no HDMI source**.
 
@@ -102,25 +58,7 @@ Some TVs stop answering IP-control requests while powered off or appear `unavail
 
 ### Favorite channels — household defaults or independent TV lists
 
-The Favorites multiline text remains the fastest way to paste a whole lineup:
-
-```text
-PBS|11.1
-Sports Network|404
-```
-
-The multiline editor is the only station editor. **Without a household
-entry**, rooms keep their existing independent lists and new rooms can
-receive the old one-time suggested union. **With a household entry**, its
-shared list is suggested from the prior rooms when you first configure
-the household. New TVs default to **Use household favorites**, and any
-future household edit flows through automatically. Existing rooms remain
-**Custom** until you explicitly change each room. Empty **Custom** means
-hide favorites. Keep per-TV default Watch LIVE channel independent.
-The previous station-name dropdown was removed because channel names
-and numbers are different in every Channels DVR lineup.
-
-**There is no universal channel number mapping.** Every number comes from your own Channels DVR lineup. The Android app-package selector offers Stable, Beta, or custom text; it is a different setting from channel favorites.
+Open the CHaRM sidebar settings gear and configure the DVR server, refresh the lineup, then select household favorites from the available channels. Choose inherited, extended or custom favorites for each room. Existing rooms retain custom favorites until you change their mode. Keep each room's default Watch LIVE channel independent. Channel numbers depend on your own DVR lineup.
 
 ## 4. Verify the first room
 
@@ -140,10 +78,10 @@ and numbers are different in every Channels DVR lineup.
 
 | Situation | Recommended action |
 | --- | --- |
-| Edit household favorites, start-screen mode, Alexa scenes or room order | Settings → Devices & services → CHaRM → **CHaRM Household → Configure**; the household entry reloads. Existing TVs do not need re-creation. |
+| Edit household favorites, start-screen mode, Alexa scenes or room order | Use the CHaRM sidebar settings gear for favorites and display preferences; use the native Household Configure form for room order and scene publishing. Existing TVs do not need re-creation. |
 | Favorite override, ADB launcher or remote entity | Save the TV's CHaRM Configure form; that TV entry reloads |
 | One room disconnected | Settings → Devices & services → CHaRM → room menu → Reload |
-| Installed a new CHaRM Python version | Replace the folder and restart Home Assistant Core |
+| Installed a new CHaRM Python version | Update via HACS (or replace the folder for manual installs) and restart Home Assistant Core |
 | Dashboard shows older buttons/text after upgrade | Hard refresh the browser (cached JavaScript) |
 | Android app launch reports launcher instead of Channels | Test ADB app launcher; confirm the configured ADB entity belongs to Android Debug Bridge |
 | Android API fails at port 57000 | Confirm the client box IP, Channels app running, and `http://DEVICE_IP:57000/api/status` from your LAN |

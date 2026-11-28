@@ -13,7 +13,7 @@ ADB or the optional MQTT companion.
 2. A working **Channels DVR** setup and the **Channels app already installed
    and usable** on each supported Apple TV or Android TV/Google TV streamer
    or smart television you want to control. CHaRM does not set up your DVR,
-   discover the channel lineup, or install its clients.
+   or install its clients. CHaRM can retrieve the lineup from a reachable configured DVR server.
 3. The **appropriate Home Assistant playback-device integration**, already
    paired and exposing a working media player **and remote**:
    - [Apple TV](https://www.home-assistant.io/integrations/apple_tv/) for
@@ -40,17 +40,28 @@ the Android TV Remote `media_player`. A Chromecast **with Google TV** can
 run Channels; a cast-only Chromecast with no installed Channels app cannot
 act as this integration's Android TV client.
 
+## Network preparation — strongly recommended
+
+Reserve each device's LAN IP in your router's DHCP settings (sometimes called fixed IP or DHCP reservation). This keeps addresses stable without manually assigning static addresses on the devices. If you use manually assigned addresses instead, avoid DHCP pool conflicts.
+
+| Device | What to record |
+| --- | --- |
+| Channels DVR server | Reachable hostname or IP; TCP 8089 |
+| Android / Google TV Channels client | Private LAN IP; TCP 57000 for Channels and the authorized ADB connection |
+| Apple TV Channels client | Stable LAN IP for DVR client mapping and compatible extended transport controls |
+| Physical TV and AVR | Stable IP if their HA integrations use IP control |
+
+Home Assistant must be able to reach these devices across any VLAN or trusted VPN used. DVR connectivity from the streaming app alone does not establish HA-to-client connectivity. If an address changes, update the corresponding HA integration and CHaRM client configuration or mapping as needed.
+
 ## Android app launching — required for CHaRM Android rooms
 
 Install Home Assistant's separate
 [**Android Debug Bridge** integration](https://www.home-assistant.io/integrations/androidtv/)
-(**ADB**; HA integration domain `androidtv`) for every Android / Google TV room. This is a known real-world
-possibility, even when navigation and power work. CHaRM supports an ADB
+(**ADB**; HA integration domain `androidtv`) for every Android / Google TV room. Normal navigation and power may work even when app launching requires ADB. CHaRM supports an ADB
 `remote.*` or compatible `media_player.*` as a launcher, while continuing
 to use the **normal Android TV Remote** integration for D-pad keys.
 
-- Enable/authorize network debugging on the **Android TV/Google TV device**
-  according to its OS version, and accept Home Assistant's connection prompt.
+- Enable Developer options (often Settings → About → repeatedly select Build), then enable network debugging on the **Android TV/Google TV device** according to its OS version. Accept Home Assistant's debugging authorization prompt. See the [Android setup guide](ANDROID_TV_SETUP.md).
 - ADB authorization from another computer or a separate monitoring service
   does **not** automatically authorize Home Assistant.
 - Do **not** expose ADB port 5555, or the Channels app's client API port
