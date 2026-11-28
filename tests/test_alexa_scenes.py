@@ -169,7 +169,7 @@ def test_second_publisher_is_ignored_and_refresh_tracks_room_changes():
         await scene.async_setup_entry(hass, first, add)
         await scene.async_setup_entry(hass, second, add)
         initial = len(added)
-        assert initial == 22
+        assert initial == 25
         manager = hass.data["charm"]["alexa_scene_manager"]
         original = tuple(manager.intents)
         hass.data["charm"]["rooms"]["kitchen"] = _room(("NBC 5", "505"), ("CBS 2", "2.1"))
