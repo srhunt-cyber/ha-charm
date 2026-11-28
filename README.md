@@ -23,6 +23,30 @@ CHaRM is available as a **custom HACS repository**; it is not yet listed in the 
 
 See the [prerequisites](docs/PREREQUISITES.md) before configuring rooms. Home Assistant 2026.9.1 is a compatibility test target, not a verified minimum. Manual installation without HACS is also possible by copying `custom_components/charm/` into `/config/custom_components/` and restarting Core.
 
+## Screenshots
+
+Actual CHaRM v0.2.0a35 screens from a multi-TV Home Assistant installation.
+
+### Whole-house television overview
+
+See power and available live viewing information for every configured room at a glance.
+
+<img src="charm-household-overview.png" alt="CHaRM whole-house television overview with eight rooms and live TV status" width="900">
+
+### Desktop remote and channel favorites
+
+Select a room, launch streaming apps, control playback, navigate Channels and tune favorites with station logos.
+
+<img src="charm-desktop-remote.png" alt="CHaRM desktop remote for Apple TV with room selector, playback controls and Channels DVR favorites" width="900">
+
+### Mobile remote and household settings
+
+The responsive phone remote provides large touch controls. Household settings let administrators configure favorites placement, DVR lineup and client mapping without editing YAML.
+
+| Mobile remote | Household settings |
+| --- | --- |
+| <img src="charm-mobile-remote.png" alt="CHaRM mobile remote with app shortcuts and playback controls" width="320"> | <img src="charm-household-settings.png" alt="CHaRM household settings with DVR server and client mapping" width="320"> |
+
 ## Features
 
 CHaRM adds one configurable room per television and one sidebar dashboard for the household. It builds on your **existing Home Assistant device integrations** rather than replacing them.
