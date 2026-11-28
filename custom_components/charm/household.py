@@ -37,6 +37,7 @@ def public_household_settings(data: Mapping[str, Any] | None) -> dict[str, Any]:
     return {
         CONF_INTERFACE_MODE: mode if mode in INTERFACE_MODES else INTERFACE_AUTO,
         "configured": bool(src),
+        "favorites_position": "top" if src.get("favorites_position") == "top" else "bottom",
     }
 
 

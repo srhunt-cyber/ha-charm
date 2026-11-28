@@ -46,6 +46,9 @@ CONTROL_ACTIONS: tuple[tuple[str, str], ...] = (
     ("select", "Select"),
     ("app_netflix", "Netflix"),
     ("app_prime_video", "Prime Video"),
+    ("app_apple_tv", "Apple TV"),
+    ("app_disney", "Disney Plus"),
+    ("app_channels", "Channels"),
 )
 
 def _name_key(name: str) -> str:
@@ -198,3 +201,10 @@ def add_household_voice_channels(intents, favorites, room_ids, reserved=()):
         updated = add_voice_channel(updated, items[0]["name"], items[0]["number"], room_ids)
         updated[-1] = replace(updated[-1], household_channel=items[0]["number"])
     return updated
+
+
+def append_missing_controls(intents, reserved=()):
+    """Upgrade persistent catalogs without changing existing scene identities."""
+    keys = {i.key for i in intents} | {k.removeprefix("charm_voice_") for k in reserved}
+    return list(intents) + [VoiceIntent(key=f"control_{action}", name=f"CHaRM {title}", kind="control", action=action)
+        for action, title in CONTROL_ACTIONS if f"control_{action}" not in keys]

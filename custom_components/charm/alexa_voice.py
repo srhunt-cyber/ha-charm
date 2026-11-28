@@ -276,10 +276,9 @@ class AlexaVoiceRouter:
             await room.async_volume(action)
         elif action == "guide":
             await room.async_guide()
-        elif action in ("app_netflix", "app_prime_video"):
-            await room.async_launch_app(
-                "Netflix" if action == "app_netflix" else "Prime Video"
-            )
+        elif action in ("app_netflix", "app_prime_video", "app_apple_tv", "app_disney", "app_channels"):
+            await room.async_launch_app({"app_netflix": "Netflix", "app_prime_video": "Prime Video",
+                "app_apple_tv": "Apple TV", "app_disney": "Disney+", "app_channels": "Channels"}[action])
         elif action in (
             "play", "pause", "channel_up", "channel_down", "skip_forward",
             "skip_backward", "home", "back", "up", "down", "left", "right",

@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .alexa_catalog import (VoiceIntent, snapshot_intents, serialize_intents,
-    deserialize_intents, add_voice_channel, add_household_voice_channels)
+    deserialize_intents, add_voice_channel, add_household_voice_channels, append_missing_controls)
 from .const import (
     CONF_ALEXA_LIVE_ENABLED, CONF_ALEXA_SCENES, CONF_HOUSEHOLD_FAVORITES, DOMAIN
 )
@@ -136,6 +136,10 @@ class AlexaSceneManager:
         if saved is not None:
             self._intents = deserialize_intents(saved["intents"])
             self.migration_missing = saved.get("migration_missing", [])
+            updated = append_missing_controls(self._intents, self.migration_missing)
+            if updated != self._intents:
+                await self._store.async_save({"intents": serialize_intents(updated), "migration_missing": self.migration_missing})
+                self._intents = updated
             return
         data = self.hass.data[DOMAIN]
         entries = self.hass.config_entries.async_entries(DOMAIN)

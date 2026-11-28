@@ -173,6 +173,7 @@ class CharmRoom:
             "favorites": favorites,
             "default_channel": self.config.get(CONF_DEFAULT_CHANNEL, ""),
             "android_api_configured": bool(self.config.get("channels_ip")),
+            "channels_transport_configured": bool(self.channels_control_ip()),
         }
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -395,8 +396,62 @@ class CharmRoom:
             self.tune_detail = "Playback verification interrupted by remote command"
             self.notify()
 
+    def channels_control_ip(self):
+        """Use the configured local client, or a uniquely mapped DVR client."""
+        from .favorites import normalize_client_ip
+        data = self.hass.data.get("charm", {})
+        settings = data.get("household") or {}
+        activity = data.get("dvr_activity")
+        ip = self.config.get("channels_ip", "")
+        if not ip and activity:
+            identity = activity.mapping(self, settings)
+            if identity not in ("auto", "none") and sum(activity.mapping(r, settings) == identity for r in data.get("rooms", {}).values()) == 1:
+                ip = next((c["ip"] for c in activity.choices(settings) if c["id"] == identity), "")
+        try:
+            return normalize_client_ip(ip) if ip else ""
+        except ValueError:
+            return ""
+
+    async def async_channels_transport(self, key):
+        from .channels import apple_channels_active
+        from .favorites import channels_url
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+        from aiohttp import ClientTimeout
+        ip = self.channels_control_ip()
+        media = self.hass.states.get(self.config[CONF_STREAMER_MEDIA])
+        remote = self.hass.states.get(self.config[CONF_STREAMER_REMOTE])
+        attrs = media.attributes if media else {}
+        foreground = remote.attributes.get("current_activity", "") if remote else ""
+        active = apple_channels_active(attrs)
+        if self.streamer_type != STREAMER_APPLE and foreground:
+            active = foreground in CHANNELS_APP_IDS or foreground == self.config.get("channels_app") or foreground.casefold() in ("channels", "channels beta")
+        if not ip or self.is_on is not True or not active:
+            raise HomeAssistantError("Open Channels on this television and configure its local client IP or DVR mapping.")
+        endpoint = {"seek_backward": "seek_backward", "seek_forward": "seek_forward",
+                    "chapter_backward": "skip_backward", "chapter_forward": "skip_forward",
+                    "record_toggle": "toggle_record"}[key]
+        session = async_get_clientsession(self.hass)
+        url = channels_url(ip)
+        try:
+            if key == "record_toggle":
+                # Never toggle a stale channel or a library recording.
+                async with session.get(url + "/status", timeout=ClientTimeout(total=3), allow_redirects=False) as response:
+                    response.raise_for_status()
+                    status = await response.json(content_type=None)
+                if status.get("status") not in ("playing", "paused") or not (status.get("channel") or {}).get("number"):
+                    raise HomeAssistantError("Recording requires current live television in Channels.")
+            async with session.post(url + "/" + endpoint, timeout=ClientTimeout(total=3), allow_redirects=False) as response:
+                response.raise_for_status()
+        except HomeAssistantError:
+            raise
+        except Exception as error:
+            raise HomeAssistantError(f"Channels {endpoint} failed: {error}") from error
+
     async def async_send_key(self, key: str) -> None:
         await self._interrupt_apple_tune()
+        if key in ("seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle"):
+            await self.async_channels_transport(key)
+            return
         # The media-player toggle is portable across TV types.
         if key == "play_pause":
             await self.call_required(
@@ -640,6 +695,9 @@ class CharmRoom:
         if self.streamer_type == STREAMER_APPLE:
             state = self.hass.states.get(media)
             choices = state.attributes.get("source_list", []) if state else []
+            aliases = {"apple tv": {"apple tv", "apple tv+", "tv"}, "disney+": {"disney+", "disney plus"}, "prime video": {"prime video", "amazon prime video"}, "netflix": {"netflix"}, "channels": {"channels", "channels beta"}}
+            if isinstance(choices, list) and name not in choices:
+                name = next((choice for choice in choices if isinstance(choice, str) and choice.strip().casefold() in aliases.get(name.casefold(), {name.casefold()})), name)
             if not isinstance(choices, list) or name not in choices:
                 raise HomeAssistantError(
                     f"{self.name}: {name!r} is not in the Apple TV source list"

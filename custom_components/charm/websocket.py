@@ -64,6 +64,7 @@ def _editor_payload(data, settings):
         "activity_status": activity.status if activity else "Not configured",
         "client_mapping": settings.get("dvr_client_mapping", {}),
         "automatic_mapping": {r.room_id: activity.mapping(r, {**settings, "dvr_client_mapping": {}}) for r in data["rooms"].values()} if activity else {},
+        "favorites_position": settings.get("favorites_position", "bottom"),
         "host": settings.get("dvr_host", ""),
         "catalog": data["dvr_catalog"].for_host(settings.get("dvr_host", "")),
         "household_favorites": parse_favorites(settings.get("household_favorites", "")),
@@ -194,5 +195,21 @@ async def ws_client_mapping(hass, connection, msg):
         settings["dvr_client_mapping"] = mapping
         data["household"] = settings
         connection.send_result(msg["id"], _editor_payload(data, settings))
+    except Exception as error:
+        connection.send_error(msg["id"], "charm_editor_error", str(error))
+
+
+@websocket_api.websocket_command({"type": "charm/display_preferences", vol.Required("favorites_position"): vol.In(["top", "bottom"])})
+@websocket_api.async_response
+async def ws_display_preferences(hass, connection, msg):
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator access required.")
+        return
+    try:
+        data, entry, settings = _settings(hass)
+        position = msg["favorites_position"]
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "favorites_position": position})
+        data["household"] = {**settings, "favorites_position": position}
+        connection.send_result(msg["id"], _editor_payload(data, data["household"]))
     except Exception as error:
         connection.send_error(msg["id"], "charm_editor_error", str(error))

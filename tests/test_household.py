@@ -85,7 +85,7 @@ def test_household_entry_identity_and_public_ui_settings_only():
         "interface_mode": "nested",
         "household_favorites": "CBS|2.1",
         "alexa_scenes": True,
-    }) == {"interface_mode": "nested", "configured": True}
+    }) == {"interface_mode": "nested", "configured": True, "favorites_position": "bottom"}
     assert model.public_household_settings(None) == {
-        "interface_mode": "auto", "configured": False,
+        "interface_mode": "auto", "configured": False, "favorites_position": "bottom",
     }

@@ -20,7 +20,7 @@ def room(favorites):
 def test_legacy_parity_control_scenes_with_no_rooms():
     entries, conflicts = module.build_voice_catalog({})
     assert conflicts == ()
-    assert len(entries) == 21
+    assert len(entries) == 24
     assert [entry.name for entry in entries[:6]] == [
         "CHaRM TV On", "CHaRM TV Off",
         "CHaRM Volume Up", "CHaRM Volume Down",
@@ -38,11 +38,11 @@ def test_one_global_favorite_per_name_across_rooms_with_distinct_numbers():
     }
     entries, conflicts = module.build_voice_catalog(rooms)
     assert conflicts == ()
-    assert len(entries) == 23
+    assert len(entries) == 26
     nbc = next(entry for entry in entries if entry.name == "CHaRM Watch NBC 5")
     assert nbc.room_channels == (("bar", "5.1"), ("kitchen", "505"))
     assert nbc.action == "tune"
-    assert all(entry.kind == "control" for entry in entries[-21:])
+    assert all(entry.kind == "control" for entry in entries[-24:])
 
 
 def test_stable_identity_when_rooms_reordered_or_favorite_label_case_changes():
@@ -150,3 +150,12 @@ def test_household_favorite_without_any_rooms_creates_stable_scene_for_later():
     assert conflicts == ()
     pbs = next(x for x in scenes if x.name == "CHaRM Watch PBS")
     assert pbs.room_channels == ()
+
+
+def test_upgrade_adds_streaming_controls_without_replacing_old_intents():
+    entries, _ = module.build_voice_catalog({})
+    old = entries[:-3]
+    updated = module.append_missing_controls(old)
+    assert updated[:len(old)] == old
+    assert updated == entries
+    assert module.append_missing_controls(updated) == updated

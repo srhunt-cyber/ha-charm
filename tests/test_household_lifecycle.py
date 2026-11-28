@@ -30,7 +30,12 @@ def _entry_functions():
             level=0,
         ), *funcs], type_ignores=[],
     )
+    class Activity:
+        def __init__(self, hass): self.started = False
+        async def start(self): self.started = True
+        def close(self): self.started = False
     scope = {
+        "DvrActivity": Activity,
         "DOMAIN": "charm",
         "is_household_entry": lambda entry: entry.data.get("entry_type") == "household",
         "HomeAssistantError": ValueError,
