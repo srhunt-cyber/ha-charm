@@ -351,15 +351,14 @@ class CharmHousePanel extends HTMLElement {
     // duplicate power/app/guide requests while a room command is pending.
     const isTune = action === "tune" || action === "watch";
     const count = this._pending.get(room.id) || 0;
-    if (room.type !== "apple_tv" && count > 0 && !isTune &&
-        ["power_on", "power_off", "guide", "channels_home", "launch_app"].includes(action)) return;
+    if (count > 0 && !isTune && action === "power_on") return;
     this._clearKeypadTimer();
     if (action === "tune" && !/^\d{1,6}(\.\d{1,3})?$/.test(String(values.channel || ""))) {
       this._error = "Enter a channel number such as 2.1 or 6073.";
       this._render();
       return;
     }
-    if (!isTune && room.type === "apple_tv" && ["guide","channels_home","launch_app","power_off","send_key"].includes(action)) {
+    if (!isTune && ["guide","channels_home","launch_app","power_off","send_key"].includes(action)) {
       this._tuneSeq.set(room.id, (this._tuneSeq.get(room.id) || 0) + 1);
     }
     const seq = isTune ? (this._tuneSeq.get(room.id) || 0) + 1 : null;
@@ -634,6 +633,16 @@ class CharmHousePanel extends HTMLElement {
     // scrollable list of regular buttons instead.
     const observed = room ? this._roomStatus(room) : null;
     const active = new Set(observed?.power === "ON" && observed.channels && this._roomReadFailureAt === null && this._hass?.connection?.connected !== false ? (room.dvr_streams || []).map(s => String(s.number)) : []);
+    if (!active.size && observed?.power === "ON" && observed.channels && this._roomReadFailureAt === null && this._hass?.connection?.connected !== false) {
+      const sensor = this._tivoPlaybackSensor(room);
+      if (["playing", "paused"].includes(sensor?.state)) {
+        const explicit = String(sensor.attributes?.channel_number ?? "").trim();
+        const label = String(sensor.attributes?.channel ?? "").trim();
+        const matches = [...label.matchAll(/(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)/g)];
+        const number = /^\d+(\.\d+)?$/.test(explicit) ? explicit : matches.length === 1 ? matches[0][1] : "";
+        if (number) active.add(number);
+      }
+    }
     const favoriteButtons = room?.favorites?.map(fav => fav.logo
       ? '<button class="control favorite logo-favorite' + (active.has(String(fav.number)) ? " favorite-active" : "") + '" data-action="tune" data-value="' + this._escape(fav.number) + '"' + (isAndroidNoApi ? " disabled" : "") + '><img src="' + this._escape(fav.logo) + '" alt="" loading="lazy"><span>' + this._escape(fav.name + " · " + fav.number) + '</span></button>'
       : this._button(fav.name + " · " + fav.number, "tune", fav.number, active.has(String(fav.number)) ? "favorite favorite-active" : "favorite", isAndroidNoApi)
@@ -1003,7 +1012,7 @@ class CharmHousePanel extends HTMLElement {
         .advanced-grid { grid-template-columns:minmax(0,1fr); }
         .layout.mode-auto.list-view .sidebar { grid-auto-rows:146px; }
         @media (max-width:780px) {
-          :host { padding:12px; padding-top:calc(12px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))); padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
+          :host { padding:12px; padding-top:12px; padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
           .remote-stage { padding:12px; }
           .layout.mode-single.list-view .room,.layout.mode-nested.list-view .room { height:96px; min-height:96px; }
         }
@@ -1065,7 +1074,7 @@ class CharmHousePanel extends HTMLElement {
               </div>
               <div class="power-grid" role="group" aria-label="TV power controls">
                 ${this._button("ON","power_on","","primary",busy,"mdi:power")}
-                ${this._button("OFF","power_off","","poweroff",busy&&room.type!=="apple_tv","mdi:power")}
+                ${this._button("OFF","power_off","","poweroff",false,"mdi:power")}
               </div>
             </div>
             <div class="compact-status" title="Power quality: ${this._escape(quality)}">
@@ -1107,12 +1116,12 @@ class CharmHousePanel extends HTMLElement {
             </div>
             <div class="utility-grid">
               ${this._button("Mute","mute","","",false,"mdi:volume-mute")}
-              ${this._button("Guide","guide","","",(busy&&room.type!=="apple_tv")||isAndroidNoApi,"mdi:television-guide")}
+              ${this._button("Guide","guide","","",(false)||isAndroidNoApi,"mdi:television-guide")}
             </div>
             <h3 class="section-label">Navigation</h3>
             <div class="navigation" role="group" aria-label="Directional navigation">
               ${keys}
-              ${this._button("Channels Home","channels_home","","dpad-guide",(busy&&room.type!=="apple_tv")||isAndroidNoApi,"mdi:home-outline")}
+              ${this._button("Channels Home","channels_home","","dpad-guide",(false)||isAndroidNoApi,"mdi:home-outline")}
               ${this._button("Watch Live","watch","","dpad-live",isAndroidNoApi||!(room.last_channel||room.default_channel),"mdi:television-play")}
             </div>
 

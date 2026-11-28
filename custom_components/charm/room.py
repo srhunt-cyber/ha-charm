@@ -383,8 +383,6 @@ class CharmRoom:
         )
 
     async def _interrupt_apple_tune(self) -> None:
-        if self.streamer_type != STREAMER_APPLE:
-            return
         task = self._active_tune_task
         if task is None or task is asyncio.current_task() or task.done():
             return

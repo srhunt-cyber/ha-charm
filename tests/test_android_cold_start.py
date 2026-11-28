@@ -92,6 +92,7 @@ def test_cold_retries_after_guide_initializes_while_warm_fails_fast(monkeypatch)
         if cold:
             assert await adapter.android_tune("2.1") == "verified_channel"
             assert count["plays"] == 3
+            assert count["stops"] == 2
             assert count["reads"] >= 3
             assert "cold-start attempt" in room.tune_detail
             assert room.notified > 0
@@ -99,6 +100,7 @@ def test_cold_retries_after_guide_initializes_while_warm_fails_fast(monkeypatch)
             with pytest.raises(RuntimeError, match="warm-tune attempts"):
                 await adapter.android_tune("2.1")
             assert count["plays"] == 2
+            assert count["stops"] == 1
             assert room.notified == 0
 
     asyncio.run(scenario(True))

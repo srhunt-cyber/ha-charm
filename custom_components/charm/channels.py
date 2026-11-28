@@ -310,8 +310,9 @@ class ChannelsClient:
                     if android_is_live(confirm, channel):
                         return "verified_channel"
 
-                await self._api("POST", "stop")
-                await asyncio.sleep(0.7)
+                if attempt > 0:
+                    await self._api("POST", "stop")
+                    await asyncio.sleep(0.7)
                 await self._api("POST", f"play/channel/{quote(channel, safe='')}")
                 stable = 0
                 resumed = False
