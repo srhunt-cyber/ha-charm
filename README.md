@@ -6,7 +6,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm?include_prereleases)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
-**Current public alpha: v0.2.0a35.** Automated checks have passed; compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing.
+**Current main-branch alpha: v0.2.0a36.** Compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing.
 
 One button. One voice command. Any room.
 
@@ -31,7 +31,7 @@ CHaRM is available as a **custom HACS repository**; it is not yet listed in the 
 
 1. Open HACS in Home Assistant. Use the button above or select the three-dot menu → **Custom repositories**.
 2. Add `https://github.com/srhunt-cyber/ha-charm` with category **Integration**.
-3. Find CHaRM and download the [published alpha release](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0a35). Enable prerelease versions if needed.
+3. Find CHaRM and download the [published alpha release](https://github.com/srhunt-cyber/ha-charm/releases). Enable prerelease versions if needed.
 4. Restart Home Assistant Core.
 5. Go to **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first, then add each television as a separate room.
 6. Open CHaRM in the sidebar. Use the **settings gear** to configure the DVR server address, favorites, client mapping and display preferences. Alexa is optional.
@@ -170,6 +170,12 @@ Please report an issue with the CHaRM version, HA version, streamer type, whethe
 MIT licensed. Unofficial community software; not affiliated with Channels DVR/Fancy Bits, Apple, Google, Sony, TiVo or Home Assistant.
 
 
+
+### 0.2.0a36 (alpha)
+
+- Faster Android channel changes with direct tuning first and Stop/Play recovery only on retry.
+- Interruptible tune verification, screensaver recovery, active favorite highlighting, and mobile header improvements.
+- Program titles may be unavailable; universal guide metadata is planned for a later version.
 
 ### 0.2.0a35 (alpha)
 

@@ -89,7 +89,7 @@ def test_10_rooms_concurrent_cannot_register_duplicate_get_route():
         await asyncio.gather(*(register(hass) for _ in range(10)))
 
     asyncio.run(test())
-    assert hass.http.paths == ["/charm_static/charm-panel.js"]
+    assert hass.http.paths == ["/charm_static/charm-panel.js", "/charm_static/charm-dashboard-icon.png"]
     assert panel.calls == ["charm"]
     assert hass.data["charm"]["panel_ready"] is True
 
@@ -107,7 +107,7 @@ def test_partial_sidebar_failure_does_not_reregister_static_route():
         await register(hass)
 
     asyncio.run(test())
-    assert hass.http.paths == ["/charm_static/charm-panel.js"]
+    assert hass.http.paths == ["/charm_static/charm-panel.js", "/charm_static/charm-dashboard-icon.png"]
     assert panel.calls == ["charm", "charm"]
     assert hass.data["charm"]["panel_ready"] is True
 
