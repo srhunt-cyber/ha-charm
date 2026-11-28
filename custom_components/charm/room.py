@@ -608,6 +608,8 @@ class CharmRoom:
             if self.streamer_type != STREAMER_APPLE:
                 return {
                     "netflix": "com.netflix.ninja",
+                    "disney+": "com.disney.disneyplus",
+                    "disney plus": "com.disney.disneyplus",
                     "prime video": "com.amazon.amazonvideo.livingroom",
                     "apple tv": "com.apple.atve.androidtv.appletv",
                 }.get(name.casefold(), name)
@@ -648,7 +650,7 @@ class CharmRoom:
             return
 
         adb_media = self.config.get(CONF_ANDROID_ADB_MEDIA)
-        if name.casefold() in {"channels", "netflix", "prime video", "apple tv"} and adb_media:
+        if name.casefold() in {"channels", "netflix", "prime video", "apple tv", "disney+", "disney plus"} and adb_media:
             self.validate_adb_launcher(adb_media)
             # Optional and explicitly selected per room. This calls HA's
             # Android Debug Bridge integration, NOT the Android TV Remote

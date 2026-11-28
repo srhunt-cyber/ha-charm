@@ -211,7 +211,7 @@ function check(states, room) {
   panel._selected = "family";
   panel._hass = { states: {
     "media_player.family": entity("playing", {
-      source_list: ["Channels", "Netflix", "Prime Video"],
+      source_list: ["Channels", "Netflix", "Prime Video", "Disney+"],
       app_name: "Channels", media_title: "Live game",
     }),
   }};
@@ -249,7 +249,8 @@ function check(states, room) {
   assert.match(panel.shadowRoot.innerHTML, /Open Channels/);
   const appBlock = panel.shadowRoot.innerHTML.split('class="app-tiles"')[1].split("</div>")[0];
   assert.ok(appBlock.indexOf("Open Channels") < appBlock.indexOf("Open Netflix"));
-  assert.equal((appBlock.match(/class="app-logo"/g) || []).length, 3);
+  assert.equal((appBlock.match(/class="app-logo"/g) || []).length, 4);
+  assert.ok(appBlock.includes("Open Disney+"));
   assert.match(appBlock, /data:image\/png;base64,/);
   assert.match(appBlock, /data:image\/svg\+xml,/);
   assert.ok(!panel.shadowRoot.innerHTML.includes("App launch may require"));
