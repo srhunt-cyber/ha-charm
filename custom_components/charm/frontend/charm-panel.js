@@ -340,13 +340,16 @@ class CharmHousePanel extends HTMLElement {
     // duplicate power/app/guide requests while a room command is pending.
     const isTune = action === "tune" || action === "watch";
     const count = this._pending.get(room.id) || 0;
-    if (count > 0 && !isTune &&
+    if (room.type !== "apple_tv" && count > 0 && !isTune &&
         ["power_on", "power_off", "guide", "channels_home", "launch_app"].includes(action)) return;
     this._clearKeypadTimer();
     if (action === "tune" && !/^\d{1,6}(\.\d{1,3})?$/.test(String(values.channel || ""))) {
       this._error = "Enter a channel number such as 2.1 or 6073.";
       this._render();
       return;
+    }
+    if (!isTune && room.type === "apple_tv" && ["guide","channels_home","launch_app","power_off","send_key"].includes(action)) {
+      this._tuneSeq.set(room.id, (this._tuneSeq.get(room.id) || 0) + 1);
     }
     const seq = isTune ? (this._tuneSeq.get(room.id) || 0) + 1 : null;
     if (seq !== null) this._tuneSeq.set(room.id, seq);
@@ -1032,7 +1035,7 @@ class CharmHousePanel extends HTMLElement {
               </div>
               <div class="power-grid" role="group" aria-label="TV power controls">
                 ${this._button("ON","power_on","","primary",busy,"mdi:power")}
-                ${this._button("OFF","power_off","","poweroff",busy,"mdi:power")}
+                ${this._button("OFF","power_off","","poweroff",busy&&room.type!=="apple_tv","mdi:power")}
               </div>
             </div>
             <div class="compact-status" title="Power quality: ${this._escape(quality)}">
@@ -1070,12 +1073,12 @@ class CharmHousePanel extends HTMLElement {
             </div>
             <div class="utility-grid">
               ${this._button("Mute","mute","","",false,"mdi:volume-mute")}
-              ${this._button("Guide","guide","","",busy||isAndroidNoApi,"mdi:television-guide")}
+              ${this._button("Guide","guide","","",(busy&&room.type!=="apple_tv")||isAndroidNoApi,"mdi:television-guide")}
             </div>
             <h3 class="section-label">Navigation</h3>
             <div class="navigation" role="group" aria-label="Directional navigation">
               ${keys}
-              ${this._button("Channels Home","channels_home","","dpad-guide",busy||isAndroidNoApi,"mdi:home-outline")}
+              ${this._button("Channels Home","channels_home","","dpad-guide",(busy&&room.type!=="apple_tv")||isAndroidNoApi,"mdi:home-outline")}
               ${this._button("Watch Live","watch","","dpad-live",isAndroidNoApi||!(room.last_channel||room.default_channel),"mdi:television-play")}
             </div>
 

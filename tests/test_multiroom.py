@@ -882,3 +882,33 @@ def test_cec_wake_disabled_does_not_pulse_tivo_remote():
         d == "remote" and a == "turn_off"
         for d, a, _ in hass.services.calls
     )
+
+
+def test_apple_guide_interrupts_pending_tune(monkeypatch):
+    CharmRoom = _room_type()
+    module = sys.modules[CharmRoom.__module__]
+    events = []
+    class SlowChannels:
+        def __init__(self, room):
+            self.room = room
+        async def tune(self, number):
+            events.append("tune")
+            try:
+                await asyncio.sleep(30)
+            finally:
+                events.append("cancelled")
+        async def guide(self):
+            events.append("guide")
+    monkeypatch.setattr(module, "ChannelsClient", SlowChannels)
+    room = CharmRoom(DummyHass(), "test", "entry", {
+        "name": "Test", "streamer_type": "apple_tv",
+        "streamer_media": "media_player.test", "streamer_remote": "remote.test",
+    })
+    async def run():
+        old = asyncio.create_task(room.async_tune("2.1"))
+        await asyncio.sleep(0.01)
+        await asyncio.wait_for(room.async_guide(), 1)
+        assert old.cancelled()
+    asyncio.run(run())
+    assert events == ["tune", "cancelled", "guide"]
+    assert room.tune_status == "idle"

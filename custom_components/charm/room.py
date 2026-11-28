@@ -297,6 +297,7 @@ class CharmRoom:
         self.notify()
 
     async def async_power_off(self) -> None:
+        await self._interrupt_apple_tune()
         if self.is_integrated:
             await self.call_required(
                 "media_player", "turn_off", self.config[CONF_STREAMER_MEDIA]
@@ -380,7 +381,22 @@ class CharmRoom:
             self.room_id,
         )
 
+    async def _interrupt_apple_tune(self) -> None:
+        if self.streamer_type != STREAMER_APPLE:
+            return
+        task = self._active_tune_task
+        if task is None or task is asyncio.current_task() or task.done():
+            return
+        task.cancel()
+        # Wait only for cancellation cleanup, not the playback guard.
+        await asyncio.gather(task, return_exceptions=True)
+        if self._active_tune_task is None and self.tune_status == "tuning":
+            self.tune_status = "idle"
+            self.tune_detail = "Playback verification interrupted by remote command"
+            self.notify()
+
     async def async_send_key(self, key: str) -> None:
+        await self._interrupt_apple_tune()
         # The media-player toggle is portable across TV types.
         if key == "play_pause":
             await self.call_required(
@@ -558,7 +574,9 @@ class CharmRoom:
         await self.async_tune(channel)
 
     async def async_guide(self) -> None:
-        await self.async_power_on()
+        await self._interrupt_apple_tune()
+        if self.streamer_type != STREAMER_APPLE or self.is_on is not True:
+            await self.async_power_on()
         try:
             await ChannelsClient(self).guide()
         except Exception as err:
@@ -572,6 +590,7 @@ class CharmRoom:
         the Channels client navigation API avoids exiting to the OS launcher
         while the user is recovering from a guide navigation problem.
         """
+        await self._interrupt_apple_tune()
         try:
             await ChannelsClient(self).channels_home()
         except Exception as err:
@@ -607,6 +626,7 @@ class CharmRoom:
 
         Never switch a physical TV to HDMI for its native Android apps.
         """
+        await self._interrupt_apple_tune()
         # An external Android room may already have been powered on by
         # async_tune before the Channels foreground launcher runs. Avoid
         # resending TV/CEC power and HDMI source changes unnecessarily.
