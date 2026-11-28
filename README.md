@@ -1,120 +1,29 @@
-# CHaRM
+# CHaRM — Channels DVR for Home Assistant
 
-**Channels Home Automation Remote Manager** — an independent Home Assistant custom integration for controlling the [Channels DVR](https://getchannels.com/) app on multiple TVs.
+**Channels Home Automation Remote Manager** is an independent Home Assistant custom integration for [Channels DVR](https://getchannels.com/), with a whole-house TV remote, live channel favorites and optional room-aware Alexa voice control for Apple TV and Android TV / Google TV.
 
-**Alpha v0.2.0a25 remote usability build (development branch).** Suitable for supervised testing in a second household. It is not an official Home Assistant or Channels integration, and hardware support varies. Back up your Home Assistant configuration first.
+[![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm?include_prereleases)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
-## a25 remote usability build
+**Current public alpha: v0.2.0a35.** Automated checks have passed; compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing.
 
-Compact room/power header, four app shortcuts in a single row (Channels first), three-column phone favorites, larger Guide action and smaller Channels Home navigation action. Playback uses the existing play/pause toggle service; the icon follows available playback metadata. ADB setup guidance remains in configuration documentation rather than the remote. App shortcuts use compact text branding pending verified logo assets. DVR catalog and collections integration is intentionally deferred to a26.
+One button. One voice command. Any room.
 
-## Combined alpha test build
+## Install with HACS
 
-One button. One voice command. Any room. CHaRM combines one-touch live Channels favorites, a whole-house mobile remote, and optional room-aware Alexa control. Android rooms require a separate Android Debug Bridge integration for reliable one-touch app launching; without it, manually opening Channels may be necessary. Netflix, Prime Video and Apple TV shortcuts launch installed apps on Android. Household → Configure now lets you select the TVs that inherit shared favorites; unselected TVs retain their custom lists. New Alexa scenes still need exposure and routines in Alexa as applicable.
+[![Open your Home Assistant instance and open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=srhunt-cyber&repository=ha-charm&category=integration)
 
-## Uniform television cards and room icons — v0.2.0a21 preview
+CHaRM is available as a **custom HACS repository**; it is not yet listed in the default HACS catalog. If you do not have HACS, follow the [HACS installation instructions](https://www.hacs.xyz/docs/use/download/download/) first.
 
-The Nested/Single room overview grid now uses **146px uniform-height
-tiles**, including its last incomplete row, instead of allowing a
-wrapped two-line room name to make one row taller than the next.
-Long room labels are limited to two display lines, with the full
-name available on hover. The mobile overview keeps smaller, comfortable
-touch rows rather than fixed-height desktop tiles.
+1. Open HACS in Home Assistant. Use the button above or select the three-dot menu → **Custom repositories**.
+2. Add `https://github.com/srhunt-cyber/ha-charm` with category **Integration**.
+3. Find CHaRM and download the [published alpha release](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0a35). Enable prerelease versions if needed.
+4. Restart Home Assistant Core.
+5. Go to **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first, then add each television as a separate room.
+6. Open CHaRM in the sidebar. Use the **settings gear** to configure the DVR server address, favorites, client mapping and display preferences. Alexa is optional.
 
-Each TV tile displays a native Home Assistant MDI icon. Existing rooms
-automatically receive contextual defaults based on their room name
-(kitchen, bedroom, family/living, media/theater, bar, outdoor/walkout,
-office); unknown names receive a television icon. A **Room icon**
-field in the TV's Configure screen uses Home Assistant's native icon
-picker, and overrides the automatic suggestion. Icons are display
-metadata only — they do not change TV control, favorites, power state,
-room ordering or Alexa behavior. Existing TV entries require no edits.
+See the [prerequisites](docs/PREREQUISITES.md) before configuring rooms. Home Assistant 2026.9.1 is a compatibility test target, not a verified minimum. Manual installation without HACS is also possible by copying `custom_components/charm/` into `/config/custom_components/` and restarting Core.
 
-## Clear household setup — v0.2.0a20 preview
-
-Home Assistant renders filled multiline fields with small floating field
-labels. Without prominent grouping, fields like `room_order` and
-`alexa_scenes` can look like technical configuration keys rather than
-human-readable settings.
-
-The CHaRM Household create/edit forms now use Home Assistant's native
-**expanded sections**, with large descriptive section headings and help:
-- **Display and room navigation** — opening view and television order;
-- **Household favorite channels** — one shared editable list;
-- **Alexa voice control** — publish household CHaRM scenes.
-
-These are visual form groups only. HA sends the values nested by section,
-but CHaRM validates and stores the **same flat settings keys** as before.
-Existing Household config entries and TV rooms remain compatible.
-English titles, descriptions and field labels are provided in
-`strings.json` and `translations/en.json`; installing the new Python and
-translation files requires a Home Assistant Core restart. A browser hard
-refresh can help if old translations remain cached.
-
-## Shared CHaRM Household settings — v0.2.0a19 preview
-
-This optional global configuration entry is separate from all television
-entries. When adding CHaRM, choose **Household settings** once, then
-**Add television** for each room. The household form suggests a safe union
-of previously configured room favorites and whether the older TV-based
-Alexa scene publisher was enabled.
-
-Household settings:
-- **Start screen:** Auto (one room opens its remote, several start at the
-  overview on phones), Single (open the selected remote first), or Nested
-  (always open the household overview first).
-- **Shared favorites:** Validated `Name|channel` list, available immediately
-  on TVs that choose **Use household favorites**. Updates do not require
-  copying favorites into every room.
-- **Alexa scene publisher:** One global setting, with stable scene identities.
-  Existing per-room publisher choices become inactive after the household
-  entry takes ownership; each room still assigns Echo voice-event entities
-  and opts in to *live* voice control independently.
-- **Room order:** Optional newline/comma-separated room IDs; unspecified
-  TVs remain alphabetical.
-
-**Migration safety:** Every already-configured TV remains on its existing
-custom favorites list until you explicitly choose inheritance. A custom
-empty favorites list means no presets on that TV. A TV's default live
-channel, device/AVR/ADB/HDMI settings and Echo assignment stay per-room.
-The existing v0.2.0a17 Alpha on `main` remains unchanged pending review.
-
-## Mobile remote redesign — v0.2.0a18 preview
-
-The refreshed CHaRM panel uses a **room-list → controls drill-down** on
-phone-sized screens. The list shows each television's power/app/playback
-status, and tapping one room opens its remote. **All rooms** returns to
-the list. On desktop, the room sidebar and selected remote are visible
-together.
-
-The remote's primary page groups transport in fixed
-**rewind / play / pause / fast-forward** order, then has two fixed columns:
-**Volume Up / Down on the left** and **Channel Up / Down on the right**.
-Mute, Guide, Watch LIVE and Channels Home remain immediately available.
-The D-pad, Android system Home and numeric keypad sit under an expandable
-**Advanced remote**. Android Home is intentionally separate from Channels
-Home. Apple TV shows its installed Netflix/Prime Video apps as featured
-tiles only when those apps appear in Home Assistant's actual Apple TV
-source list; other apps remain available in Browse.
-
-Configuration UX now uses **Channels Stable / Channels Beta** in a
-dropdown with an optional typed package ID. The unrelated generic
-station-name Quick Add picker has been removed from the setup form:
-favorites retain the existing multiline Name|number editor. New shared
-household favorites now provide true inheritance rather than one-time copying.
-
-**Status/verification:** The existing tuning, room power, AVR and
-navigation service actions have not been remapped by the visual redesign.
-Custom Android app-package identifiers are syntactically validated before
-being used in ADB shell commands. The native Sony Bravia app-title option
-remains supported when no ADB launcher is configured. Automated tests
-cover room-list navigation, button placement, status and safe package
-handling. Live handset/hardware acceptance is still required.
-
-This update is staged on `feat/mobile-remote-polish` until accepted;
-the existing v0.2.0a17 Alpha remains on `main`.
-
-## What it does
+## Features
 
 CHaRM adds one configurable room per television and one sidebar dashboard for the household. It builds on your **existing Home Assistant device integrations** rather than replacing them.
 
@@ -124,6 +33,10 @@ CHaRM adds one configurable room per television and one sidebar dashboard for th
 - Show each room's ON/OFF/UNKNOWN state and available app, channel and program information. Long labels scroll inside the room list.
 - Configure validated household favorites once and let TVs inherit them, or keep an independent custom `Name|number` list. Station names and channel numbers come from your Channels lineup.
 - Optionally route Alexa voice events to a room using the configured Alexa Devices entities; disabled until explicitly enabled.
+
+- Browse the DVR channel lineup and station logos, map discovered DVR clients to rooms, and show available live channel and program information, including multiple active streams.
+- Launch installed streaming apps including Channels, Netflix, Prime Video, Apple TV and Disney+ on supported devices.
+- Choose favorites placement and household navigation style. Extended Channels seek, marker skip and recording controls require a reachable compatible client API; hardware verification is ongoing.
 
 No copied remote-dashboard YAML is required.
 
@@ -159,15 +72,6 @@ purposes; Alexa Media Player is **not** a substitute for Alexa Devices'
 `voice_event` entities. Neither Alexa integration is needed if you only
 want the CHaRM dashboard.
 
-## Installation (alpha)
-
-1. In HACS, open the menu and choose **Custom repositories**. Add `https://github.com/srhunt-cyber/ha-charm` as an **Integration** after the repository is public.
-2. Download CHaRM (enable prereleases if needed), then restart Home Assistant Core.
-3. Open **Settings → Devices & services → Add integration → CHaRM**. Configure Household first, including your Channels DVR server address and optional Alexa scene publishing.
-4. Add each television as a separate CHaRM room. Open CHaRM in the sidebar and use the star button to configure household and room favorites.
-
-This is an alpha, not an official HACS default repository. Home Assistant 2026.9.1 compatibility is a test target, not yet a verified minimum. Manual installation is also possible by copying `custom_components/charm/` into `/config/custom_components/` and restarting Core.
-
 ### Setting up a room correctly
 
 1. Choose **where Channels runs**: Apple TV, an external Android/Google TV device, or the smart TV itself.
@@ -176,9 +80,9 @@ This is an alpha, not an official HACS default repository. Home Assistant 2026.9
 4. On Android/Google TV, supply the **IP address of the device running Channels**, *not* the Channels DVR server IP. The local Channels client API uses TCP port `57000`.
 5. For Android / Google TV, configure the separate **Android Debug Bridge (ADB)** integration and choose its launcher entity. ADB launches Channels; the regular Android TV Remote can still handle D-pad navigation.
 6. Configure the **CEC cold-wake workaround only for TVs that cannot be awakened through their HA TV entity** and where a streamer HDMI-CEC pulse is verified to work. This is not tied to LG, Sony or any particular TV brand.
-7. If household settings exist, choose **Use household favorites** or **Use my own favorites**. Enter custom favorites as one `Name|number` pair per line (e.g. `PBS|11.1`). Legacy rooms retain custom favorites until you switch them.
+7. Use the CHaRM sidebar settings gear to select inherited, extended or custom favorites for each room. Legacy rooms retain custom favorites until you switch them.
 
-Channel numbers depend on *your own* Channels DVR lineup. CHaRM does **not** assume or automatically download a standard set of channel numbers.
+Channel numbers depend on *your own* Channels DVR lineup. CHaRM can retrieve your own DVR lineup when a reachable DVR server is configured; it does not assume a standard set of channel numbers.
 
 ## What can be verified
 
@@ -212,6 +116,7 @@ Also available: `charm.watch`, `charm.guide`, `charm.channels_home`, `charm.powe
 - [System architecture and supported device roles](docs/ARCHITECTURE.md)
 - [Optional Android monitoring and recovery bridge](docs/ANDROID_COMPANION.md)
 - [Alexa voice routing and migration](docs/ALEXA_MIGRATION.md)
+- [Historical alpha release notes](docs/ALPHA_HISTORY.md)
 - [Development roadmap](docs/ROADMAP.md)
 - [Historical hardware diagnostics (not setup instructions)](docs/ALPHA_FIELD_NOTES.md)
 
