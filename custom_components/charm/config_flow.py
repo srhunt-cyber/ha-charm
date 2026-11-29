@@ -252,7 +252,7 @@ def _schema(
     for group, keys in ROOM_FORM_SECTIONS.items():
         members = {key: value for key, value in fields.items() if key.schema in keys}
         if members:
-            grouped[vol.Required(group)] = section(vol.Schema(members), {"collapsed": False})
+            grouped[vol.Required(group)] = section(vol.Schema(members), {"collapsed": group in ("android_control", "room_voice", "channels_client", "room_favorites")})
     return vol.Schema(grouped)
 
 
@@ -267,7 +267,7 @@ HOUSEHOLD_FORM_SECTIONS = {
     "display_preferences": (CONF_INTERFACE_MODE, CONF_ROOM_ORDER),
     "dvr_connection": ("dvr_host",),
     "shared_favorites": (CONF_HOUSEHOLD_FAVORITES, "inherit_rooms"),
-    "voice_control": (CONF_ALEXA_SCENES,),
+    "voice_control": (CONF_ALEXA_SCENES, "alexa_routing_mode", "alexa_direct_room"),
 }
 
 
@@ -346,6 +346,8 @@ def _schema_household(
                         "suggested_value": current.get(CONF_ALEXA_SCENES, False)
                     },
                 ): bool,
+                vol.Optional("alexa_routing_mode", description={"suggested_value": current.get("alexa_routing_mode", "room_aware")}): selector.SelectSelector(selector.SelectSelectorConfig(options=[{"value":"room_aware","label":"Room-aware (Alexa Devices required)"},{"value":"direct","label":"Direct TV control (no voice-event entity required)"}], mode=selector.SelectSelectorMode.DROPDOWN)),
+                vol.Optional("alexa_direct_room", description={"suggested_value": current.get("alexa_direct_room", "auto")}): selector.SelectSelector(selector.SelectSelectorConfig(options=[{"value":"auto","label":"Automatically use the only configured TV"}]+room_choices, mode=selector.SelectSelectorMode.DROPDOWN)),
             }),
             {"collapsed": False},
         ),
@@ -356,6 +358,8 @@ def _validate_household(data: dict[str, Any]) -> dict[str, str]:
     try:
         if data.get(CONF_INTERFACE_MODE, INTERFACE_AUTO) not in INTERFACE_MODES:
             return {"base": "invalid_interface_mode"}
+        if data.get("alexa_routing_mode", "room_aware") not in ("room_aware", "direct"):
+            return {"base": "invalid_household"}
         parse_favorites(data.get(CONF_HOUSEHOLD_FAVORITES, ""))
         # The room-order field is a list of room slug IDs. Unknown rooms
         # are harmless, because they may be added later.
@@ -745,6 +749,8 @@ class CharmHouseholdOptionsFlow(config_entries.OptionsFlowWithReload):
                     CONF_ROOM_ORDER: persisted.get(CONF_ROOM_ORDER, ""),
                     CONF_ALEXA_SCENES: persisted.get(CONF_ALEXA_SCENES, False),
                     "dvr_host": persisted.get("dvr_host", ""),
+                    "alexa_routing_mode": persisted.get("alexa_routing_mode", existing.get("alexa_routing_mode", "room_aware")),
+                    "alexa_direct_room": persisted.get("alexa_direct_room", existing.get("alexa_direct_room", "auto")),
                 })
             return self.async_show_form(
                 step_id="init", data_schema=_schema_household(user_input, rooms), errors=errors,
