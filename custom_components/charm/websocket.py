@@ -65,10 +65,15 @@ def _editor_payload(data, settings):
         "client_mapping": settings.get("dvr_client_mapping", {}),
         "automatic_mapping": {r.room_id: activity.mapping(r, {**settings, "dvr_client_mapping": {}}) for r in data["rooms"].values()} if activity else {},
         "favorites_position": settings.get("favorites_position", "bottom"),
+        "interface_mode": settings.get("interface_mode", "auto"),
+        "room_order": settings.get("room_order", ""),
+        "alexa_scenes": bool(settings.get("alexa_scenes", False)),
+        "alexa_routing_mode": settings.get("alexa_routing_mode", "room_aware"),
+        "alexa_direct_room": settings.get("alexa_direct_room", "auto"),
         "host": settings.get("dvr_host", ""),
         "catalog": data["dvr_catalog"].for_host(settings.get("dvr_host", "")),
         "household_favorites": parse_favorites(settings.get("household_favorites", "")),
-        "rooms": [{"id": r.room_id, "name": r.name,
+        "rooms": [{"id": r.room_id, "name": r.name, "entry_id": r.entry_id,
                    "mode": r.config.get("favorites_mode", "custom"),
                    "favorites": parse_favorites(r.config.get("favorites", ""))}
                   for r in data["rooms"].values()],
@@ -212,4 +217,42 @@ async def ws_display_preferences(hass, connection, msg):
         data["household"] = {**settings, "favorites_position": position}
         connection.send_result(msg["id"], _editor_payload(data, data["household"]))
     except Exception as error:
+        connection.send_error(msg["id"], "charm_editor_error", str(error))
+
+
+@websocket_api.websocket_command({
+    "type": "charm/household_preferences",
+    vol.Optional("interface_mode"): vol.In(["auto", "single", "nested"]),
+    vol.Optional("room_order"): str,
+    vol.Optional("alexa_scenes"): bool,
+    vol.Optional("alexa_routing_mode"): vol.In(["room_aware", "direct"]),
+    vol.Optional("alexa_direct_room"): str,
+})
+@websocket_api.async_response
+async def ws_household_preferences(hass, connection, msg):
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator access required.")
+        return
+    try:
+        data, entry, settings = _settings(hass)
+        changes = {key: msg[key] for key in ("interface_mode", "room_order", "alexa_scenes",
+                   "alexa_routing_mode", "alexa_direct_room") if key in msg}
+        if "alexa_direct_room" in changes and changes["alexa_direct_room"] not in (
+            {"auto"} | {r.entry_id for r in data["rooms"].values()}
+        ):
+            raise ValueError("Select a configured television or automatic single-TV routing.")
+        reload_needed = "alexa_scenes" in changes and changes["alexa_scenes"] != settings.get("alexa_scenes", False)
+        hass.config_entries.async_update_entry(entry, options={**entry.options, **changes})
+        data["household"] = {**settings, **changes}
+        if reload_needed:
+            if not await hass.config_entries.async_reload(entry.entry_id):
+                raise ValueError("Household reload failed; check Home Assistant logs.")
+            data, entry, settings = _settings(hass)
+        else:
+            settings = data["household"]
+        for room in data["rooms"].values():
+            room.notify()
+        connection.send_result(msg["id"], _editor_payload(data, settings))
+    except Exception as error:
+        _LOGGER.exception("CHaRM household preferences failed")
         connection.send_error(msg["id"], "charm_editor_error", str(error))
