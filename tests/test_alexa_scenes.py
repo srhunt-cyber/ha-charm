@@ -428,3 +428,37 @@ def test_household_voice_before_first_room():
     assert len(intents) == 1
     assert intents[0].household_channel == "9068"
     assert scene.deserialize_intents(scene.serialize_intents(intents)) == intents
+
+
+def test_direct_scene_routes_without_echo_and_fails_closed_when_ambiguous():
+    scene = _load_scene()
+    import time
+    room = _room()
+    room.entry_id = "entry1"
+    calls = []
+    async def tune(number):
+        calls.append(number)
+    room.async_tune = tune
+    hass = DummyHass({"family": room})
+    household = {"entry_type": "household", "alexa_scenes": True,
+                 "alexa_routing_mode": "direct", "alexa_direct_room": "auto"}
+    hass.data["charm"]["household"] = household
+    intent = scene.VoiceIntent("test", "CBS", "favorite", "tune", (("family", "2.1"),))
+    entity = scene.CharmAlexaScene(intent)
+    entity.hass = hass
+    router = scene.AlexaVoiceRouter(hass)
+    hass.data["charm"]["alexa_voice_router"] = router
+    async def run():
+        await entity.async_activate()
+        await asyncio.gather(*hass.tasks)
+        assert calls == ["2.1"]
+        hass.data["charm"]["rooms"]["second"] = _room()
+        await router.async_route(intent, time.time())
+        assert calls == ["2.1"]
+        household["alexa_direct_room"] = "entry1"
+        await router.async_route(intent, time.time())
+        assert calls == ["2.1", "2.1"]
+        household["alexa_scenes"] = False
+        await router.async_route(intent, time.time())
+        assert calls == ["2.1", "2.1"]
+    asyncio.run(run())
