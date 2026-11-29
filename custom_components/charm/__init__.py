@@ -46,7 +46,7 @@ from .keymaps import KEYS
 from .room import CharmRoom
 
 PANEL_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
-from .websocket import ws_rooms, ws_editor, ws_save_favorites, ws_voice_channel, ws_client_mapping, ws_display_preferences
+from .websocket import ws_rooms, ws_editor, ws_save_favorites, ws_voice_channel, ws_client_mapping, ws_display_preferences, ws_household_preferences
 from .dvr_catalog import DvrCatalog
 from .dvr_activity import DvrActivity
 
@@ -94,6 +94,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     websocket_api.async_register_command(hass, ws_voice_channel)
     websocket_api.async_register_command(hass, ws_client_mapping)
     websocket_api.async_register_command(hass, ws_display_preferences)
+    websocket_api.async_register_command(hass, ws_household_preferences)
     data["dvr_catalog"] = DvrCatalog(hass)
     await data["dvr_catalog"].async_load()
 
