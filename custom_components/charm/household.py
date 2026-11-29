@@ -27,6 +27,7 @@ def household_defaults() -> dict[str, Any]:
         CONF_HOUSEHOLD_FAVORITES: "",
         CONF_ROOM_ORDER: "",
         "alexa_scenes": False,
+        "favorites_position": "top",
     }
 
 

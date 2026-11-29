@@ -53,7 +53,7 @@ class CharmAlexaScene(Scene):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
             "charm_voice_phase": (
-                "pilot_live" if self.hass is not None and any(
+                "direct_live" if self.hass is not None and (self.hass.data[DOMAIN].get("household") or {}).get("alexa_routing_mode") == "direct" else "pilot_live" if self.hass is not None and any(
                     room.config.get(CONF_ALEXA_LIVE_ENABLED, False)
                     for room in self.hass.data[DOMAIN]["rooms"].values()
                 ) else "observe_only"
@@ -78,7 +78,9 @@ class CharmAlexaScene(Scene):
         """
         intent = self.intent
         rooms = self.hass.data[DOMAIN]["rooms"]
-        enabled = any(
+        household = self.hass.data[DOMAIN].get("household") or {}
+        direct = household.get("alexa_routing_mode") == "direct" and household.get("alexa_scenes", False)
+        enabled = direct or any(
             room.config.get("alexa_live_enabled", False)
             for room in rooms.values()
         )
@@ -90,7 +92,7 @@ class CharmAlexaScene(Scene):
                 "kind": intent.kind,
                 "action": intent.action,
                 "room_channels": dict(intent.room_channels),
-                "routing": "queued_for_attribution" if enabled else "observe_only",
+                "routing": "direct" if direct else ("queued_for_attribution" if enabled else "observe_only"),
             },
         )
         if not enabled:
