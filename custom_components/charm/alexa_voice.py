@@ -180,6 +180,33 @@ class AlexaVoiceRouter:
         A late or concurrent voice request fails closed. The legacy router
         and legacy Alexa scenes/scripts are never invoked.
         """
+        household = self.hass.data[DOMAIN].get("household") or {}
+        if household.get("alexa_routing_mode") == "direct":
+            if not household.get("alexa_scenes"):
+                self._result("observe_only", intent)
+                return
+            rooms = self.hass.data[DOMAIN]["rooms"]
+            target = household.get("alexa_direct_room", "auto")
+            matches = [(rid, room) for rid, room in rooms.items()
+                       if target == "auto" or getattr(room, "entry_id", None) == target]
+            if len(matches) != 1:
+                self._result("direct_target_missing_or_ambiguous", intent)
+                return
+            room_id, room = matches[0]
+            if time.time() - requested >= DEADLINE:
+                self._result("stale_queue", intent)
+                return
+            if (intent.kind == "favorite" and room_id not in dict(intent.room_channels)
+                    and not getattr(intent, "household_channel", None)):
+                self._result("favorite_not_in_room", intent, room=room_id)
+                return
+            try:
+                await self._dispatch(room, room_id, intent)
+            except Exception as exc:
+                self._result("command_failed", intent, room=room_id, error=str(exc))
+            else:
+                self._result("routed", intent, room=room_id, routing="direct")
+            return
         if self._pending >= MAX_QUEUED:
             self._result("queue_full", intent)
             return
