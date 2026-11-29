@@ -119,6 +119,7 @@ def _schema(
     defaults: dict[str, Any] | None = None, *, show_name: bool = True,
     favorite_choices: list[str] | None = None,
     household_configured: bool = False, new_room: bool = False,
+    hass: Any = None,
 ) -> vol.Schema:
     values = _flatten_room_form(defaults or {})
     fields: dict[Any, Any] = {}
@@ -221,7 +222,16 @@ def _schema(
         )),
         0,
     )
-    optional(CONF_TV_SOURCE, selector.TextSelector())
+    tv_state = hass.states.get(values.get(CONF_TV_ENTITY, "")) if hass is not None and values.get(CONF_TV_ENTITY) else None
+    sources = tv_state.attributes.get("source_list", []) if tv_state is not None else []
+    sources = [item for item in sources if isinstance(item, str) and item] if isinstance(sources, (list, tuple)) else []
+    if sources:
+        optional(CONF_TV_SOURCE, selector.SelectSelector(selector.SelectSelectorConfig(
+            options=list(dict.fromkeys(sources)), mode=selector.SelectSelectorMode.DROPDOWN,
+            custom_value=True,
+        )))
+    else:
+        optional(CONF_TV_SOURCE, selector.TextSelector())
     optional(CONF_CHANNELS_IP, selector.TextSelector())
     # Standard and beta are the common choices. Keep free-text enabled
     # for an explicitly installed/custom Channels package. Existing saved
@@ -589,6 +599,7 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 defaults,
                 favorite_choices=_favorite_choices(self._async_current_entries()),
                 household_configured=household_active,
+                hass=self.hass,
                 new_room=True,
             ),
             errors=errors,
@@ -679,6 +690,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                             self.hass.config_entries.async_entries(DOMAIN)
                         ),
                         household_configured=household_active,
+                hass=self.hass,
                     ),
                     errors=errors,
                 )
@@ -706,6 +718,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
                     self.hass.config_entries.async_entries(DOMAIN)
                 ),
                 household_configured=household_active,
+                hass=self.hass,
             ),
         )
 
