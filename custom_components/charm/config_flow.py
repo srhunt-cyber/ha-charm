@@ -473,8 +473,12 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # Keep legacy callers submitting room data to "user" compatible.
         if user_input is not None:
             return await self.async_step_room(user_input)
+        if not self._async_current_entries():
+            return await self.async_step_household()
+        if _household_entry(self._async_current_entries()) is not None:
+            return await self.async_step_room()
         return self.async_show_menu(
-            step_id="user", menu_options=["room", "household"]
+            step_id="user", menu_options=["household", "room"]
         )
 
     async def async_step_household(
@@ -484,6 +488,8 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if _household_entry(entries) is not None:
             return self.async_abort(reason="household_already_configured")
         defaults = household_defaults()
+        if entries:
+            defaults["favorites_position"] = "bottom"
         defaults[CONF_HOUSEHOLD_FAVORITES] = _inherited_favorites(entries)
         defaults[CONF_ALEXA_SCENES] = any(
             {**entry.data, **entry.options}.get(CONF_ALEXA_SCENES, False)
