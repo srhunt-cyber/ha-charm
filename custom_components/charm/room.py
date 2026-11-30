@@ -730,6 +730,8 @@ class CharmRoom:
                 }.get(name.casefold(), name)
             return name
         configured = str(self.config.get("channels_app", "") or "").strip()
+        if self.config.get(CONF_ANDROID_ADB_MEDIA) and configured.casefold() in ("", "channels", "channels beta"):
+            return "com.getchannels.dvr.app.beta" if configured.casefold() == "channels beta" else "com.getchannels.dvr.app"
         if configured:
             return configured
         return (
