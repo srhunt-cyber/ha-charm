@@ -9,6 +9,7 @@ from .favorites import parse_favorites, normalize_tuning_id, voice_label
 from .alexa_catalog import serialize_intents
 from .dvr_catalog import server_url
 from .directv import catalog_for_settings, import_catalog, normalize_callsign
+from .xfinity import catalog_for_settings as xfinity_catalog, import_catalog as import_xfinity, tuning_id as xfinity_id
 import json
 from .household import is_household_entry
 
@@ -63,6 +64,7 @@ def _editor_payload(data, settings):
     activity = data.get("dvr_activity")
     catalog = data["dvr_catalog"].for_host(settings.get("dvr_host", ""))
     directv = catalog_for_settings(settings, catalog.get("channels", []))
+    xfinity = xfinity_catalog(settings, catalog.get("channels", []))
     return {
         "clients": activity.choices(settings) if activity else [],
         "activity_status": activity.status if activity else "Not configured",
@@ -75,9 +77,11 @@ def _editor_payload(data, settings):
         "alexa_routing_mode": settings.get("alexa_routing_mode", "room_aware"),
         "alexa_direct_room": settings.get("alexa_direct_room", "auto"),
         "host": settings.get("dvr_host", ""),
-        "catalog": {**catalog, "channels": [*catalog.get("channels", []), *directv]},
+        "catalog": {**catalog, "channels": [*catalog.get("channels", []), *directv, *xfinity]},
         "directv_enabled": bool(settings.get("directv_enabled")),
         "directv_count": len(directv),
+        "xfinity_enabled": bool(settings.get("xfinity_enabled")),
+        "xfinity_count": len(xfinity),
         "household_favorites": parse_favorites(settings.get("household_favorites", "")),
         "rooms": [{"id": r.room_id, "name": r.name, "entry_id": r.entry_id,
                    "mode": r.config.get("favorites_mode", "custom"),
@@ -97,6 +101,8 @@ def _editor_payload(data, settings):
     vol.Optional("directv_enabled"): bool,
     vol.Optional("directv_json"): str,
     vol.Optional("directv_local"): dict,
+    vol.Optional("xfinity_enabled"): bool,
+    vol.Optional("xfinity_json"): str,
 })
 @websocket_api.async_response
 async def ws_editor(hass, connection, msg):
@@ -106,6 +112,17 @@ async def ws_editor(hass, connection, msg):
     try:
         data, entry, settings = _settings(hass)
         updates = {}
+        if "xfinity_enabled" in msg:
+            updates["xfinity_enabled"] = msg["xfinity_enabled"]
+        if "xfinity_json" in msg:
+            if len(msg["xfinity_json"]) > 10000000:
+                raise ValueError("Xfinity catalog too large")
+            imported = import_xfinity(json.loads(msg["xfinity_json"]))
+            if not imported:
+                raise ValueError("No entitled Xfinity channels found")
+            rows = {xfinity_id(item): item for item in settings.get("xfinity_catalog", [])}
+            rows.update({xfinity_id(item): item for item in imported})
+            updates["xfinity_catalog"] = list(rows.values())
         if "directv_enabled" in msg:
             updates["directv_enabled"] = msg["directv_enabled"]
         if "directv_json" in msg:
@@ -187,7 +204,7 @@ async def ws_save_favorites(hass, connection, msg):
             room.config.update({"favorites": text, "favorites_mode": mode})
             manager = data.get("alexa_scene_manager")
             if manager and msg.get("auto_voice", True):
-                await manager.async_add_household_favorites([item for item in parse_favorites(text) if item["number"].startswith("directv:")])
+                await manager.async_add_household_favorites([item for item in parse_favorites(text) if item["number"].startswith(("directv:", "xfinity:"))])
         for room in data["rooms"].values():
             room.notify()
         connection.send_result(msg["id"], _editor_payload(data, settings))

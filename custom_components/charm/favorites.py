@@ -24,12 +24,18 @@ def normalize_tuning_id(value: str | int) -> str:
     if value.startswith("directv:"):
         from .directv import normalize_callsign
         return "directv:" + normalize_callsign(value[8:])
+    if value.startswith("xfinity:"):
+        from .xfinity import normalize_tuning_id as normalize_xfinity
+        return normalize_xfinity(value)
     return normalize_channel(value)
 
 
 def voice_label(item: dict[str, str]) -> str:
     name = item["name"]
-    return name + " DIRECTV" if item["number"].startswith("directv:") and not name.upper().endswith(" DIRECTV") else name
+    for prefix, label in (("directv:", "DIRECTV"), ("xfinity:", "Xfinity")):
+        if item["number"].startswith(prefix) and not name.casefold().endswith(" " + label.casefold()):
+            return name + " " + label
+    return name
 
 
 def parse_favorites(content: str) -> list[dict[str, str]]:

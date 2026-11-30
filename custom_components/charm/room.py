@@ -43,6 +43,7 @@ from .const import (
 )
 from .favorites import normalize_channel, parse_favorites
 from .directv import catalog_for_settings, directv_adb_command, directv_url, normalize_callsign
+from .xfinity import catalog_for_settings as xfinity_catalog, normalize_tuning_id as normalize_xfinity, xfinity_adb_command, xfinity_url
 from .household import effective_favorites, room_favorites_mode
 from .keymaps import translate
 from .power import observed_power, power_quality, resolved_power
@@ -109,8 +110,10 @@ class CharmRoom:
         # Existing rooms default to custom so their old lists remain unchanged.
         household = self.hass.data.get("charm", {}).get("household")
         favorites = effective_favorites(self.config, household)
-        if not (household or {}).get("directv_enabled") or (self.streamer_type != STREAMER_APPLE and not self.config.get(CONF_ANDROID_ADB_MEDIA)):
-            return [fav for fav in favorites if not fav["number"].startswith("directv:")]
+        native = self.streamer_type == STREAMER_APPLE or bool(self.config.get(CONF_ANDROID_ADB_MEDIA))
+        for provider in ("directv", "xfinity"):
+            if not native or not (household or {}).get(provider + "_enabled"):
+                favorites = [fav for fav in favorites if not fav["number"].startswith(provider + ":")]
         return favorites
 
     @property
@@ -141,7 +144,8 @@ class CharmRoom:
         host = (data.get("household") or {}).get("dvr_host", "")
         channels = (catalog.for_host(host).get("channels", []) if catalog else [])
         directv = catalog_for_settings(data.get("household") or {}, channels)
-        logos = {item["number"]: item["logo"] for item in [*channels, *directv] if item.get("logo")}
+        xfinity = xfinity_catalog(data.get("household") or {}, channels)
+        logos = {item["number"]: item["logo"] for item in [*channels, *directv, *xfinity] if item.get("logo")}
         favorites = [{**fav, **({"logo": logos[fav["number"]]} if fav["number"] in logos else {})}
                      for fav in self.favorites]
         return {
@@ -158,6 +162,7 @@ class CharmRoom:
             "channels_app_package": str(self.config.get("channels_app", "") or ""),
             "favorites_mode": room_favorites_mode(self.config),
             "directv_enabled": bool((data.get("household") or {}).get("directv_enabled")),
+            "xfinity_enabled": bool((data.get("household") or {}).get("xfinity_enabled")),
             # The panel may read a configured ADB *media_player* as a second
             # metadata source. An ADB remote has no media metadata and is
             # intentionally ignored by the UI. No additional polling or
@@ -545,6 +550,9 @@ class CharmRoom:
         if str(channel).startswith("directv:"):
             await self.async_tune_directv(str(channel)[8:])
             return
+        if str(channel).startswith("xfinity:"):
+            await self.async_tune_xfinity(str(channel))
+            return
         number = normalize_channel(channel)
         current = asyncio.current_task()
         previous = self._active_tune_task
@@ -676,6 +684,63 @@ class CharmRoom:
             if self._active_tune_task is current:
                 self._active_tune_task = None
 
+    async def async_tune_xfinity(self, channel: str) -> None:
+        """Dispatch a native Xfinity tune using the shared room tune lock."""
+        if not (self.hass.data.get("charm", {}).get("household") or {}).get("xfinity_enabled"):
+            raise HomeAssistantError("Enable Xfinity in CHaRM Household settings first")
+        key = normalize_xfinity(channel)
+        settings = self.hass.data.get("charm", {}).get("household") or {}
+        row = next((item for item in xfinity_catalog(settings) if item["number"] == key), None)
+        if row is None:
+            raise HomeAssistantError("Xfinity channel not in catalog; import your lineup")
+        call = row["callsign"]
+        current = asyncio.current_task()
+        previous = self._active_tune_task
+        if previous is not None and previous is not current and not previous.done():
+            previous.cancel()
+        self._active_tune_task = current
+        try:
+            async with self._tune_lock:
+                if self._active_tune_task is not current:
+                    return
+                self.tune_status = "tuning"
+                self.tune_detail = f"Requesting Xfinity {call}"
+                self.notify()
+                try:
+                    if self.is_on is not True:
+                        await self.async_power_on()
+                        delay = float(self.config.get(CONF_HDMI_SETTLE_SECONDS, 0))
+                        if delay > 0:
+                            await asyncio.sleep(delay)
+                    if self.streamer_type == STREAMER_APPLE:
+                        await self.call_required(
+                            "media_player", "play_media", self.config[CONF_STREAMER_MEDIA],
+                            media_content_type="url", media_content_id=xfinity_url(row, apple=True),
+                        )
+                    else:
+                        adb = self.config.get(CONF_ANDROID_ADB_MEDIA)
+                        if not adb:
+                            raise HomeAssistantError("Xfinity requires an Android ADB entity")
+                        self.validate_adb_launcher(adb)
+                        command = xfinity_adb_command(row)
+                        if adb.startswith("remote."):
+                            await self.call_required("remote", "send_command", adb, command=command)
+                        elif adb.startswith("media_player."):
+                            await self.call_required("androidtv", "adb_command", adb, command=command)
+                        else:
+                            raise HomeAssistantError("Invalid ADB entity")
+                except Exception as err:
+                    self.tune_status = "error"
+                    self.tune_detail = str(err)
+                    self.notify()
+                    raise
+                self.tune_status = "requested"
+                self.tune_detail = f"Xfinity {call} requested; playback not verified"
+                self.notify()
+        finally:
+            if self._active_tune_task is current:
+                self._active_tune_task = None
+
     async def async_watch(self) -> None:
         """One-button live TV: prefer current room's last live tune, then default."""
         channel = self.last_channel or str(
@@ -727,6 +792,8 @@ class CharmRoom:
                     "prime video": "com.amazon.amazonvideo.livingroom",
                     "apple tv": "com.apple.atve.androidtv.appletv",
                     "directv": "com.att.tv",
+                    "xfinity": "com.xfinity.cloudtvr.tenfoot",
+                    "xfinity stream": "com.xfinity.cloudtvr.tenfoot",
                 }.get(name.casefold(), name)
             return name
         configured = str(self.config.get("channels_app", "") or "").strip()
@@ -757,7 +824,7 @@ class CharmRoom:
         if self.streamer_type == STREAMER_APPLE:
             state = self.hass.states.get(media)
             choices = state.attributes.get("source_list", []) if state else []
-            aliases = {"apple tv": {"apple tv", "apple tv+", "tv"}, "disney+": {"disney+", "disney plus"}, "prime video": {"prime video", "amazon prime video"}, "netflix": {"netflix"}, "channels": {"channels", "channels beta"}, "directv": {"directv", "directv stream"}}
+            aliases = {"apple tv": {"apple tv", "apple tv+", "tv"}, "disney+": {"disney+", "disney plus"}, "prime video": {"prime video", "amazon prime video"}, "netflix": {"netflix"}, "channels": {"channels", "channels beta"}, "directv": {"directv", "directv stream"}, "xfinity": {"stream", "xfinity", "xfinity stream"}, "xfinity stream": {"stream", "xfinity", "xfinity stream"}}
             if isinstance(choices, list) and name not in choices:
                 name = next((choice for choice in choices if isinstance(choice, str) and choice.strip().casefold() in aliases.get(name.casefold(), {name.casefold()})), name)
             if not isinstance(choices, list) or name not in choices:
@@ -770,6 +837,16 @@ class CharmRoom:
             return
 
         adb_media = self.config.get(CONF_ANDROID_ADB_MEDIA)
+        if name.casefold() in {"xfinity", "xfinity stream"} and adb_media:
+            self.validate_adb_launcher(adb_media)
+            command = "am start -W -n com.xfinity.cloudtvr.tenfoot/com.xfinity.common.view.LaunchActivity"
+            if adb_media.startswith("remote."):
+                await self.call_required("remote", "send_command", adb_media, command=command)
+            elif adb_media.startswith("media_player."):
+                await self.call_required("androidtv", "adb_command", adb_media, command=command)
+            else:
+                raise HomeAssistantError("Invalid ADB entity")
+            return
         if name.casefold() in {"channels", "netflix", "prime video", "apple tv", "disney+", "disney plus", "directv"} and adb_media:
             self.validate_adb_launcher(adb_media)
             # Optional and explicitly selected per room. This calls HA's

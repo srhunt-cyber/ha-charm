@@ -13,7 +13,10 @@ from collections.abc import Mapping
 
 def voice_label(item: dict[str, str]) -> str:
     name = item["name"]
-    return name + " DIRECTV" if item["number"].startswith("directv:") and not name.upper().endswith(" DIRECTV") else name
+    for prefix, label in (("directv:", "DIRECTV"), ("xfinity:", "Xfinity")):
+        if item["number"].startswith(prefix) and not name.casefold().endswith(" " + label.casefold()):
+            return name + " " + label
+    return name
 
 
 @dataclass(frozen=True)
