@@ -42,7 +42,7 @@ from .const import (
     STREAMER_ANDROID,
 )
 from .favorites import normalize_channel, parse_favorites
-from .directv import directv_adb_command, directv_url, normalize_callsign
+from .directv import catalog_for_settings, directv_adb_command, directv_url, normalize_callsign
 from .household import effective_favorites, room_favorites_mode
 from .keymaps import translate
 from .power import observed_power, power_quality, resolved_power
@@ -137,7 +137,8 @@ class CharmRoom:
         catalog = data.get("dvr_catalog")
         host = (data.get("household") or {}).get("dvr_host", "")
         channels = (catalog.for_host(host).get("channels", []) if catalog else [])
-        logos = {item["number"]: item["logo"] for item in channels if item.get("logo")}
+        directv = catalog_for_settings(data.get("household") or {}, channels)
+        logos = {item["number"]: item["logo"] for item in [*channels, *directv] if item.get("logo")}
         favorites = [{**fav, **({"logo": logos[fav["number"]]} if fav["number"] in logos else {})}
                      for fav in self.favorites]
         return {
@@ -621,6 +622,8 @@ class CharmRoom:
 
     async def async_tune_directv(self, callsign: str) -> None:
         """Dispatch a native DIRECTV tune using the shared room tune lock."""
+        if not (self.hass.data.get("charm", {}).get("household") or {}).get("directv_enabled"):
+            raise HomeAssistantError("Enable DIRECTV in CHaRM Household settings first")
         call = normalize_callsign(callsign)
         current = asyncio.current_task()
         previous = self._active_tune_task
@@ -719,6 +722,7 @@ class CharmRoom:
                     "disney plus": "com.disney.disneyplus",
                     "prime video": "com.amazon.amazonvideo.livingroom",
                     "apple tv": "com.apple.atve.androidtv.appletv",
+                    "directv": "com.att.tv",
                 }.get(name.casefold(), name)
             return name
         configured = str(self.config.get("channels_app", "") or "").strip()
@@ -747,7 +751,7 @@ class CharmRoom:
         if self.streamer_type == STREAMER_APPLE:
             state = self.hass.states.get(media)
             choices = state.attributes.get("source_list", []) if state else []
-            aliases = {"apple tv": {"apple tv", "apple tv+", "tv"}, "disney+": {"disney+", "disney plus"}, "prime video": {"prime video", "amazon prime video"}, "netflix": {"netflix"}, "channels": {"channels", "channels beta"}}
+            aliases = {"apple tv": {"apple tv", "apple tv+", "tv"}, "disney+": {"disney+", "disney plus"}, "prime video": {"prime video", "amazon prime video"}, "netflix": {"netflix"}, "channels": {"channels", "channels beta"}, "directv": {"directv", "directv stream"}}
             if isinstance(choices, list) and name not in choices:
                 name = next((choice for choice in choices if isinstance(choice, str) and choice.strip().casefold() in aliases.get(name.casefold(), {name.casefold()})), name)
             if not isinstance(choices, list) or name not in choices:
@@ -760,7 +764,7 @@ class CharmRoom:
             return
 
         adb_media = self.config.get(CONF_ANDROID_ADB_MEDIA)
-        if name.casefold() in {"channels", "netflix", "prime video", "apple tv", "disney+", "disney plus"} and adb_media:
+        if name.casefold() in {"channels", "netflix", "prime video", "apple tv", "disney+", "disney plus", "directv"} and adb_media:
             self.validate_adb_launcher(adb_media)
             # Optional and explicitly selected per room. This calls HA's
             # Android Debug Bridge integration, NOT the Android TV Remote
