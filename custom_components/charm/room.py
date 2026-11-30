@@ -42,6 +42,7 @@ from .const import (
     STREAMER_ANDROID,
 )
 from .favorites import normalize_channel, parse_favorites
+from .directv import directv_adb_command, directv_url, normalize_callsign
 from .household import effective_favorites, room_favorites_mode
 from .keymaps import translate
 from .power import observed_power, power_quality, resolved_power
@@ -611,6 +612,56 @@ class CharmRoom:
             # Another tune superseded this request, or HA is shutting down.
             # Do not write an error that would mask the newer request's status.
             raise
+        finally:
+            if self._active_tune_task is current:
+                self._active_tune_task = None
+
+    async def async_tune_directv(self, callsign: str) -> None:
+        """Dispatch a native DIRECTV tune using the shared room tune lock."""
+        call = normalize_callsign(callsign)
+        current = asyncio.current_task()
+        previous = self._active_tune_task
+        if previous is not None and previous is not current and not previous.done():
+            previous.cancel()
+        self._active_tune_task = current
+        try:
+            async with self._tune_lock:
+                if self._active_tune_task is not current:
+                    return
+                self.tune_status = "tuning"
+                self.tune_detail = f"Requesting DIRECTV {call}"
+                self.notify()
+                try:
+                    if self.is_on is not True:
+                        await self.async_power_on()
+                        delay = float(self.config.get(CONF_HDMI_SETTLE_SECONDS, 0))
+                        if delay > 0:
+                            await asyncio.sleep(delay)
+                    if self.streamer_type == STREAMER_APPLE:
+                        await self.call_required(
+                            "media_player", "play_media", self.config[CONF_STREAMER_MEDIA],
+                            media_content_type="url", media_content_id=directv_url(call, apple=True),
+                        )
+                    else:
+                        adb = self.config.get(CONF_ANDROID_ADB_MEDIA)
+                        if not adb:
+                            raise HomeAssistantError("DIRECTV requires an Android ADB entity")
+                        self.validate_adb_launcher(adb)
+                        command = directv_adb_command(call)
+                        if adb.startswith("remote."):
+                            await self.call_required("remote", "send_command", adb, command=command)
+                        elif adb.startswith("media_player."):
+                            await self.call_required("androidtv", "adb_command", adb, command=command)
+                        else:
+                            raise HomeAssistantError("Invalid ADB entity")
+                except Exception as err:
+                    self.tune_status = "error"
+                    self.tune_detail = str(err)
+                    self.notify()
+                    raise
+                self.tune_status = "requested"
+                self.tune_detail = f"DIRECTV {call} requested; playback not verified"
+                self.notify()
         finally:
             if self._active_tune_task is current:
                 self._active_tune_task = None
