@@ -133,7 +133,7 @@ def _schema(
         fields[vol.Required(key, description=desc)] = validator
 
     def optional(key: str, validator: Any) -> None:
-        desc = {"suggested_value": values[key]} if key in values else {}
+        desc = {"suggested_value": values[key]} if key in values and values[key] not in ("", None) else {}
         fields[vol.Optional(key, description=desc)] = validator
 
     if show_name:
