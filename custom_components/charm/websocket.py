@@ -8,6 +8,8 @@ import voluptuous as vol
 from .favorites import parse_favorites, normalize_tuning_id, voice_label
 from .alexa_catalog import serialize_intents
 from .dvr_catalog import server_url
+from .directv import catalog_for_settings, import_catalog, normalize_callsign
+import json
 from .household import is_household_entry
 
 from homeassistant.components import websocket_api
@@ -59,6 +61,8 @@ def _require_voice_snapshot(data, settings):
 def _editor_payload(data, settings):
     manager = data.get("alexa_scene_manager")
     activity = data.get("dvr_activity")
+    catalog = data["dvr_catalog"].for_host(settings.get("dvr_host", ""))
+    directv = catalog_for_settings(settings, catalog.get("channels", []))
     return {
         "clients": activity.choices(settings) if activity else [],
         "activity_status": activity.status if activity else "Not configured",
@@ -71,7 +75,9 @@ def _editor_payload(data, settings):
         "alexa_routing_mode": settings.get("alexa_routing_mode", "room_aware"),
         "alexa_direct_room": settings.get("alexa_direct_room", "auto"),
         "host": settings.get("dvr_host", ""),
-        "catalog": data["dvr_catalog"].for_host(settings.get("dvr_host", "")),
+        "catalog": {**catalog, "channels": [*catalog.get("channels", []), *directv]},
+        "directv_enabled": bool(settings.get("directv_enabled")),
+        "directv_count": len(directv),
         "household_favorites": parse_favorites(settings.get("household_favorites", "")),
         "rooms": [{"id": r.room_id, "name": r.name, "entry_id": r.entry_id,
                    "mode": r.config.get("favorites_mode", "custom"),
@@ -88,6 +94,9 @@ def _editor_payload(data, settings):
 @websocket_api.websocket_command({
     "type": "charm/editor", vol.Optional("refresh", default=False): bool,
     vol.Optional("host"): str,
+    vol.Optional("directv_enabled"): bool,
+    vol.Optional("directv_json"): str,
+    vol.Optional("directv_local"): dict,
 })
 @websocket_api.async_response
 async def ws_editor(hass, connection, msg):
@@ -96,6 +105,28 @@ async def ws_editor(hass, connection, msg):
         return
     try:
         data, entry, settings = _settings(hass)
+        updates = {}
+        if "directv_enabled" in msg:
+            updates["directv_enabled"] = msg["directv_enabled"]
+        if "directv_json" in msg:
+            if len(msg["directv_json"]) > 5000000:
+                raise ValueError("DIRECTV catalog too large")
+            updates["directv_catalog"] = import_catalog(json.loads(msg["directv_json"]))
+        if "directv_local" in msg:
+            local = msg["directv_local"]
+            call = normalize_callsign(local.get("callsign", ""))
+            name = str(local.get("name", "")).strip()
+            if not name or len(name) > 64 or any(c in name for c in "|\r\n"):
+                raise ValueError("Invalid local channel name")
+            rows = {item["callsign"]: item for item in settings.get("directv_catalog", [])}
+            rows[call] = {"callsign": call, "name": name, "number": str(local.get("number", ""))}
+            updates["directv_catalog"] = list(rows.values())
+        if updates:
+            hass.config_entries.async_update_entry(entry, options={**entry.options, **updates})
+            settings.update(updates)
+            data["household"] = settings
+            for room in data["rooms"].values():
+                room.notify()
         host = msg.get("host", settings.get("dvr_host", ""))
         if msg.get("refresh") or "host" in msg:
             host = host.strip()
