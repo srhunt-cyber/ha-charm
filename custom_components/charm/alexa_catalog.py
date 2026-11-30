@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from hashlib import sha256
 from collections.abc import Mapping
 
-from .favorites import voice_label
+def voice_label(item: dict[str, str]) -> str:
+    name = item["name"]
+    return name + " DIRECTV" if item["number"].startswith("directv:") and not name.upper().endswith(" DIRECTV") else name
 
 
 @dataclass(frozen=True)
