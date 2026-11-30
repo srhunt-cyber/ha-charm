@@ -17,7 +17,7 @@ def normalize_callsign(value: str) -> str:
 
 def directv_url(callsign: str, *, apple: bool) -> str:
     scheme = "dfw" if apple else "dtvnow"
-    return f"{scheme}://deeplink.directvnow.com/play/channel/{quote(normalize_callsign(callsign), safe="")}"
+    return f"{scheme}://deeplink.directvnow.com/play/channel/{quote(normalize_callsign(callsign), safe='')}"
 
 
 def directv_adb_command(callsign: str) -> str:
