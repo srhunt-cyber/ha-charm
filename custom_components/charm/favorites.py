@@ -18,6 +18,20 @@ def normalize_channel(channel: str | int) -> str:
     return value
 
 
+def normalize_tuning_id(value: str | int) -> str:
+    """Preserve numeric Channels IDs; namespace native DIRECTV call signs."""
+    from .directv import normalize_callsign
+    value = str(value).strip()
+    if value.startswith("directv:"):
+        return "directv:" + normalize_callsign(value[8:])
+    return normalize_channel(value)
+
+
+def voice_label(item: dict[str, str]) -> str:
+    name = item["name"]
+    return name + " DIRECTV" if item["number"].startswith("directv:") and not name.upper().endswith(" DIRECTV") else name
+
+
 def parse_favorites(content: str) -> list[dict[str, str]]:
     """Parse editable 'Name|number' lines; keep order and reject duplicates."""
     result: list[dict[str, str]] = []
@@ -32,7 +46,7 @@ def parse_favorites(content: str) -> list[dict[str, str]]:
         name, number = (part.strip() for part in parts)
         if not NAME_RE.fullmatch(name):
             raise ValueError(f"Favorites line {line_no}: invalid channel name")
-        number = normalize_channel(number)
+        number = normalize_tuning_id(number)
         if number in seen:
             raise ValueError(f"Favorites line {line_no}: duplicate channel {number}")
         seen.add(number)
