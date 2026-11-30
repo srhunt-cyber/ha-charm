@@ -132,6 +132,8 @@ class ChannelsClient:
         # identity too. A generic Android app label alone is not enough.
         configured_app = str(self.room.config.get(CONF_CHANNELS_APP, "") or "").strip()
         native_app_title = ""
+        if self.room.config.get(CONF_ANDROID_ADB_MEDIA) and configured_app.casefold() in ("", "channels", "channels beta"):
+            configured_app = "com.getchannels.dvr.app.beta" if configured_app.casefold() == "channels beta" else "com.getchannels.dvr.app"
         try:
             configured_package = normalize_android_package(configured_app)
         except ValueError:

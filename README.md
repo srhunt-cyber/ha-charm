@@ -6,7 +6,7 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm?include_prereleases)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
-**Current main-branch alpha: v0.2.0a36.** Compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing.
+**Experimental branch: v0.2.0a39 (DIRECTV). Public release: v0.2.0a38.** Compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing.
 
 One button. One voice command. Any room.
 
@@ -22,6 +22,18 @@ CHaRM combines existing devices and integrations; it does not pair televisions o
 - **Optional:** MQTT companion for additional Android monitoring.
 
 Read the [complete prerequisite checklist](docs/PREREQUISITES.md) and [Android setup guide](docs/ANDROID_TV_SETUP.md). Keep ADB and the Channels client API on trusted networks; never forward their ports to the public Internet.
+
+## Experimental native DIRECTV provider (a39)
+
+The optional DIRECTV provider sends channel call-sign deep links to the signed-in native DIRECTV application. It does not require PrismCast or store DIRECTV login credentials. Channels DVR remains the default.
+
+1. In CHaRM Settings, enable DIRECTV under the household DIRECTV section.
+2. Browse the included national starter catalog, add local affiliates by name and call sign, or paste an authenticated DIRECTV web guide AllChannels JSON response to import its live-enabled entries. The catalog does not guarantee subscription entitlement.
+3. Under Channel favorites, select Household or Individual TV. For a TV with inherited favorites, choose Household + additional channels. Select DIRECTV from the browse collection and add desired channels. A channel may be present once per provider.
+4. Use the Voice picker or automatic publishing to create a scene such as CHaRM Watch ESPN DIRECTV. Existing Channels scene IDs and names stay unchanged. Expose new scenes to Alexa through Home Assistant Cloud and create the desired routines.
+5. Install and sign into DIRECTV on each playback device. Apple TV uses the native URL; Android requires the configured ADB entity. Native tune requests are dispatched but exact playback is not verified by CHaRM. Watch Live and the numeric keypad remain Channels controls.
+
+The experimental branch is intended for testing. Back up Home Assistant before deploying, especially the integration configuration and Alexa scene registry. No main-branch merge or release is implied.
 
 ## Install with HACS
 
