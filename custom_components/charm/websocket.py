@@ -185,6 +185,9 @@ async def ws_save_favorites(hass, connection, msg):
             options = {**room_entry.options, "favorites": text, "favorites_mode": mode}
             hass.config_entries.async_update_entry(room_entry, options=options)
             room.config.update({"favorites": text, "favorites_mode": mode})
+            manager = data.get("alexa_scene_manager")
+            if manager and msg.get("auto_voice", True):
+                await manager.async_add_household_favorites([item for item in parse_favorites(text) if item["number"].startswith("directv:")])
         for room in data["rooms"].values():
             room.notify()
         connection.send_result(msg["id"], _editor_payload(data, settings))
