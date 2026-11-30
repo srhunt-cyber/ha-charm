@@ -20,9 +20,9 @@ def normalize_channel(channel: str | int) -> str:
 
 def normalize_tuning_id(value: str | int) -> str:
     """Preserve numeric Channels IDs; namespace native DIRECTV call signs."""
-    from .directv import normalize_callsign
     value = str(value).strip()
     if value.startswith("directv:"):
+        from .directv import normalize_callsign
         return "directv:" + normalize_callsign(value[8:])
     return normalize_channel(value)
 
