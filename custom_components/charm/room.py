@@ -537,6 +537,9 @@ class CharmRoom:
         superseded monitor, then take the same lock before sending new device
         commands. Unrelated rooms remain independent.
         """
+        if str(channel).startswith("directv:"):
+            await self.async_tune_directv(str(channel)[8:])
+            return
         number = normalize_channel(channel)
         current = asyncio.current_task()
         previous = self._active_tune_task
