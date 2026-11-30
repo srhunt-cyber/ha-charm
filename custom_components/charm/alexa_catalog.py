@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from hashlib import sha256
 from collections.abc import Mapping
 
+from .favorites import voice_label
+
 
 @dataclass(frozen=True)
 class VoiceIntent:
@@ -79,7 +81,7 @@ def build_voice_catalog(
     # including rooms using custom dashboard favorites. An explicitly
     # matching room favorite wins if its channel number differs.
     for favorite in household_favorites or []:
-        label = " ".join(favorite["name"].split())
+        label = " ".join(voice_label(favorite).split())
         folded = _name_key(label)
         if not folded:
             continue
@@ -89,7 +91,7 @@ def build_voice_catalog(
             destinations.setdefault(room_id, favorite["number"])
     for room_id, room in sorted(rooms.items()):
         for favorite in room.favorites:
-            label = " ".join(favorite["name"].split())
+            label = " ".join(voice_label(favorite).split())
             number = favorite["number"]
             folded = _name_key(label)
             if not folded:
@@ -177,11 +179,11 @@ def add_voice_channel(intents, label, number, room_ids):
     """Explicit addition only; never rename or remap a published intent."""
     from .favorites import parse_favorites
     favorite = parse_favorites(f"{label}|{number}")[0]
-    normalized = _name_key(favorite["name"])
+    normalized = _name_key(voice_label(favorite))
     key = "favorite_" + sha256(normalized.encode("utf-8")).hexdigest()[:16]
     if any(intent.key == key for intent in intents):
         raise ValueError("That voice name already exists. Choose a different alias.")
-    return [*intents, VoiceIntent(key, "CHaRM Watch " + favorite["name"],
+    return [*intents, VoiceIntent(key, "CHaRM Watch " + voice_label(favorite),
         "favorite", "tune", tuple((room, favorite["number"]) for room in sorted(room_ids)))]
 
 
@@ -190,7 +192,7 @@ def add_household_voice_channels(intents, favorites, room_ids, reserved=()):
     updated = list(intents)
     groups = {}
     for item in favorites:
-        groups.setdefault(_name_key(item["name"]), []).append(item)
+        groups.setdefault(_name_key(voice_label(item)), []).append(item)
     for label, items in groups.items():
         key = "favorite_" + sha256(label.encode("utf-8")).hexdigest()[:16]
         if len({item["number"] for item in items}) != 1:
