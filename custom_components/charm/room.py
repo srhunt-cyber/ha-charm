@@ -108,7 +108,10 @@ class CharmRoom:
         # Resolve the shared favorites dynamically rather than copying them.
         # Existing rooms default to custom so their old lists remain unchanged.
         household = self.hass.data.get("charm", {}).get("household")
-        return effective_favorites(self.config, household)
+        favorites = effective_favorites(self.config, household)
+        if not (household or {}).get("directv_enabled") or (self.streamer_type != STREAMER_APPLE and not self.config.get(CONF_ANDROID_ADB_MEDIA)):
+            return [fav for fav in favorites if not fav["number"].startswith("directv:")]
+        return favorites
 
     @property
     def observed(self) -> bool | None:
@@ -154,6 +157,7 @@ class CharmRoom:
             "android_adb_launcher": bool(self.config.get(CONF_ANDROID_ADB_MEDIA)),
             "channels_app_package": str(self.config.get("channels_app", "") or ""),
             "favorites_mode": room_favorites_mode(self.config),
+            "directv_enabled": bool((data.get("household") or {}).get("directv_enabled")),
             # The panel may read a configured ADB *media_player* as a second
             # metadata source. An ADB remote has no media metadata and is
             # intentionally ignored by the UI. No additional polling or
