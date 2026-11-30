@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 import logging
 import voluptuous as vol
-from .favorites import parse_favorites, normalize_channel
+from .favorites import parse_favorites, normalize_tuning_id, voice_label
 from .alexa_catalog import serialize_intents
 from .dvr_catalog import server_url
 from .household import is_household_entry
@@ -134,8 +134,8 @@ async def ws_save_favorites(hass, connection, msg):
         if target == "household":
             manager = data.get("alexa_scene_manager")
             if manager and msg.get("auto_voice", True):
-                old_names = {" ".join(item["name"].split()).casefold() for item in parse_favorites(settings.get("household_favorites", ""))}
-                additions = [item for item in parse_favorites(text) if " ".join(item["name"].split()).casefold() not in old_names]
+                old_names = {" ".join(voice_label(item).split()).casefold() for item in parse_favorites(settings.get("household_favorites", ""))}
+                additions = [item for item in parse_favorites(text) if " ".join(voice_label(item).split()).casefold() not in old_names]
                 await manager.async_add_household_favorites(additions)
             hass.config_entries.async_update_entry(entry, options={**entry.options, "household_favorites": text})
             settings["household_favorites"] = text
@@ -172,7 +172,7 @@ async def ws_voice_channel(hass, connection, msg):
         if manager is None:
             raise ValueError("Enable Alexa scene publishing in Household settings first.")
         if msg["operation"] == "add":
-            await manager.async_add_channel(msg["name"], normalize_channel(msg["number"]))
+            await manager.async_add_channel(msg["name"], normalize_tuning_id(msg["number"]))
         else:
             await manager.async_delete_channel(msg["key"])
         connection.send_result(msg["id"], _editor_payload(data, settings))
