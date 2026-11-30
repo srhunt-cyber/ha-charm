@@ -111,7 +111,12 @@ async def ws_editor(hass, connection, msg):
         if "directv_json" in msg:
             if len(msg["directv_json"]) > 5000000:
                 raise ValueError("DIRECTV catalog too large")
-            updates["directv_catalog"] = import_catalog(json.loads(msg["directv_json"]))
+            imported = import_catalog(json.loads(msg["directv_json"]))
+            if not imported:
+                raise ValueError("No live-enabled DIRECTV channels found")
+            rows = {item["callsign"]: item for item in settings.get("directv_catalog", [])}
+            rows.update({item["callsign"]: item for item in imported})
+            updates["directv_catalog"] = list(rows.values())
         if "directv_local" in msg:
             local = msg["directv_local"]
             call = normalize_callsign(local.get("callsign", ""))
