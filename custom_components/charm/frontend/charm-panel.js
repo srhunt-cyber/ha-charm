@@ -353,7 +353,7 @@ class CharmHousePanel extends HTMLElement {
     const count = this._pending.get(room.id) || 0;
     if (count > 0 && !isTune && action === "power_on") return;
     this._clearKeypadTimer();
-    if (action === "tune" && !/^(?:\d{1,6}(?:\.\d{1,3})?|directv:[A-Z0-9][A-Z0-9-]{0,31})$/.test(String(values.channel || ""))) {
+    if (action === "tune" && !/^(?:\d{1,6}(?:\.\d{1,3})?|directv:[A-Za-z0-9][A-Za-z0-9 !-]{0,31})$/.test(String(values.channel || ""))) {
       this._error = "Enter a channel number such as 2.1 or 6073.";
       this._render();
       return;
@@ -584,7 +584,7 @@ class CharmHousePanel extends HTMLElement {
   _editorResults() {
     const catalog = this._editor?.catalog || {};
     const group = (catalog.collections || []).find(c => c.id === this._editGroup);
-    const all = (catalog.channels || []).filter(c => this._editGroup === "directv" ? c.source === "DIRECTV" : c.source !== "DIRECTV");
+    const all = (catalog.channels || []).filter(c => this._editGroup === "directv" ? String(c.number).startsWith("directv:") : !String(c.number).startsWith("directv:"));
     const ordered = group ? group.numbers.map(n => all.find(c => c.number === n)).filter(Boolean)
       : this._editGroup === "favorites" ? all.filter(c => c.favorite) : all;
     const q = this._editSearch.trim().toLowerCase();
@@ -733,7 +733,7 @@ class CharmHousePanel extends HTMLElement {
           '<img class="app-logo" src="' + APP_LOGOS[app.brand] + '" alt="" aria-hidden="true">' +
           '<span class="app-brand ' + app.brand + '">' +
           this._escape(app.label) + '</span></button>'
-        ).join("");
+        ).join("") + (room?.directv_enabled && (room.type === "apple_tv" ? sources.some(n => /^directv(?: stream)?$/i.test(n.trim())) : room.android_adb_launcher) ? '<button type="button" class="app-tile" data-action="app" data-value="DIRECTV"><span class="app-brand">DIRECTV</span></button>' : "");
     const appPicker = room?.type === "apple_tv" && sources.length
       ? '<button type="button" class="control app-toggle" data-action="apps-toggle" aria-expanded="' +
         this._appsOpen + '">' + (this._appsOpen ? "Hide" : "Browse") +
