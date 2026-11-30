@@ -104,3 +104,15 @@ def test_quick_add_favorite_name_and_number():
 def test_invalid_quick_add_never_overwrites_existing(name, number):
     with pytest.raises(ValueError):
         module.add_quick_favorite("CBS|2.1", name, number)
+
+
+def test_custom_web_video_links():
+    video_id = "dQw4w9WgXcQ"
+    for path in ("watch?v=", "shorts/", "live/"):
+        assert module.apple_video_url("https://www.youtube.com/" + path + video_id) == "youtube://watch/" + video_id
+    url = "https://example.com/video?id=1&lang=en"
+    assert module.apple_video_url(url) == url
+    assert module.parse_favorites("Dog TV|video:" + url)[0]["number"] == "video:" + url
+    for invalid in ("file:///tmp/movie", "https://", "https://youtu.be/", "https://youtube.com/watch?v=bad"):
+        with pytest.raises(ValueError):
+            module.parse_favorites("Dog TV|video:" + invalid)

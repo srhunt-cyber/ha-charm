@@ -41,7 +41,7 @@ from .const import (
     STREAMER_APPLE,
     STREAMER_ANDROID,
 )
-from .favorites import normalize_channel, parse_favorites
+from .favorites import apple_video_url, normalize_channel, parse_favorites
 from .directv import catalog_for_settings, directv_adb_command, directv_url, normalize_callsign
 from .xfinity import catalog_for_settings as xfinity_catalog, normalize_tuning_id as normalize_xfinity, xfinity_adb_command, xfinity_url
 from .household import effective_favorites, room_favorites_mode
@@ -114,6 +114,8 @@ class CharmRoom:
         for provider in ("directv", "xfinity"):
             if not native or not (household or {}).get(provider + "_enabled"):
                 favorites = [fav for fav in favorites if not fav["number"].startswith(provider + ":")]
+        if self.streamer_type != STREAMER_APPLE:
+            favorites = [fav for fav in favorites if not fav["number"].startswith("video:")]
         return favorites
 
     @property
@@ -547,6 +549,12 @@ class CharmRoom:
         superseded monitor, then take the same lock before sending new device
         commands. Unrelated rooms remain independent.
         """
+        if str(channel).startswith("video:"):
+            if self.streamer_type != STREAMER_APPLE:
+                raise HomeAssistantError("Video link favorites require an Apple TV room")
+            url = apple_video_url(channel[6:])
+            await self._async_native_link("Video link", url)
+            return
         if str(channel).startswith("directv:"):
             await self.async_tune_directv(str(channel)[8:])
             return
@@ -694,6 +702,14 @@ class CharmRoom:
         if row is None:
             raise HomeAssistantError("Xfinity channel not in catalog; import your lineup")
         call = row["callsign"]
+        await self._async_native_link(
+            f"Xfinity {call}", xfinity_url(row, apple=True),
+            android_command=lambda: xfinity_adb_command(row),
+        )
+
+    async def _async_native_link(
+        self, label: str, apple_url: str, android_command: Callable[[], str] | None = None,
+    ) -> None:
         current = asyncio.current_task()
         previous = self._active_tune_task
         if previous is not None and previous is not current and not previous.done():
@@ -704,7 +720,7 @@ class CharmRoom:
                 if self._active_tune_task is not current:
                     return
                 self.tune_status = "tuning"
-                self.tune_detail = f"Requesting Xfinity {call}"
+                self.tune_detail = f"Requesting {label}"
                 self.notify()
                 try:
                     if self.is_on is not True:
@@ -715,14 +731,14 @@ class CharmRoom:
                     if self.streamer_type == STREAMER_APPLE:
                         await self.call_required(
                             "media_player", "play_media", self.config[CONF_STREAMER_MEDIA],
-                            media_content_type="url", media_content_id=xfinity_url(row, apple=True),
+                            media_content_type="url", media_content_id=apple_url,
                         )
                     else:
                         adb = self.config.get(CONF_ANDROID_ADB_MEDIA)
-                        if not adb:
+                        if not adb or android_command is None:
                             raise HomeAssistantError("Xfinity requires an Android ADB entity")
                         self.validate_adb_launcher(adb)
-                        command = xfinity_adb_command(row)
+                        command = android_command()
                         if adb.startswith("remote."):
                             await self.call_required("remote", "send_command", adb, command=command)
                         elif adb.startswith("media_player."):
@@ -735,7 +751,7 @@ class CharmRoom:
                     self.notify()
                     raise
                 self.tune_status = "requested"
-                self.tune_detail = f"Xfinity {call} requested; playback not verified"
+                self.tune_detail = f"{label} requested; playback not verified"
                 self.notify()
         finally:
             if self._active_tune_task is current:

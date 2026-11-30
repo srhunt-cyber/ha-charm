@@ -86,6 +86,8 @@ def build_voice_catalog(
     # including rooms using custom dashboard favorites. An explicitly
     # matching room favorite wins if its channel number differs.
     for favorite in household_favorites or []:
+        if favorite["number"].startswith("video:"):
+            continue
         label = " ".join(voice_label(favorite).split())
         folded = _name_key(label)
         if not folded:
@@ -96,6 +98,8 @@ def build_voice_catalog(
             destinations.setdefault(room_id, favorite["number"])
     for room_id, room in sorted(rooms.items()):
         for favorite in room.favorites:
+            if favorite["number"].startswith("video:"):
+                continue
             label = " ".join(voice_label(favorite).split())
             number = favorite["number"]
             folded = _name_key(label)

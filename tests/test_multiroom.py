@@ -912,3 +912,26 @@ def test_apple_guide_interrupts_pending_tune(monkeypatch):
     asyncio.run(run())
     assert events == ["tune", "cancelled", "guide"]
     assert room.tune_status == "idle"
+
+
+def test_video_favorite_dispatch_and_visibility():
+    room_type = _room_type()
+    hass = DummyHass()
+    url = "https://youtu.be/dQw4w9WgXcQ?si=share"
+    key = "video:" + url
+    hass.data["charm"]["household"] = {"household_favorites": "Dog TV|" + key}
+    config = {"name": "Living room", "favorites_mode": "inherit",
+              "streamer_media": "media_player.living_room", "streamer_remote": "remote.atv"}
+    apple = room_type(hass, "apple", "a", {**config, "streamer_type": "apple_tv"})
+    android = room_type(hass, "android", "b", {**config, "streamer_type": "android_tv"})
+    assert apple.favorites == [{"name": "Dog TV", "number": key}]
+    assert android.favorites == []
+    with pytest.raises(Exception, match="require an Apple TV"):
+        asyncio.run(android.async_tune(key))
+    assert not hass.services.calls
+    asyncio.run(apple.async_tune(key))
+    assert hass.services.calls[-1] == ("media_player", "play_media", {
+        "entity_id": "media_player.living_room", "media_content_type": "url",
+        "media_content_id": "youtube://watch/dQw4w9WgXcQ",
+    })
+    assert apple.tune_status == "requested"

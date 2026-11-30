@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from urllib.parse import parse_qs, urlsplit
 from collections.abc import Iterable
 
 CHANNEL_RE = re.compile(r"^[0-9]{1,6}(?:\.[0-9]{1,3})?$")
@@ -18,9 +19,39 @@ def normalize_channel(channel: str | int) -> str:
     return value
 
 
+def apple_video_url(url: str) -> str:
+    """Resolve a pasted video link for the Apple TV media player."""
+    if len(url) > 4096 or re.search(r"[\s\x00-\x1f\x7f|\\]", url):
+        raise ValueError("Enter a valid web video URL")
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username is not None:
+        raise ValueError("Enter an http or https web video URL")
+    # Validate explicit ports before passing this URL to the device.
+    _ = parts.port
+    host = parts.hostname
+    path = parts.path.strip("/").split("/")
+    if host in {"youtu.be", "www.youtu.be"}:
+        video_id = path[0] if len(path) == 1 else ""
+    elif host in {"youtube.com", "www.youtube.com", "m.youtube.com"}:
+        if path == ["watch"]:
+            video_id = parse_qs(parts.query).get("v", [""])[0]
+        elif len(path) == 2 and path[0] in {"shorts", "live", "embed"}:
+            video_id = path[1]
+        else:
+            video_id = ""
+    else:
+        return url
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{11}", video_id):
+        raise ValueError("Paste a link to a specific YouTube video")
+    return f"youtube://watch/{video_id}"
+
+
 def normalize_tuning_id(value: str | int) -> str:
     """Preserve numeric Channels IDs; namespace native DIRECTV call signs."""
     value = str(value).strip()
+    if value.startswith("video:"):
+        apple_video_url(value[6:])
+        return value
     if value.startswith("directv:"):
         from .directv import normalize_callsign
         return "directv:" + normalize_callsign(value[8:])

@@ -83,7 +83,7 @@ def _editor_payload(data, settings):
         "xfinity_enabled": bool(settings.get("xfinity_enabled")),
         "xfinity_count": len(xfinity),
         "household_favorites": parse_favorites(settings.get("household_favorites", "")),
-        "rooms": [{"id": r.room_id, "name": r.name, "entry_id": r.entry_id,
+        "rooms": [{"id": r.room_id, "name": r.name, "entry_id": r.entry_id, "type": r.streamer_type,
                    "mode": r.config.get("favorites_mode", "custom"),
                    "favorites": parse_favorites(r.config.get("favorites", ""))}
                   for r in data["rooms"].values()],
@@ -188,7 +188,7 @@ async def ws_save_favorites(hass, connection, msg):
             manager = data.get("alexa_scene_manager")
             if manager and msg.get("auto_voice", True):
                 old_names = {" ".join(voice_label(item).split()).casefold() for item in parse_favorites(settings.get("household_favorites", ""))}
-                additions = [item for item in parse_favorites(text) if " ".join(voice_label(item).split()).casefold() not in old_names]
+                additions = [item for item in parse_favorites(text) if not item["number"].startswith("video:") and " ".join(voice_label(item).split()).casefold() not in old_names]
                 await manager.async_add_household_favorites(additions)
             hass.config_entries.async_update_entry(entry, options={**entry.options, "household_favorites": text})
             settings["household_favorites"] = text
