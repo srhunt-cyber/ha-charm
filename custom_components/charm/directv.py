@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import quote
 from typing import Any
 
-CALL_SIGN = re.compile(r"^[A-Z0-9][A-Z0-9-]{0,31}$")
+CALL_SIGN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 !-]{0,31}$")
 
 
 def normalize_callsign(value: str) -> str:
-    call = str(value).strip().upper()
+    call = str(value or "").strip()
     if not CALL_SIGN.fullmatch(call):
         raise ValueError("Invalid DIRECTV call sign")
     return call
@@ -16,7 +17,7 @@ def normalize_callsign(value: str) -> str:
 
 def directv_url(callsign: str, *, apple: bool) -> str:
     scheme = "dfw" if apple else "dtvnow"
-    return f"{scheme}://deeplink.directvnow.com/play/channel/{normalize_callsign(callsign)}"
+    return f"{scheme}://deeplink.directvnow.com/play/channel/{quote(normalize_callsign(callsign), safe="")}"
 
 
 def directv_adb_command(callsign: str) -> str:
@@ -29,6 +30,8 @@ def directv_adb_command(callsign: str) -> str:
 
 def import_catalog(payload: dict[str, Any]) -> list[dict[str, str]]:
     """Convert AllChannels response to live-enabled entries, not entitlements."""
+    if not isinstance(payload, dict):
+        raise ValueError("Expected DIRECTV AllChannels object")
     rows = payload.get("channelInfoList")
     if not isinstance(rows, list):
         raise ValueError("Expected DIRECTV AllChannels channelInfoList")
@@ -37,24 +40,27 @@ def import_catalog(payload: dict[str, Any]) -> list[dict[str, str]]:
     for row in rows:
         if not isinstance(row, dict):
             continue
-        flags = row.get("augmentation", {}).get("constraints", {})
+        flags = (row.get("augmentation") or {}).get("constraints") or {}
         if flags.get("isLiveStreamEnabled") is not True or flags.get("isAdult") or row.get("isCommercialOnly"):
             continue
         try:
             call = normalize_callsign(row.get("callSign", ""))
         except ValueError:
             continue
-        if call in seen:
+        if call.casefold() in seen:
             continue
-        seen.add(call)
+        seen.add(call.casefold())
+        channel_name = str(row.get("channelName") or call)
+        network_name = str(row.get("networkName") or channel_name)
+        name = channel_name if any(word in channel_name.casefold() for word in ("alternate", "overflow", " west")) else network_name
         result.append({
             "provider": "directv",
             "callsign": call,
-            "name": str(row.get("channelName") or row.get("networkName") or call).replace("|", " ").replace("\\n", " ").replace("\\r", " ")[:64],
+            "name": re.sub(r"[|\r\n]", " ", name).strip()[:64] or call,
             "number": str(row.get("channelNumber", "")),
             "market": str(row.get("marketId", "")),
             "resource_id": str(row.get("resourceId", "")),
-            "logo": next((str(i.get("imageUrl", "")) for i in row.get("imageList", []) if i.get("imageType") == "chlogo-clb-guide" and str(i.get("imageUrl", "")).startswith("https://dfwfis.prod.dtvcdn.com/")), ""),
+            "logo": next((str(i.get("imageUrl", "")) for i in (row.get("imageList") or []) if isinstance(i, dict) if i.get("imageType") == "chlogo-clb-guide" and str(i.get("imageUrl", "")).startswith("https://dfwfis.prod.dtvcdn.com/")), ""),
         })
     return result
 
@@ -92,10 +98,10 @@ NATIONAL = (
 def catalog_for_settings(settings, channels=()):
     if not settings.get("directv_enabled"):
         return []
-    rows = {call: {"name": name, "callsign": call, "number": number}
+    rows = {call.casefold(): {"name": name, "callsign": call, "number": number}
             for name, call, number in NATIONAL}
     for item in settings.get("directv_catalog", []):
-        rows[item["callsign"]] = item
+        rows[item["callsign"].casefold()] = item
     def key(value):
         return re.sub(r"[^a-z0-9]", "", str(value).casefold()).removesuffix("hd")
     logos = {}
@@ -107,4 +113,4 @@ def catalog_for_settings(settings, channels=()):
     return [{**item, "number": "directv:" + call, "call_sign": call,
              "source": "DIRECTV", "channel_number": item.get("number", ""),
              "logo": logos.get(key(call)) or logos.get(key(item["name"])) or item.get("logo", "")}
-            for call, item in rows.items()]
+            for item in rows.values() for call in (item["callsign"],)]
