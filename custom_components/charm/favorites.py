@@ -74,7 +74,7 @@ def household_favorite_superset(contents: Iterable[str]) -> str:
         if not content:
             continue
         for favorite in parse_favorites(content):
-            key = " ".join(favorite["name"].casefold().split())
+            key = " ".join(voice_label(favorite).casefold().split())
             if key not in names:
                 names[key] = favorite["name"]
                 numbers[key] = set()
