@@ -1,14 +1,41 @@
-# CHaRM — Channels DVR for Home Assistant
+# CHaRM — One Home Assistant remote for Channels DVR, DIRECTV and Xfinity
 
 <img src="charm-logo.png" alt="CHaRM logo: television, home and remote control" width="160">
 
-**Channels Home Automation Remote Manager** is an independent Home Assistant custom integration for [Channels DVR](https://getchannels.com/), with a whole-house TV remote, live channel favorites and optional room-aware Alexa voice control for Apple TV and Android TV / Google TV.
+**Channels Home Automation Remote Manager** brings television controls, channel favorites and optional room-aware Alexa voice control together in Home Assistant. Start with [Channels DVR](https://getchannels.com/), then mix in favorites that open the native DIRECTV and Xfinity Stream apps on Apple TV or Android TV / Google TV. Apple TV video favorites can open a saved YouTube video, too.
+
+**One button. One voice command. Any room.**
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm?include_prereleases)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
-**Experimental branch: v0.2.0a39 (DIRECTV). Public release: v0.2.0a38.** Compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing.
+## Why I built CHaRM
 
-One button. One voice command. Any room.
+They say necessity is the mother of invention. In my case, the women in my family had had enough of how complicated watching television had become. We had more choices than ever, but simply turning on a show meant knowing which remote, which app, which provider and sometimes which input to use. They wanted to watch TV. I wanted to make that simple again.
+
+I started with Channels DVR to bring live television into one place. But some stations were unavailable or worked better through a provider's own app. Asking everyone to remember those exceptions would bring the complexity right back. So I added DIRECTV and Xfinity Stream to the same favorite list: choose a channel, and CHaRM handles the room controls and sends the request to the appropriate app.
+
+Then came the next request: “Can't we just use Alexa?” Voice control was supposed to make things easier, but remembering different commands for different televisions wasn't the answer. CHaRM's optional room-aware Alexa setup connects an Echo to a room, so a routine such as “watch ESPN” can target the television where the request came from.
+
+The goal is simple: configure the choices once, so the rest of the family can watch what they want without having to understand the system behind it.
+
+## What it brings together
+
+- **One remote for the room:** TV power, volume, navigation, playback and app shortcuts in a dashboard that works on a phone or desktop.
+- **One favorite list across providers:** Channels DVR, DIRECTV and Xfinity favorites side by side, with station logos and provider labels. Choose the provider for each favorite during setup.
+- **Household defaults with room-specific choices:** Share favorites across televisions, add a few for one room, or give a room its own list.
+- **Alexa that knows the room:** With the required integrations, scenes and routines configured, use familiar requests without naming a different television every time.
+- **Saved videos on Apple TV:** Give a YouTube link a name such as “Dog TV,” then launch it from a favorite or an Alexa scene.
+- **A view of the whole house:** See television power and the app, channel and program information available from each room's integrations.
+
+CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
+
+## Current release: v0.2.0a44 (alpha)
+
+[Download the current prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0a44) through HACS with prereleases enabled. This release includes native DIRECTV and Xfinity favorites, Apple TV video favorites and their Alexa scenes, plus the updated settings and app shortcuts.
+
+In a44, the now-playing label identifies **Xfinity Stream** and **DIRECTV** explicitly. A provider favorite glows when explicit channel metadata identifies it. If CHaRM has only sent a tune request, a dashed **Last selected (unconfirmed)** indicator distinguishes that request from confirmed playback. A program title alone is not used to guess the channel, and this status handling adds no tuning delay.
+
+Compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing. After updating, restart Home Assistant Core and refresh the CHaRM page.
 
 ## Before you install — prerequisites
 
@@ -23,21 +50,23 @@ CHaRM combines existing devices and integrations; it does not pair televisions o
 
 Read the [complete prerequisite checklist](docs/PREREQUISITES.md) and [Android setup guide](docs/ANDROID_TV_SETUP.md). Keep ADB and the Channels client API on trusted networks; never forward their ports to the public Internet.
 
-## Experimental native DIRECTV provider (a39)
+## Native DIRECTV and Xfinity Stream favorites
 
-The optional DIRECTV provider sends channel call-sign deep links to the signed-in native DIRECTV application. It does not require PrismCast or store DIRECTV login credentials. Channels DVR remains the default.
+Enable either or both providers in **CHaRM Settings → Household settings**. Channels DVR remains the default; provider favorites open the provider's own app on the room's playback device. Each app must already be installed and signed in with an eligible subscription. CHaRM does not store provider login credentials or require PrismCast for these native favorites.
 
-1. In CHaRM Settings, enable DIRECTV under the household DIRECTV section.
-2. Browse the included national starter catalog, add local affiliates by name and call sign, or paste an authenticated DIRECTV web guide AllChannels JSON response to import its live-enabled entries. The catalog does not guarantee subscription entitlement.
-3. Under Channel favorites, select Household or Individual TV. For a TV with inherited favorites, choose Household + additional channels. Select DIRECTV from the browse collection and add desired channels. A channel may be present once per provider.
-4. Use the Voice picker or automatic publishing to create a scene such as CHaRM Watch ESPN DIRECTV. Existing Channels scene IDs and names stay unchanged. Expose new scenes to Alexa through Home Assistant Cloud and create the desired routines.
-5. Install and sign into DIRECTV on each playback device. Apple TV uses the native URL; Android requires the configured ADB entity. Native tune requests are dispatched but exact playback is not verified by CHaRM. Watch Live and the numeric keypad remain Channels controls.
+1. Enable **DIRECTV** or **Xfinity** in Household settings.
+2. Open **Channel & video favorites**, then choose **Household** or **Individual TV**. For a room that needs shared favorites plus its own additions, choose **Household + additional channels**.
+3. Select the provider in the channel browser, add favorites, then choose **Save remote favorites**. The same station can have a separate favorite for each provider.
+4. For DIRECTV, use the national starter catalog, add local affiliates by name and call sign, or import a live-enabled lineup from the signed-in web guide. For Xfinity local and regional stations, use the lineup import described in the [Xfinity setup notes](docs/xfinity.md). Catalog entries do not guarantee subscription entitlement.
+5. For Alexa, use the voice picker or automatic favorite publishing, expose the resulting scenes through Home Assistant Cloud and configure the desired routines. Provider-specific names distinguish choices such as ESPN DIRECTV and ESPN Xfinity.
 
-The experimental branch is intended for testing. Back up Home Assistant before deploying, especially the integration configuration and Alexa scene registry. No main-branch merge or release is implied.
+Apple TV launches native links through its Home Assistant integration. Android / Google TV requires the room's configured ADB entity. Provider app availability varies by device. The native launch interfaces are not publicly supported APIs and may change with provider updates.
 
-## Apple TV video favorites (a41)
+A successful launch request does not prove that the intended channel is playing. CHaRM uses explicit channel metadata for favorite highlighting when available; otherwise it distinguishes the last request from confirmed playback. **Watch LIVE and the numeric keypad remain Channels DVR controls.**
 
-In CHaRM settings, open **Remote favorites**, choose **Household** or an individual Apple TV, and find **Add an Apple TV video favorite** below the channel browser. Enter a name such as **Dog TV**, paste the aquarium video's YouTube share link, choose **Add video favorite**, then **Save remote favorites**. With Alexa scenes enabled, saving with automatic publishing checked also creates a Watch scene for the video on Apple TV rooms. Tap the favorite on the room remote to wake the room and open the video.
+## Apple TV video favorites
+
+In CHaRM settings, open **Channel & video favorites**, choose **Household** or an individual Apple TV, and find **Add an Apple TV video favorite** below the channel browser. Enter a name such as **Dog TV**, paste the aquarium video's YouTube share link, choose **Add video favorite**, then **Save remote favorites**. With Alexa scenes enabled, saving with automatic publishing checked also creates a Watch scene for the video on Apple TV rooms. Tap the favorite on the room remote to wake the room and open the video.
 
 Other HTTP and HTTPS video links are passed to Apple TV as entered. Opening a title and starting playback depend on the installed app. Household video favorites appear in Apple TV rooms that inherit or extend the household list.
 
@@ -58,7 +87,7 @@ See the [prerequisites](docs/PREREQUISITES.md) before configuring rooms. Home As
 
 ## Screenshots
 
-Actual CHaRM v0.2.0a35 screens from a multi-TV Home Assistant installation.
+These screenshots show an earlier version (v0.2.0a35) in a multi-TV Home Assistant installation. The current release also includes native provider and video favorites, updated settings and provider-aware status.
 
 ### Whole-house television overview
 
@@ -85,14 +114,14 @@ The responsive phone remote provides large touch controls. Household settings le
 CHaRM adds one configurable room per television and one sidebar dashboard for the household. It builds on your **existing Home Assistant device integrations** rather than replacing them.
 
 - Turn TVs and streamers on/off; navigate, change volume, control playback and open installed apps.
-- Tune a **live** Channels DVR channel, with room-specific favorites, keypad and Watch LIVE.
+- Tune a **live** Channels DVR channel, with room-specific favorites, keypad and Watch LIVE; add native DIRECTV and Xfinity Stream favorites alongside it.
 - Open the Channels Guide and, on external Android/Google TV streamers, open **Channels Home** separately from the system **Android Home**.
 - Show each room's ON/OFF/UNKNOWN state and available app, channel and program information. Long labels scroll inside the room list.
-- Configure validated household favorites once and let TVs inherit them, or keep an independent custom `Name|number` list. Station names and channel numbers come from your Channels lineup.
+- Configure validated household favorites once and let TVs inherit them, or keep an independent custom `Name|number` list. Channels station names and numbers come from your DVR lineup; native provider favorites use their own catalogs.
 - Optionally route Alexa voice events to a room using the configured Alexa Devices entities; disabled until explicitly enabled.
 
 - Browse the DVR channel lineup and station logos, map discovered DVR clients to rooms, and show available live channel and program information, including multiple active streams.
-- Launch installed streaming apps including Channels, Netflix, Prime Video, Apple TV and Disney+ on supported devices.
+- Launch installed streaming apps including Channels, Netflix, Prime Video, Apple TV and Disney+, with DIRECTV and Xfinity shortcuts when enabled on supported devices.
 - Choose favorites placement and household navigation style. Extended Channels seek, marker skip and recording controls require a reachable compatible client API; hardware verification is ongoing.
 
 No copied remote-dashboard YAML is required.
@@ -147,6 +176,8 @@ Channel numbers depend on *your own* Channels DVR lineup. CHaRM can retrieve you
 | --- | --- | --- |
 | Android / Google TV | Client-local Channels HTTP API | The actual requested channel reports `playing` on two consecutive reads |
 | Apple TV | Channels app deep link | Channels playback is observed; **exact channel identity is not verified** by the native Apple TV integration |
+| Apple TV / Android TV | Native DIRECTV or Xfinity app | Tune dispatch is reported separately from playback; explicit channel metadata can identify a favorite when available |
+| Apple TV | Video favorite | The link is dispatched to the device; opening the app and starting playback depend on the app |
 
 Every room has independent configuration and tune tasks. CHaRM cannot guarantee every model's power, HDMI-CEC, app-launch or navigation behavior; test your actual hardware.
 
@@ -173,6 +204,7 @@ Also available: `charm.watch`, `charm.guide`, `charm.channels_home`, `charm.powe
 - [System architecture and supported device roles](docs/ARCHITECTURE.md)
 - [Optional Android monitoring and recovery bridge](docs/ANDROID_COMPANION.md)
 - [Alexa voice routing and migration](docs/ALEXA_MIGRATION.md)
+- [Native Xfinity setup and lineup import](docs/xfinity.md)
 - [Historical alpha release notes](docs/ALPHA_HISTORY.md)
 - [Development roadmap](docs/ROADMAP.md)
 - [Historical hardware diagnostics (not setup instructions)](docs/ALPHA_FIELD_NOTES.md)
@@ -185,18 +217,6 @@ Updates to Python code require a Home Assistant Core restart. Reloading one CHaR
 
 Please report an issue with the CHaRM version, HA version, streamer type, whether Channels runs natively or via HDMI, integration names (Apple TV / Android TV Remote / Sony Bravia TV / ADB), and relevant error log. **Do not post passwords, MQTT credentials, access tokens or public IP addresses.**
 
-MIT licensed. Unofficial community software; not affiliated with Channels DVR/Fancy Bits, Apple, Google, Sony, TiVo or Home Assistant.
+MIT licensed. Unofficial community software; not affiliated with Channels DVR/Fancy Bits, Apple, Google, Sony, TiVo, DIRECTV, Comcast/Xfinity or Home Assistant.
 
-
-
-### 0.2.0a36 (alpha)
-
-- Faster Android channel changes with direct tuning first and Stop/Play recovery only on retry.
-- Interruptible tune verification, screensaver recovery, active favorite highlighting, and mobile header improvements.
-- Program titles may be unavailable; universal guide metadata is planned for a later version.
-
-### 0.2.0a35 (alpha)
-
-- Settings gear consolidates setup; household display preferences control favorites placement.
-- Existing Alexa scene catalogs gain Apple TV, Disney Plus and Channels controls without changing existing IDs. Expose new scenes and add Alexa routines.
-- Channels playback exposes native configurable seeks, commercial-marker skips, and a confirmation-protected record toggle when a mapped LAN client is in the foreground. Native transport remains available otherwise. Record confirmation is not proof of recording; verify in Channels. Apple TV and Android live testing is still required.
+For earlier changes, see the [release history](https://github.com/srhunt-cyber/ha-charm/releases) and [historical alpha notes](docs/ALPHA_HISTORY.md).
