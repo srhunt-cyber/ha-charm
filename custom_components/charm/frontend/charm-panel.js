@@ -195,6 +195,8 @@ class CharmHousePanel extends HTMLElement {
         || lower.startsWith("com.getchannels.dvr")) return "Channels";
     if (["com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",
          "com.android.tv.launcher", "launcher"].includes(lower)) return "Android Home";
+    if (["stream", "xfinity", "xfinity stream", "com.comcast.cim.x2", "com.xfinity.cloudtvr.tenfoot"].includes(lower)) return "Xfinity Stream";
+    if (["directv", "directv stream", "com.att.tv"].includes(lower)) return "DIRECTV";
     const known = {
       "com.netflix.ninja": "Netflix",
       "com.disney.disneyplus": "Disney+",
@@ -316,6 +318,40 @@ class CharmHousePanel extends HTMLElement {
     }
     if (media?.state === "paused") return { power, detail: "Paused" };
     return { power, detail: power === "ON" ? "No playback details" : "TV state unconfirmed" };
+  }
+
+  _nativeFavoriteState(room) {
+    const result = { active: "", selected: "" };
+    if (!room || room.is_on !== true || this._roomReadFailureAt != null ||
+        this._hass?.connection?.connected === false) return result;
+    const states = this._hass?.states || {};
+    const media = states[room.streamer_media];
+    const remote = states[room.streamer_remote];
+    const adb = states[room.android_adb_media_entity];
+    const attrs = media?.attributes || {};
+    const activity = this._firstText(remote?.attributes, "current_activity");
+    const raw = activity || this._firstText(adb?.attributes, "app_id", "app_name", "source") ||
+      this._firstText(attrs, "app_id", "app_name", "source");
+    const app = this._appLabel(raw);
+    const provider = app === "DIRECTV" ? "directv:" : app === "Xfinity Stream" ? "xfinity:" : "";
+    if (!provider) return result;
+    // Only explicit channel metadata can confirm a favorite. A show title
+    // may be shared by multiple channels and is never a channel identifier.
+    const channelFrom = a => {
+      const owner = this._appLabel(this._firstText(a, "app_id", "app_name", "source"));
+      return owner === app ? this._firstText(a, "media_channel") : "";
+    };
+    const channel = channelFrom(attrs) || channelFrom(adb?.attributes);
+    const normalize = value => String(value).trim().toLowerCase();
+    if (channel) {
+      const matches = (room.favorites || []).filter(fav => fav.number.startsWith(provider) &&
+        (fav.channel_aliases || []).some(alias => alias && normalize(alias) === normalize(channel)));
+      const keys = [...new Set(matches.map(fav => fav.number))];
+      if (keys.length === 1) result.active = keys[0];
+    } else if (room.native_requested?.startsWith(provider)) {
+      result.selected = room.native_requested;
+    }
+    return result;
   }
 
   _setupStatusTickers() {
@@ -690,9 +726,12 @@ class CharmHousePanel extends HTMLElement {
         if (number) active.add(number);
       }
     }
+    const native = this._nativeFavoriteState(room);
+    if (native.active) active.add(native.active);
+    const selectedLabel = fav => native.selected === fav.number ? " · Last selected (unconfirmed)" : "";
     const favoriteButtons = room?.favorites?.map(fav => fav.logo
-      ? '<button class="control favorite logo-favorite' + (active.has(String(fav.number)) ? " favorite-active" : "") + '" data-action="tune" data-value="' + this._escape(fav.number) + '"' + ((/^(directv|xfinity):/.test(fav.number) ? (room.type !== "apple_tv" && !room.android_adb_launcher) : isAndroidNoApi) ? " disabled" : "") + '><img src="' + this._escape(fav.logo) + '" alt="" loading="lazy"><span>' + this._escape(fav.name + " · " + (fav.number.startsWith("video:") ? "Video" : fav.number.startsWith("xfinity:") ? "Xfinity" : fav.number.startsWith("directv:") ? "DIRECTV" : fav.number)) + '</span></button>'
-      : this._button(fav.name + " · " + (fav.number.startsWith("video:") ? "Video" : fav.number.startsWith("xfinity:") ? "Xfinity" : fav.number.startsWith("directv:") ? "DIRECTV" : fav.number), "tune", fav.number, active.has(String(fav.number)) ? "favorite favorite-active" : "favorite", /^(directv|xfinity):/.test(fav.number) ? (room.type !== "apple_tv" && !room.android_adb_launcher) : isAndroidNoApi)
+      ? '<button class="control favorite logo-favorite' + (active.has(String(fav.number)) ? " favorite-active" : native.selected === fav.number ? " favorite-selected" : "") + '" data-action="tune" data-value="' + this._escape(fav.number) + '"' + ((/^(directv|xfinity):/.test(fav.number) ? (room.type !== "apple_tv" && !room.android_adb_launcher) : isAndroidNoApi) ? " disabled" : "") + '><img src="' + this._escape(fav.logo) + '" alt="" loading="lazy"><span>' + this._escape(fav.name + " · " + (fav.number.startsWith("video:") ? "Video" : fav.number.startsWith("xfinity:") ? "Xfinity" : fav.number.startsWith("directv:") ? "DIRECTV" : fav.number) + selectedLabel(fav)) + '</span></button>'
+      : this._button(fav.name + " · " + (fav.number.startsWith("video:") ? "Video" : fav.number.startsWith("xfinity:") ? "Xfinity" : fav.number.startsWith("directv:") ? "DIRECTV" : fav.number) + selectedLabel(fav), "tune", fav.number, active.has(String(fav.number)) ? "favorite favorite-active" : native.selected === fav.number ? "favorite favorite-selected" : "favorite", /^(directv|xfinity):/.test(fav.number) ? (room.type !== "apple_tv" && !room.android_adb_launcher) : isAndroidNoApi)
     ).join("") || "";
     const favoritesSection = `            <h3 class="section-label">Favorites</h3>
             ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
@@ -966,6 +1005,7 @@ class CharmHousePanel extends HTMLElement {
           border:1px solid var(--divider-color,#8884); border-radius:13px; padding:7px; }
         .app-choice { min-height:40px; text-align:left; font-weight:500; }
         .favorites { display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:8px; }
+        .favorite.favorite-selected { border:2px dashed #00b8dc; }
         .favorite.favorite-active { border:2px solid #00b8dc; background:rgba(0,184,220,.12); box-shadow:0 0 9px rgba(0,184,220,.55); }
         .favorite { text-align:left; font-size:13px; line-height:1.3; overflow-wrap:anywhere; }
         .advanced-actions .control { min-height:48px; }

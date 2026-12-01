@@ -71,6 +71,7 @@ class CharmRoom:
         self.tune_status = "idle"
         self.tune_detail = ""
         self.last_channel: str | None = None
+        self.native_requested: str | None = None
         # A Channels app left idle overnight can reinitialize its guide on
         # the next tune even when Android reports the TV is powered on.
         self._last_android_verified_time: float | None = None
@@ -148,7 +149,8 @@ class CharmRoom:
         directv = catalog_for_settings(data.get("household") or {}, channels)
         xfinity = xfinity_catalog(data.get("household") or {}, channels)
         logos = {item["number"]: item["logo"] for item in [*channels, *directv, *xfinity] if item.get("logo")}
-        favorites = [{**fav, **({"logo": logos[fav["number"]]} if fav["number"] in logos else {})}
+        native = {item["number"]: item for item in [*directv, *xfinity]}
+        favorites = [{**fav, "channel_aliases": [native.get(fav["number"], {}).get(k, "") for k in ("name", "callsign", "channel_number")], **({"logo": logos[fav["number"]]} if fav["number"] in logos else {})}
                      for fav in self.favorites]
         return {
             "id": self.room_id,
@@ -183,6 +185,7 @@ class CharmRoom:
             "tune_status": self.tune_status,
             "tune_detail": self.tune_detail,
             "last_channel": self.last_channel,
+            "native_requested": self.native_requested,
             "favorites": favorites,
             "default_channel": self.config.get(CONF_DEFAULT_CHANNEL, ""),
             "android_api_configured": bool(self.config.get("channels_ip")),
@@ -396,6 +399,7 @@ class CharmRoom:
         )
 
     async def _interrupt_apple_tune(self) -> None:
+        self.native_requested = None
         task = self._active_tune_task
         if task is None or task is asyncio.current_task() or task.done():
             return
@@ -573,6 +577,7 @@ class CharmRoom:
                 # older tune to release the lock. Never dispatch stale work.
                 if self._active_tune_task is not current:
                     return
+                self.native_requested = None
                 self.tune_status = "tuning"
                 self.tune_detail = f"Requesting live channel {number}"
                 self.notify()
@@ -654,6 +659,7 @@ class CharmRoom:
             async with self._tune_lock:
                 if self._active_tune_task is not current:
                     return
+                self.native_requested = None
                 self.tune_status = "tuning"
                 self.tune_detail = f"Requesting DIRECTV {call}"
                 self.notify()
@@ -687,6 +693,7 @@ class CharmRoom:
                     raise
                 self.tune_status = "requested"
                 self.tune_detail = f"DIRECTV {call} requested; playback not verified"
+                self.native_requested = "directv:" + call
                 self.notify()
         finally:
             if self._active_tune_task is current:
@@ -704,7 +711,7 @@ class CharmRoom:
         call = row["callsign"]
         await self._async_native_link(
             f"Xfinity {call}", xfinity_url(row, apple=True),
-            android_command=lambda: xfinity_adb_command(row),
+            android_command=lambda: xfinity_adb_command(row), favorite_key=key,
         )
 
     def _apple_activity(self) -> str:
@@ -732,6 +739,7 @@ class CharmRoom:
 
     async def _async_native_link(
         self, label: str, apple_url: str, android_command: Callable[[], str] | None = None,
+        favorite_key: str | None = None,
     ) -> None:
         current = asyncio.current_task()
         previous = self._active_tune_task
@@ -742,6 +750,7 @@ class CharmRoom:
             async with self._tune_lock:
                 if self._active_tune_task is not current:
                     return
+                self.native_requested = None
                 self.tune_status = "tuning"
                 self.tune_detail = f"Requesting {label}"
                 self.notify()
@@ -777,6 +786,7 @@ class CharmRoom:
                     raise
                 self.tune_status = "requested"
                 self.tune_detail = f"{label} requested; playback not verified"
+                self.native_requested = favorite_key
                 self.notify()
         finally:
             if self._active_tune_task is current:

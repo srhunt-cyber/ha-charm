@@ -305,3 +305,35 @@ function check(states, room) {
 }
 
 console.log("CHaRM room sidebar status tests passed");
+
+{
+  const panel = new Panel();
+  const room = mkRoom("native", "apple_tv");
+  room.favorites = [
+    {number: "directv:ESPNHD", channel_aliases: ["ESPN", "ESPNHD", "206"]},
+    {number: "xfinity:1:2", channel_aliases: ["ESPN", "ESPND", "32"]},
+  ];
+  room.native_requested = "xfinity:1:2";
+  const attrs = {app_name: "Stream", media_title: "Monday Night Football"};
+  panel._hass = {states: {[room.streamer_media]: entity("playing", attrs)}};
+  assert.equal(panel._roomStatus(room).detail, "Xfinity Stream · Monday Night Football");
+  assert.equal(panel._nativeFavoriteState(room).active, "");
+  assert.equal(panel._nativeFavoriteState(room).selected, "xfinity:1:2");
+  attrs.media_channel = "ESPN";
+  assert.equal(panel._nativeFavoriteState(room).active, "xfinity:1:2");
+  attrs.app_name = "DIRECTV";
+  assert.equal(panel._nativeFavoriteState(room).active, "directv:ESPNHD");
+  attrs.media_channel = "CNN";
+  assert.equal(panel._nativeFavoriteState(room).selected, "");
+  attrs.app_name = "Netflix";
+  assert.equal(panel._nativeFavoriteState(room).active, "");
+  attrs.app_name = "Stream";
+  attrs.media_channel = "ESPN";
+  panel._hass.connection = {connected: false};
+  assert.equal(panel._nativeFavoriteState(room).active, "");
+  panel._hass.connection.connected = true;
+  room.is_on = false;
+  assert.equal(panel._nativeFavoriteState(room).active, "");
+  assert.equal(panel._appLabel("com.att.tv"), "DIRECTV");
+  assert.equal(panel._appLabel("com.xfinity.cloudtvr.tenfoot"), "Xfinity Stream");
+}
