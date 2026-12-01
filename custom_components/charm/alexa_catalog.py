@@ -63,6 +63,10 @@ def _name_key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
+def supports_favorite(room, number):
+    return not number.startswith("video:") or getattr(room, "streamer_type", None) == "apple_tv"
+
+
 def build_voice_catalog(
     rooms: Mapping[str, object],
     household_favorites: list[dict[str, str]] | None = None,
@@ -86,8 +90,6 @@ def build_voice_catalog(
     # including rooms using custom dashboard favorites. An explicitly
     # matching room favorite wins if its channel number differs.
     for favorite in household_favorites or []:
-        if favorite["number"].startswith("video:"):
-            continue
         label = " ".join(voice_label(favorite).split())
         folded = _name_key(label)
         if not folded:
@@ -95,10 +97,11 @@ def build_voice_catalog(
         names.setdefault(folded, label)
         destinations = by_name.setdefault(folded, {})
         for room_id in sorted(rooms):
-            destinations.setdefault(room_id, favorite["number"])
+            if supports_favorite(rooms[room_id], favorite["number"]):
+                destinations.setdefault(room_id, favorite["number"])
     for room_id, room in sorted(rooms.items()):
         for favorite in room.favorites:
-            if favorite["number"].startswith("video:"):
+            if not supports_favorite(room, favorite["number"]):
                 continue
             label = " ".join(voice_label(favorite).split())
             number = favorite["number"]
@@ -127,7 +130,8 @@ def build_voice_catalog(
         if len(numbers) == 1:
             default_number = next(iter(numbers))
             for room_id in sorted(rooms):
-                destinations.setdefault(room_id, default_number)
+                if supports_favorite(rooms[room_id], default_number):
+                    destinations.setdefault(room_id, default_number)
         # Different numbers for one name are resolved solely by explicit
         # per-room mappings. Never pick one based on publisher/order.
         digest = sha256(folded.encode("utf-8")).hexdigest()[:16]
@@ -162,7 +166,7 @@ def snapshot_intents(rooms, household, entries, slugify, effective_favorites):
             continue
         if cfg.get("name"):
             all_rooms[slugify(cfg["name"])] = SimpleNamespace(
-                favorites=effective_favorites(cfg, household)
+                streamer_type=cfg.get("streamer_type"), favorites=effective_favorites(cfg, household)
             )
     from .favorites import parse_favorites
     return build_voice_catalog(all_rooms, parse_favorites(
@@ -192,6 +196,8 @@ def add_voice_channel(intents, label, number, room_ids):
     key = "favorite_" + sha256(normalized.encode("utf-8")).hexdigest()[:16]
     if any(intent.key == key for intent in intents):
         raise ValueError("That voice name already exists. Choose a different alias.")
+    if favorite["number"].startswith("video:") and isinstance(room_ids, Mapping):
+        room_ids = [rid for rid, room in room_ids.items() if supports_favorite(room, number)]
     return [*intents, VoiceIntent(key, "CHaRM Watch " + voice_label(favorite),
         "favorite", "tune", tuple((room, favorite["number"]) for room in sorted(room_ids)))]
 
@@ -210,7 +216,8 @@ def add_household_voice_channels(intents, favorites, room_ids, reserved=()):
             continue
         from dataclasses import replace
         updated = add_voice_channel(updated, items[0]["name"], items[0]["number"], room_ids)
-        updated[-1] = replace(updated[-1], household_channel=items[0]["number"])
+        if not items[0]["number"].startswith("video:"):
+            updated[-1] = replace(updated[-1], household_channel=items[0]["number"])
     return updated
 
 

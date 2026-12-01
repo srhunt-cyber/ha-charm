@@ -707,6 +707,29 @@ class CharmRoom:
             android_command=lambda: xfinity_adb_command(row),
         )
 
+    def _apple_activity(self) -> str:
+        remote = self.hass.states.get(self.config.get(CONF_STREAMER_REMOTE, ""))
+        media = self.hass.states.get(self.config[CONF_STREAMER_MEDIA])
+        activity = remote.attributes.get("current_activity") if remote else None
+        if not activity and media:
+            activity = media.attributes.get("app_id") or media.attributes.get("app_name")
+        return str(activity or "").strip().casefold()
+
+    async def _prepare_xfinity_apple(self) -> None:
+        names = {"stream", "xfinity", "xfinity stream", "com.comcast.cim.x2"}
+        if self._apple_activity() in names:
+            return
+        entity = self.config[CONF_STREAMER_MEDIA]
+        state = self.hass.states.get(entity)
+        choices = (state.attributes.get("source_list") or []) if state else []
+        source = next((s for s in choices if isinstance(s, str) and s.casefold() in names), None)
+        if source:
+            await self.call_required("media_player", "select_source", entity, source=source)
+            for _ in range(8):
+                if self._apple_activity() in names:
+                    break
+                await asyncio.sleep(0.25)
+
     async def _async_native_link(
         self, label: str, apple_url: str, android_command: Callable[[], str] | None = None,
     ) -> None:
@@ -729,6 +752,8 @@ class CharmRoom:
                         if delay > 0:
                             await asyncio.sleep(delay)
                     if self.streamer_type == STREAMER_APPLE:
+                        if apple_url.startswith("xtv://"):
+                            await self._prepare_xfinity_apple()
                         await self.call_required(
                             "media_player", "play_media", self.config[CONF_STREAMER_MEDIA],
                             media_content_type="url", media_content_id=apple_url,

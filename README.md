@@ -37,7 +37,7 @@ The experimental branch is intended for testing. Back up Home Assistant before d
 
 ## Apple TV video favorites (a41)
 
-In CHaRM settings, open **Remote favorites**, choose **Household** or an individual Apple TV, and find **Add an Apple TV video favorite** above the channel browser. Enter a name such as **Dog TV**, paste the aquarium video's YouTube share link, choose **Add video favorite**, then **Save remote favorites**. Tap the favorite on the room remote to wake the room and open the video.
+In CHaRM settings, open **Remote favorites**, choose **Household** or an individual Apple TV, and find **Add an Apple TV video favorite** below the channel browser. Enter a name such as **Dog TV**, paste the aquarium video's YouTube share link, choose **Add video favorite**, then **Save remote favorites**. With Alexa scenes enabled, saving with automatic publishing checked also creates a Watch scene for the video on Apple TV rooms. Tap the favorite on the room remote to wake the room and open the video.
 
 Other HTTP and HTTPS video links are passed to Apple TV as entered. Opening a title and starting playback depend on the installed app. Household video favorites appear in Apple TV rooms that inherit or extend the household list.
 

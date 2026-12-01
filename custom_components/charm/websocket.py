@@ -188,7 +188,7 @@ async def ws_save_favorites(hass, connection, msg):
             manager = data.get("alexa_scene_manager")
             if manager and msg.get("auto_voice", True):
                 old_names = {" ".join(voice_label(item).split()).casefold() for item in parse_favorites(settings.get("household_favorites", ""))}
-                additions = [item for item in parse_favorites(text) if not item["number"].startswith("video:") and " ".join(voice_label(item).split()).casefold() not in old_names]
+                additions = [item for item in parse_favorites(text) if item["number"].startswith("video:") or " ".join(voice_label(item).split()).casefold() not in old_names]
                 await manager.async_add_household_favorites(additions)
             hass.config_entries.async_update_entry(entry, options={**entry.options, "household_favorites": text})
             settings["household_favorites"] = text
@@ -204,7 +204,7 @@ async def ws_save_favorites(hass, connection, msg):
             room.config.update({"favorites": text, "favorites_mode": mode})
             manager = data.get("alexa_scene_manager")
             if manager and msg.get("auto_voice", True):
-                await manager.async_add_household_favorites([item for item in parse_favorites(text) if item["number"].startswith(("directv:", "xfinity:"))])
+                await manager.async_add_household_favorites([item for item in parse_favorites(text) if item["number"].startswith(("directv:", "xfinity:", "video:"))])
         for room in data["rooms"].values():
             room.notify()
         connection.send_result(msg["id"], _editor_payload(data, settings))

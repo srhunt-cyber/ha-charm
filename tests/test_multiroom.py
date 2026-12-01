@@ -935,3 +935,36 @@ def test_video_favorite_dispatch_and_visibility():
         "media_content_id": "youtube://watch/dQw4w9WgXcQ",
     })
     assert apple.tune_status == "requested"
+
+
+def test_xfinity_cold_launch_superseded_by_a_new_tune():
+    room_type = _room_type()
+    hass = DummyHass()
+    room = room_type(hass, "media", "entry", {"name": "Media", "streamer_type": "apple_tv",
+                     "streamer_media": "media_player.atv", "streamer_remote": "remote.atv"})
+    room.inferred_on = True
+    activity = {"current_activity": "YouTube", "source_list": ["Stream"]}
+    hass.states.get = lambda _: types.SimpleNamespace(state="on", attributes=activity)
+    launched = asyncio.Event()
+    calls = []
+
+    async def record(domain, service, entity, **kwargs):
+        calls.append((service, kwargs))
+        if service == "select_source":
+            launched.set()
+
+    room.call_required = record
+
+    async def exercise():
+        first = asyncio.create_task(room._async_native_link("ESPN", "xtv://first"))
+        await asyncio.wait_for(launched.wait(), 1)
+        activity["current_activity"] = "Stream"
+        await room._async_native_link("CNN", "xtv://second")
+        with pytest.raises(asyncio.CancelledError):
+            await first
+
+    asyncio.run(exercise())
+    assert calls == [
+        ("select_source", {"source": "Stream"}),
+        ("play_media", {"media_content_type": "url", "media_content_id": "xtv://second"}),
+    ]

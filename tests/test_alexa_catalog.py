@@ -159,3 +159,11 @@ def test_upgrade_adds_streaming_controls_without_replacing_old_intents():
     assert updated[:len(old)] == old
     assert updated == entries
     assert module.append_missing_controls(updated) == updated
+
+
+def test_saved_video_scene_only_targets_apple_rooms():
+    video = {"name": "Bears", "number": "video:https://youtu.be/BnwmxJ6RDHw"}
+    rooms = {kind: SimpleNamespace(streamer_type=kind, favorites=[]) for kind in ("apple_tv", "android_tv")}
+    intents, _ = module.build_voice_catalog(rooms, [video])
+    scene = next(i for i in intents if i.name == "CHaRM Watch Bears")
+    assert scene.room_channels == (("apple_tv", video["number"]),)
