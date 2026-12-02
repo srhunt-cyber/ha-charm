@@ -161,10 +161,10 @@ want the CHaRM dashboard.
 ### Setting up a room correctly
 
 1. Choose **where Channels runs**: Apple TV, an external Android/Google TV device, or the smart TV itself.
-2. Select that device's **playback media player** and **normal navigation remote**. Do not pick the audio AVR as the streamer. For Android boxes with both Google Cast and Android TV Remote, use the **Android TV Remote** player.
+2. Select the **Streaming device** once. CHaRM resolves its playback media player and navigation remote when you save. Use **Playback and remote entity overrides** for manual configuration or ambiguous matches. Android uses Android TV Remote entities, not Google Cast. Existing room bindings remain available for review.
 3. Optionally choose a separate **physical TV power/status entity** and **volume-control device** (TV or AV receiver).
 4. On Android/Google TV, supply the **IP address of the device running Channels**, *not* the Channels DVR server IP. The local Channels client API uses TCP port `57000`.
-5. For Android / Google TV, configure the separate **Android Debug Bridge (ADB)** integration and choose its launcher entity. ADB launches Channels; the regular Android TV Remote can still handle D-pad navigation.
+5. For Android / Google TV, configure the separate **Android Debug Bridge (ADB)** integration. CHaRM selects a unique ADB entity when it belongs to the same Home Assistant device; otherwise choose it explicitly. ADB app launching is required regardless of the **Prefer ADB for navigation** switch. Leave that switch off for normal remote navigation, or enable it if navigation requires ADB. Apple TV does not use ADB.
 6. Configure the **CEC cold-wake workaround only for TVs that cannot be awakened through their HA TV entity** and where a streamer HDMI-CEC pulse is verified to work. This is not tied to LG, Sony or any particular TV brand.
 7. Use the CHaRM sidebar settings gear to select inherited, extended or custom favorites for each room. Legacy rooms retain custom favorites until you switch them.
 

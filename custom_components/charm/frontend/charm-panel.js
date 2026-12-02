@@ -1255,7 +1255,22 @@ class CharmHousePanel extends HTMLElement {
     `;
     if (markup === this._lastMarkup || this._interacting) return;
     this._lastMarkup = markup;
+    // Replacing all content can temporarily collapse HA's outer scroll
+    // container. Capture across shadow boundaries before that happens.
+    const scrollPositions = [];
+    for (let node = this; node; node = node.parentNode || node.host) {
+      if (typeof node.scrollTop === "number") {
+        scrollPositions.push([node, node.scrollLeft, node.scrollTop]);
+      }
+    }
+    const railScroll = this.shadowRoot.querySelector(".room-rail")?.scrollTop || 0;
     this.shadowRoot.innerHTML = markup;
+    for (const [node, left, top] of scrollPositions) {
+      node.scrollLeft = left;
+      node.scrollTop = top;
+    }
+    const rail = this.shadowRoot.querySelector(".room-rail");
+    if (rail) rail.scrollTop = railScroll;
     const appList = this.shadowRoot.querySelector("[data-app-list]");
     if (appList) appList.scrollTop = oldAppScroll;
     this._setupStatusTickers();

@@ -82,6 +82,7 @@ def _source_functions():
         "_schema_household": lambda defaults, *args: (defaults, {}),
         "ROOM_FORM_SECTIONS": {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_media","streamer_remote","remote_profile"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity"],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds","default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]},
         "_validate_adb_room": lambda *args: {},
+        "_resolve_streamer": lambda hass, values, existing=None: values,
         "HOUSEHOLD_FORM_SECTIONS": {
             "display_preferences": ("interface_mode", "room_order"),
             "shared_favorites": ("household_favorites",),

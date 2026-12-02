@@ -337,3 +337,26 @@ console.log("CHaRM room sidebar status tests passed");
   assert.equal(panel._appLabel("com.att.tv"), "DIRECTV");
   assert.equal(panel._appLabel("com.xfinity.cloudtvr.tenfoot"), "Xfinity Stream");
 }
+
+{
+  const panel = new Panel();
+  const outer = {scrollTop: 840, scrollLeft: 0};
+  const shadow = {host: outer};
+  panel.parentNode = shadow;
+  panel.scrollTop = 12;
+  panel.scrollLeft = 0;
+  panel.shadowRoot.querySelector = () => null;
+  panel.shadowRoot.querySelectorAll = () => [];
+  let html;
+  Object.defineProperty(panel.shadowRoot, 'innerHTML', {
+    get: () => html,
+    set: value => {html=value; outer.scrollTop=0; panel.scrollTop=0;},
+  });
+  panel._hass = {states: {}};
+  panel._render();
+  assert.equal(outer.scrollTop, 840, 'restore HA scroll container across shadow boundary');
+  assert.equal(panel.scrollTop, 12, 'restore panel scroll after content replacement');
+  panel._error = 'Changed status forces another render';
+  panel._render();
+  assert.equal(outer.scrollTop, 840, 'repeated state changes must not jump to top');
+}

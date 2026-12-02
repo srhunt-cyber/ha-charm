@@ -101,7 +101,7 @@ def _apply_quick_favorite(user_input: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-ROOM_FORM_SECTIONS = {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_media","streamer_remote","remote_profile"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity"],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds","default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]}
+ROOM_FORM_SECTIONS = {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_device","remote_profile"],"streaming_overrides":["streamer_media","streamer_remote"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity"],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds","default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]}
 
 
 def _flatten_room_form(values):
@@ -113,6 +113,39 @@ def _flatten_room_form(values):
                 raise ValueError("Invalid room section")
             result.update(nested)
     return result
+
+
+def _resolve_streamer(hass, values, existing=None):
+    """Resolve only unique enabled entities on the selected HA device."""
+    data = dict(values)
+    device = data.pop("streamer_device", None)
+    existing = existing or {}
+    if device:
+        registry = er.async_get(hass)
+        platform = "apple_tv" if data.get(CONF_STREAMER_TYPE) == STREAMER_APPLE else (
+            "braviatv" if data.get(CONF_REMOTE_PROFILE) == REMOTE_BRAVIA else "androidtv_remote"
+        )
+        entries = [entry for entry in registry.entities.values()
+                   if entry.device_id == device and not entry.disabled_by]
+        for key, domain, integration in (
+            (CONF_STREAMER_MEDIA, "media_player", platform),
+            (CONF_STREAMER_REMOTE, "remote", platform),
+            (CONF_ANDROID_ADB_MEDIA, "media_player", "androidtv"),
+        ):
+            # Existing values are shown in the override section. Changing the
+            # device must not silently retain those old bindings.
+            if data.get(key) and data.get(key) != existing.get(key):
+                continue
+            if key == CONF_ANDROID_ADB_MEDIA and platform == "apple_tv":
+                data[key] = ""
+                continue
+            matches = [entry.entity_id for entry in entries
+                       if entry.platform == integration and entry.entity_id.startswith(domain + ".")]
+            if key == CONF_ANDROID_ADB_MEDIA and not matches:
+                matches = [entry.entity_id for entry in entries
+                           if entry.platform == integration and entry.entity_id.startswith("remote.")]
+            data[key] = matches[0] if len(matches) == 1 else ""
+    return data
 
 
 def _schema(
@@ -164,10 +197,11 @@ def _schema(
         )),
         REMOTE_ANDROID,
     )
-    required(CONF_STREAMER_MEDIA, selector.EntitySelector(
+    optional("streamer_device", selector.DeviceSelector())
+    optional(CONF_STREAMER_MEDIA, selector.EntitySelector(
         selector.EntitySelectorConfig(domain="media_player")
     ))
-    required(CONF_STREAMER_REMOTE, selector.EntitySelector(
+    optional(CONF_STREAMER_REMOTE, selector.EntitySelector(
         selector.EntitySelectorConfig(domain="remote")
     ))
     optional(CONF_TV_ENTITY, selector.EntitySelector(
@@ -262,7 +296,7 @@ def _schema(
     for group, keys in ROOM_FORM_SECTIONS.items():
         members = {key: value for key, value in fields.items() if key.schema in keys}
         if members:
-            grouped[vol.Required(group)] = section(vol.Schema(members), {"collapsed": group in ("android_control", "room_voice", "channels_client", "room_favorites")})
+            grouped[vol.Required(group)] = section(vol.Schema(members), {"collapsed": group in ("streaming_overrides", "room_voice", "channels_client", "room_favorites")})
     return vol.Schema(grouped)
 
 
@@ -388,6 +422,8 @@ def _inherited_favorites(entries: list[Any]) -> str:
 
 def _validate(data: dict[str, Any]) -> dict[str, str]:
     """Validation is per room and does not require other rooms online."""
+    if not data.get(CONF_STREAMER_MEDIA) or not data.get(CONF_STREAMER_REMOTE):
+        return {"base": "streamer_entities_required"}
     if data.get(CONF_ALEXA_LIVE_ENABLED) and not data.get(CONF_ALEXA_ECHO_EVENTS):
         return {"base": "alexa_live_needs_echo"}
     try:
@@ -549,7 +585,7 @@ class CharmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            user_input = _flatten_room_form(user_input)
+            user_input = _resolve_streamer(self.hass, _flatten_room_form(user_input))
             name = user_input[CONF_NAME].strip()
             room_id = slugify(name)
             try:
@@ -628,7 +664,7 @@ class CharmOptionsFlow(config_entries.OptionsFlowWithReload):
         if household_active:
             existing.setdefault(CONF_FAVORITES_MODE, FAVORITES_CUSTOM)
         if user_input is not None:
-            user_input = _flatten_room_form(user_input)
+            user_input = _resolve_streamer(self.hass, _flatten_room_form(user_input), existing)
             try:
                 persisted = _apply_quick_favorite(user_input)
                 errors: dict[str, str] = {}
