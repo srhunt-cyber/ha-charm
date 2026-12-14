@@ -126,6 +126,20 @@ CHaRM adds one configurable room per television and one sidebar dashboard for th
 
 No copied remote-dashboard YAML is required.
 
+### Alexa TV sleep timers
+
+With Alexa scene publishing enabled, CHaRM automatically adds four household
+scenes named **CHaRM TV Sleep Timer 15 Minutes**, **30 Minutes**, **60 Minutes**
+and **120 Minutes**. Existing scenes keep their IDs. Expose the new scenes to
+Alexa and assign each one a voice routine, for example “TV off in 30 minutes.”
+Run the scene immediately so CHaRM can identify the Echo that heard the request.
+
+Each room has its own countdown. A second request replaces that room’s timer.
+When time runs out CHaRM runs the same action as TV Off in the original room,
+including Apple TV suspend where configured. Direct mode uses its usual target.
+Turning off the room through CHaRM, unloading that room or restarting Home
+Assistant clears its timer. A physical remote power cycle can leave a timer active.
+
 ## Supported playback devices
 
 | Where the Channels app runs | CHaRM room type | Main Home Assistant entities |
