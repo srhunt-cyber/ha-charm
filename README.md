@@ -29,9 +29,9 @@ The goal is simple: configure the choices once, so the rest of the family can wa
 
 CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
 
-## Current release: v0.2.0a44 (alpha)
+## Current release: v0.2.0a46 (alpha)
 
-[Download the current prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0a44) through HACS with prereleases enabled. This release includes native DIRECTV and Xfinity favorites, Apple TV video favorites and their Alexa scenes, plus the updated settings and app shortcuts.
+[Download the current prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0a46) through HACS with prereleases enabled. This release adds four room-aware TV sleep timer scenes for 15, 30, 60 and 120 minutes. Existing Alexa scene IDs stay the same.
 
 In a44, the now-playing label identifies **Xfinity Stream** and **DIRECTV** explicitly. A provider favorite glows when explicit channel metadata identifies it. If CHaRM has only sent a tune request, a dashed **Last selected (unconfirmed)** indicator distinguishes that request from confirmed playback. A program title alone is not used to guess the channel, and this status handling adds no tuning delay.
 
