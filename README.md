@@ -29,6 +29,31 @@ The goal is simple: configure the choices once, so the rest of the family can wa
 
 CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
 
+## Physical remotes preview (v0.3.0a1)
+
+The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/charm-remote-bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
+
+1. Pair the TiVo S6V on the Linux host using the bridge instructions. With bridge 0.1.1, check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Avoid Power.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
+2. Connect Home Assistant and the bridge to the same trusted MQTT broker. Check for live button events on `charm/bridge/+/remote/+/event`. The HA discovery prefix can stay unchanged. Restrict publishing to trusted bridges. Anyone who can publish matching messages can operate an assigned TV.
+3. Install the prerelease, restart Home Assistant and reload the CHaRM panel. As an administrator, open the remote icon beside settings, select **Add remote** and tap **2** once on an unassigned remote within 20 seconds. Choose a television and give the remote a name.
+4. Select **Learn button**, tap the TiVo logo and choose **TV / Home** if a distinct code appears. Select **Save remote**. Test arrows and Select with the TV already on. A learned code applies to every button reporting that code.
+5. Reopen the remote to change TVs or map a colored button to a room favorite. Choose **Default** to clear an override. **Unassign remote** keeps the Bluetooth pairing. Moving to another bridge requires a new assignment.
+
+| Buttons | Default behavior |
+| --- | --- |
+| Arrows, Select, Back | Navigate the assigned streamer independently of the room selected on the phone |
+| Play and Pause | Separate playback commands |
+| Rewind and Fast Forward | Seek in active Channels with a known client IP. Otherwise use the streamer skip commands |
+| Replay and Advance | Chapter skip in active Channels with a known client IP. Otherwise use the streamer skip commands |
+| Guide | Open the room's Channels guide |
+| Channel up and down | Send the streamer channel keys where supported |
+| Volume and Mute | Use the room audio target |
+| Digits | Tune after 1.5 seconds or press Select immediately. Back cancels pending digits. Android maps 2–69 to the .1 subchannel unless an exact favorite exists. Apple TV uses literal digits. Map a spare button to the decimal point for subchannels |
+| Last, colors and unidentified keys | Assign individually as needed |
+| Power and Record | Reserved and ignored |
+
+Only assigned remotes control a room. Learning consumes the matching press. Retained events and releases are ignored. Only arrows and volume repeat. Each remote has its own number buffer. If setup times out, check live MQTT events before pairing again. If you close a listening dialog, allow the 20-second listening window to expire before retrying.
+
 ## CHaRM v0.2.1
 
 The phone remote now shares each TV's sleep timer with Alexa. After updating

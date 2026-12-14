@@ -452,6 +452,144 @@ class CharmHousePanel extends HTMLElement {
     if (cancel) cancel.hidden = !seconds;
   }
 
+  async _physicalRemotes() {
+    if (!this._hass?.user?.is_admin || this.shadowRoot.querySelector(".physical")) return;
+    const esc = v => this._escape(v);
+    const dialog = document.createElement("dialog");
+    dialog.className = "physical";
+    dialog.setAttribute("aria-labelledby","physical-title");
+    dialog.innerHTML = `
+      <div class="pr-top"><h2 id="physical-title">Physical remotes</h2>
+        <button class="control" data-dismiss aria-label="Close">✕</button></div>
+      <div data-body></div><div data-notice role="status"></div>`;
+    const body = dialog.querySelector("[data-body]");
+    const note = dialog.querySelector("[data-notice]");
+    const dismiss = dialog.querySelector("[data-dismiss]");
+    const ws = (op, fields = {}) => this._hass.callWS({type:"charm/physical_remotes", op, ...fields});
+    let state, draft, uid, busy = false;
+    const task = async (label, action) => {
+      if (busy) return;
+      busy = true;
+      note.textContent = label;
+      body.inert = true;
+      try {
+        await action();
+        note.textContent = "";
+      } catch (e) {
+        note.textContent = e.message || "Request failed. Check MQTT and retry.";
+      } finally {
+        busy = false;
+        body.inert = false;
+      }
+    };
+    const roomFor = id => state.rooms.find(r => r.id === id);
+    const choices = [
+      ["ignore","Ignore"],["home","TV / Home"],["watch","Watch live TV"],
+      ["guide","Channels Guide"],["channels_home","Channels Library"],
+      ["back","Back"],["select","Select / tune now"],["play","Play"],["pause","Pause"],
+      ["play_pause","Play / pause"],["rewind","Rewind"],["fast_forward","Fast forward"],
+      ["previous","Replay"],["next","Advance"],["up","Up"],["down","Down"],
+      ["left","Left"],["right","Right"],["channel_up","Channel up"],["channel_down","Channel down"],
+      ["volume_up","Volume up"],["volume_down","Volume down"],["mute","Mute"],
+      ["decimal","Channel decimal point"],["clear","Clear digits"]
+    ];
+    const buttons = ["up","down","left","right","select","back","home","guide","play","pause",
+      "rewind","fast_forward","previous","next","channel_up","channel_down","volume_up",
+      "volume_down","mute","last","red","green","blue","yellow","properties","video_next","slow"];
+    const list = () => {
+      note.textContent = "";
+      body.innerHTML = `<p>Assign a Bluetooth remote to one TV. It keeps controlling that room when you switch rooms on your phone.</p>
+        ${Object.entries(state.bindings).map(([id,b]) =>
+          `<button class="control pr-row" data-edit="${esc(id)}">
+            <strong>${esc(b.name)}</strong><span>${esc(roomFor(b.room)?.name || "Room unavailable")} ›</span>
+            <small>${esc(id)}</small></button>`).join("")}
+        <button class="control primary pr-wide" data-add ${state.rooms.length ? "" : "disabled"}>+ Add remote</button>
+        <p>${state.rooms.length ? "Pair on the Linux bridge first. Enable MQTT there and in Home Assistant. After clicking Add, press 2 on the new remote." : "Add a TV to CHaRM first."}</p>`;
+      body.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => {
+        uid = el.dataset.edit;
+        draft = {...state.bindings[uid], overrides:{...state.bindings[uid].overrides}};
+        edit();
+      });
+      body.querySelector("[data-add]").onclick = () => task("Listening for 20 seconds… Press 2 on an unassigned remote.", async () => {
+        const result = await ws("listen");
+        uid = result.uid;
+        draft = {name:"TiVo S6V · " + uid.slice(-4), room:"", numbers:true, overrides:{}};
+        edit(result.button);
+      });
+    };
+    const edit = (learned = "") => {
+      const room = roomFor(draft.room);
+      const options = (items, value) => items.map(([key,title]) =>
+        `<option value="${esc(key)}"${key===value ? " selected" : ""}>${esc(title)}</option>`).join("");
+      const actions = [...choices, ...(room?.favorites || []).map(f => ["favorite:"+f.number,"★ "+f.name])];
+      const keys = new Set([...Object.keys(draft.overrides), ...buttons]);
+      if (learned) keys.add(learned);
+      const attached = Boolean(state.bindings[uid]);
+      body.innerHTML = `<small>${esc(uid)}</small>
+        <label>Remote name<input data-name required maxlength="64" value="${esc(draft.name)}"></label>
+        <label>Television<select data-tv><option value="">Choose a room</option>
+          ${options(state.rooms.map(r=>[r.id,r.name+" · "+r.type.replaceAll("_"," ")]), draft.room)}</select></label>
+        <label class="pr-check"><input type="checkbox" data-digits ${draft.numbers ? "checked" : ""}> Tune digits after 1.5 seconds</label>
+        <p>Arrows navigate. Playback keys control the active app. Guide opens Channels. Volume follows the room audio setting.</p>
+        <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
+        <p>Learn the TiVo logo and choose TV / Home. Power and Record have no default action. Avoid Power during setup.</p>
+        ${learned ? `<strong>Detected · ${esc(learned)}</strong>` : ""}
+        <div class="pr-pair"><label>Button<select data-key>${options([...keys].map(k=>[k,k]),learned)}</select></label>
+        <label>Action<select data-map></select></label></div>
+        <div data-mapped></div>
+        <div class="pr-top"><button class="control" data-return>Cancel</button>
+        <button class="control primary" data-save>Save remote</button></div>
+        ${attached ? '<button class="control pr-wide" data-remove>Unassign remote</button>' : ""}`;
+      const get = n => body.querySelector("[data-"+n+"]");
+      const update = () => {
+        const key = get("key").value;
+        const val = draft.overrides[key] || "";
+        const missing = v => !actions.some(([a])=>a===v);
+        get("map").innerHTML = options([["","Default"], ...actions,
+          ...(val && missing(val) ? [[val,"Unavailable — reset"]] : [])], val);
+        get("mapped").innerHTML = Object.entries(draft.overrides).map(([k,v])=>
+          `<button class="control pr-row" data-shortcut="${esc(k)}"><span>${esc(k)}</span><strong>${esc(actions.find(([a])=>a===v)?.[1] || "Unavailable — reset")}</strong></button>`).join("");
+        get("mapped").querySelectorAll("[data-shortcut]").forEach(b => b.onclick = () => {
+          get("key").value = b.dataset.shortcut;
+          update();
+        });
+        get("save").disabled = !room || !draft.name.trim() || Object.values(draft.overrides).some(missing);
+      };
+      get("key").onchange = update;
+      get("map").onchange = e => {
+        if (e.target.value) draft.overrides[get("key").value] = e.target.value;
+        else delete draft.overrides[get("key").value];
+        update();
+      };
+      get("tv").onchange = e => { draft.room = e.target.value; edit(get("key").value); };
+      get("name").oninput = e => { draft.name = e.target.value; update(); };
+      get("digits").onchange = e => { draft.numbers = e.target.checked; };
+      get("return").onclick = list;
+      get("learn").onclick = () => task("Listening for 20 seconds… Press the button to map.", async () => {
+        const result = await ws("listen",{uid});
+        if (["power","record"].includes(result.button)) {
+          throw new Error("Power and Record are reserved in this preview.");
+        }
+        edit(result.button);
+      });
+      get("save").onclick = () => task("Saving…", async () => {
+        state = await ws("save",{uid,...draft});
+        list();
+      });
+      if (attached) get("remove").onclick = () => {
+        if (window.confirm("Remove this assignment? Bluetooth pairing will be preserved.")) {
+          task("Removing…", async () => { state = await ws("remove",{uid}); list(); });
+        }
+      };
+      update();
+    };
+    dismiss.onclick = () => dialog.close();
+    dialog.onclose = () => { dialog.remove(); this._render(); };
+    this.shadowRoot.append(dialog);
+    dialog.showModal();
+    await task("Loading remotes…", async () => { state = await ws("list"); list(); });
+  }
+
   _openSleep() {
     const room = this._room();
     if (!room) return;
@@ -510,6 +648,7 @@ class CharmHousePanel extends HTMLElement {
     const action = button.dataset.action;
     const value = button.dataset.value;
     if (!action) return;
+    if (action === "physical-remotes") { this._physicalRemotes(); return; }
     if (action === "sleep") {
       this._openSleep();
       return;
@@ -1188,6 +1327,23 @@ class CharmHousePanel extends HTMLElement {
         [data-sleep-clock] { padding:3px 8px; border-radius:10px; font-weight:700;
           font-variant-numeric:tabular-nums; white-space:nowrap; }
         [data-sleep-clock].soon { background:#ba2030; color:white; }
+        dialog.physical { background:var(--card-background-color,#fff); color:var(--primary-text-color);
+          border:1px solid var(--divider-color); border-radius:20px; padding:20px; box-sizing:border-box;
+          width:min(480px,95vw); max-height:90dvh; overflow:auto; overscroll-behavior:contain; }
+        .physical::backdrop { background:#10162299; }
+        .physical h2 { font-size:21px; margin:0; }
+        .physical p,.physical small { font-size:14px; color:var(--secondary-text-color); line-height:1.45; overflow-wrap:anywhere; }
+        .physical .pr-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0; }
+        .physical .pr-wide { width:100%; margin-top:8px; }
+        .physical .pr-row { display:grid; width:100%; grid-template-columns:1fr 1fr; text-align:left; gap:5px; margin:8px 0; overflow-wrap:anywhere; }
+        .physical .pr-row small { grid-column:1 / -1; }
+        .physical label { display:grid; gap:6px; min-width:0; margin:12px 0; font-size:14px; }
+        .physical input:not([type=checkbox]),.physical select { background:var(--secondary-background-color,#eee);
+          width:100%; box-sizing:border-box; font-size:16px; color:inherit; border:1px solid var(--divider-color,#888);
+          min-height:44px; padding:8px; border-radius:9px; }
+        .physical .pr-check { display:flex; align-items:center; }
+        .physical .pr-pair { display:grid; grid-template-columns:2fr 3fr; gap:8px; }
+        .physical [data-notice]:not(:empty) { position:sticky; bottom:0; padding:10px; background:var(--card-background-color,#fff); font-weight:600; }
         .sleep-picker { width:min(310px,90vw); box-sizing:border-box; border:0;
           border-radius:18px; padding:18px; color:var(--primary-text-color,#222);
           background:var(--card-background-color,white); text-align:center; }
@@ -1232,6 +1388,7 @@ class CharmHousePanel extends HTMLElement {
           <div class="muted header-subtitle">Channels · whole-home remote</div>
         </div>
         <div class="header-actions">
+          ${this._hass?.user?.is_admin ? '<button type="button" class="control" data-action="physical-remotes" aria-label="Physical remotes" title="Physical remotes"><ha-icon icon="mdi:remote"></ha-icon></button>' : ""}
           <button type="button" class="control" data-action="editor-open" aria-label="CHaRM settings" title="CHaRM settings">⚙</button>
         </div>
       </header>
@@ -1346,7 +1503,7 @@ class CharmHousePanel extends HTMLElement {
         </section>
       </div>
     `;
-    if (this.shadowRoot.querySelector(".sleep-picker[open]")) return;
+    if (this.shadowRoot.querySelector(".sleep-picker[open], .physical[open]")) return;
     if (markup === this._lastMarkup || this._interacting) return;
     this._lastMarkup = markup;
     // Replacing all content can temporarily collapse HA's outer scroll

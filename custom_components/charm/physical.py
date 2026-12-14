@@ -1,0 +1,387 @@
+"""Opt-in physical remotes. Only admins bind a bridge/remote pair to a room entry."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN, STREAMER_APPLE
+
+_LOGGER = logging.getLogger(__name__)
+TOPIC = "charm/bridge/+/remote/+/event"
+IDENTITY = re.compile(r"[a-zA-Z0-9_-]{1,48}/[a-f0-9]{12}")
+BUTTON = re.compile(r"[a-z0-9_]{1,48}")
+NAV = {
+    "up",
+    "down",
+    "left",
+    "right",
+    "select",
+    "back",
+    "home",
+    "play",
+    "pause",
+    "play_pause",
+    "channel_up",
+    "channel_down",
+}
+AUDIO = {"volume_up", "volume_down", "mute"}
+REPEATABLE = {"up", "down", "left", "right", "volume_up", "volume_down"}
+TRANSPORT = {
+    "rewind": ("seek_backward", "skip_backward"),
+    "fast_forward": ("seek_forward", "skip_forward"),
+    "previous": ("chapter_backward", "skip_backward"),
+    "next": ("chapter_forward", "skip_forward"),
+}
+ACTIONS = (
+    NAV
+    | AUDIO
+    | set(TRANSPORT)
+    | {"guide", "channels_home", "watch", "decimal", "clear", "ignore"}
+)
+
+
+def parse_event(msg):
+    """Accept only fresh bridge button events with matching topic and payload."""
+    if (
+        msg.retain
+        or not isinstance(msg.payload, (str, bytes))
+        or len(msg.payload) > 1024
+    ):
+        return None
+    parts = msg.topic.split("/")
+    if (
+        len(parts) != 6
+        or parts[:2] != ["charm", "bridge"]
+        or parts[3::2] != ["remote", "event"]
+    ):
+        return None
+    uid = parts[2] + "/" + parts[4]
+    if not IDENTITY.fullmatch(uid):
+        return None
+    try:
+        data = json.loads(msg.payload)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or (data.get("bridge_id"), data.get("remote_id")) != (
+        parts[2],
+        parts[4],
+    ):
+        return None
+    key = data.get("button")
+    if not isinstance(key, str) or not BUTTON.fullmatch(key):
+        return None
+    if data.get("action") not in ("press", "repeat"):
+        return None
+    return uid, key, data["action"]
+
+
+async def route(room, key):
+    if key in NAV:
+        await room.async_send_key(key)
+    elif key in TRANSPORT:
+        channels, native = TRANSPORT[key]
+        await room.async_send_key(channels if room.active_channels_ip() else native)
+    elif key in AUDIO:
+        await room.async_volume(key)
+    elif key == "guide":
+        await room.async_guide()
+    elif key == "channels_home":
+        await room.async_channels_home()
+    elif key == "watch":
+        await room.async_watch()
+    elif key.startswith("favorite:"):
+        dest = key.removeprefix("favorite:")
+        if any(f["number"] == dest for f in room.favorites):
+            await room.async_tune(dest)
+
+
+def resolve_number(room, digits):
+    # Match the Android panel's major-channel rule. Apple TV keeps literal input.
+    if (
+        room.streamer_type != STREAMER_APPLE
+        and "." not in digits
+        and len(digits) <= 2
+        and 2 <= int(digits) <= 69
+        and not any(f["number"] == digits for f in room.favorites)
+    ):
+        return digits + ".1"
+    return digits.rstrip(".")
+
+
+class Remotes:
+    def __init__(self, hass):
+        self.hass = hass
+        self.store = Store(hass, 1, "charm_physical_remotes")
+        self.bindings = {}
+        self.inputs = {}
+        self.held = {}
+        self.pending = {}
+        self.learn = None
+        self.unsub = None
+        self.lock = asyncio.Lock()
+        self.sub_lock = asyncio.Lock()
+        self.closed = False
+        self.retry = None
+
+    def rooms(self):
+        return {r.entry_id: r for r in self.hass.data[DOMAIN]["rooms"].values()}
+
+    async def subscribe(self):
+        async with self.sub_lock:
+            if self.unsub or self.closed:
+                return
+            if "mqtt" not in self.hass.config.components:
+                raise HomeAssistantError("Set up MQTT in Home Assistant first.")
+            from homeassistant.components import mqtt
+
+            self.unsub = await mqtt.async_subscribe(
+                self.hass, TOPIC, self.receive, qos=0
+            )
+            if self.closed:
+                self.unsubscribe_idle()
+
+    def unsubscribe_idle(self):
+        if self.unsub and (self.closed or (not self.bindings and not self.learn)):
+            self.unsub()
+            self.unsub = None
+
+    async def start(self, _event=None):
+        self.retry = None
+        if self.bindings and not self.closed:
+            try:
+                await self.subscribe()
+            except Exception as err:
+                _LOGGER.warning(
+                    "Physical remotes waiting for MQTT (%s). Retrying in 60 seconds",
+                    err,
+                )
+                self.retry = self.hass.loop.call_later(
+                    60, lambda: self.hass.async_create_task(self.start())
+                )
+
+    def clear(self, uid):
+        if item := self.inputs.pop(uid, None):
+            item[1].cancel()
+        self.held.pop(uid, None)
+
+    def unload(self, room):
+        for uid, binding in self.bindings.items():
+            if binding["room"] == room.entry_id:
+                self.clear(uid)
+
+    @callback
+    def stop(self, _event):
+        self.closed = True
+        if self.retry:
+            self.retry.cancel()
+        if self.learn:
+            self.learn[1].cancel()
+        for uid in list(self.inputs):
+            self.clear(uid)
+        self.unsubscribe_idle()
+
+    async def listen(self, uid):
+        if self.learn:
+            raise ValueError("Another remote scan is active. Try again in 20 seconds.")
+        waiter = self.hass.loop.create_future()
+        self.learn = (uid, waiter)
+        if uid:
+            self.clear(uid)
+        try:
+            await self.subscribe()
+            try:
+                return await asyncio.wait_for(waiter, 20)
+            except TimeoutError as err:
+                raise ValueError(
+                    "No matching press. Check the bridge topic and try again."
+                ) from err
+        finally:
+            self.learn = None
+            self.unsubscribe_idle()
+
+    def enqueue(self, uid, room, binding, key, number=None):
+        if self.pending.get(uid, 0) >= 8:
+            return
+        self.pending[uid] = self.pending.get(uid, 0) + 1
+
+        async def send():
+            try:
+                if (
+                    self.closed
+                    or self.bindings.get(uid) is not binding
+                    or self.rooms().get(room.entry_id) is not room
+                ):
+                    return
+                if number:
+                    await room.async_tune(resolve_number(room, number))
+                else:
+                    await route(room, key)
+            except Exception as err:
+                _LOGGER.warning(
+                    "Physical remote command failed in %s: %s", room.name, err
+                )
+            finally:
+                self.pending[uid] -= 1
+                if not self.pending[uid]:
+                    del self.pending[uid]
+
+        self.hass.async_create_task(send(), "CHaRM physical remote")
+
+    def finish(self, uid, room, binding):
+        if item := self.inputs.pop(uid, None):
+            item[1].cancel()
+            self.enqueue(uid, room, binding, "tune", item[0])
+
+    @callback
+    def receive(self, msg):
+        event = parse_event(msg)
+        if not event or self.closed:
+            return
+        uid, button, action = event
+        binding = self.bindings.get(uid)
+        if self.learn and (self.learn[0] == uid or (not self.learn[0] and not binding)):
+            if action == "press" and not self.learn[1].done():
+                self.learn[1].set_result({"uid": uid, "button": button})
+            return
+        if (
+            button in ("power", "record")
+            or not binding
+            or not (room := self.rooms().get(binding["room"]))
+        ):
+            return
+        key = binding["overrides"].get(button, button)
+        now = self.hass.loop.time()
+        if action == "repeat":
+            prior, last = self.held.get(uid, ("", 0))
+            if key not in REPEATABLE or prior != button or not 0.13 <= now - last <= 2:
+                return
+        self.held[uid] = (button, now)
+        if binding["numbers"] and (key.isdigit() or key == "decimal"):
+            digits = self.inputs.get(uid, ("",))[0] + ("." if key == "decimal" else key)
+            if not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{0,3})?", digits):
+                self.clear(uid)
+                return
+            self.clear(uid)
+            timer = self.hass.loop.call_later(1.5, self.finish, uid, room, binding)
+            self.inputs[uid] = digits, timer
+            return
+        if uid in self.inputs:
+            if key == "select":
+                self.finish(uid, room, binding)
+                return
+            self.clear(uid)
+            if key == "back":
+                return
+        if key in ACTIONS - {"ignore", "decimal", "clear"} or key.startswith(
+            "favorite:"
+        ):
+            self.enqueue(uid, room, binding, key)
+
+    async def edit(self, msg):
+        uid = msg["uid"]
+        async with self.lock:
+            updated = self.bindings.copy()
+            if msg["op"] == "remove":
+                updated.pop(uid, None)
+            else:
+                room = self.rooms().get(msg["room"])
+                name = msg["name"].strip()
+                if not room or not name or not IDENTITY.fullmatch(uid):
+                    raise ValueError("Choose a loaded room, a remote and a name.")
+                overrides = msg["overrides"]
+                allowed = ACTIONS | {"favorite:" + f["number"] for f in room.favorites}
+                if len(overrides) > 80 or any(
+                    not isinstance(k, str)
+                    or not BUTTON.fullmatch(k)
+                    or k in ("power", "record")
+                    or not isinstance(v, str)
+                    or v not in allowed
+                    for k, v in overrides.items()
+                ):
+                    raise ValueError(
+                        "Choose valid button actions or remove unavailable favorites."
+                    )
+                await self.subscribe()
+                updated[uid] = dict(
+                    room=room.entry_id,
+                    name=name,
+                    overrides=overrides,
+                    numbers=msg["numbers"],
+                )
+            await self.store.async_save(updated)
+            self.bindings = updated
+            self.clear(uid)
+            self.unsubscribe_idle()
+
+    def snapshot(self):
+        return {
+            "bindings": self.bindings,
+            "mqtt": bool(self.unsub),
+            "rooms": [
+                {
+                    "id": r.entry_id,
+                    "name": r.name,
+                    "type": r.streamer_type,
+                    "favorites": [
+                        {"name": f["name"], "number": f["number"]} for f in r.favorites
+                    ],
+                }
+                for r in self.rooms().values()
+            ],
+        }
+
+
+@websocket_api.websocket_command(
+    {
+        "type": "charm/physical_remotes",
+        vol.Required("op"): vol.In(("list", "listen", "save", "remove")),
+        vol.Optional("uid", default=""): vol.All(str, vol.Length(max=61)),
+        vol.Optional("room", default=""): str,
+        vol.Optional("name", default=""): vol.All(str, vol.Length(max=64)),
+        vol.Optional("overrides", default={}): dict,
+        vol.Optional("numbers", default=True): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_remotes(hass, connection, msg):
+    if not connection.user.is_admin:
+        connection.send_error(
+            msg["id"], "unauthorized", "Administrator access required."
+        )
+        return
+    router = hass.data[DOMAIN]["physical"]
+    try:
+        if msg["op"] == "listen":
+            result = await router.listen(msg["uid"])
+        else:
+            if msg["op"] != "list":
+                await router.edit(msg)
+            result = router.snapshot()
+        connection.send_result(msg["id"], result)
+    except (ValueError, HomeAssistantError, OSError, ImportError) as err:
+        connection.send_error(msg["id"], "remote_error", str(err))
+
+
+async def setup_remotes(hass):
+    router = Remotes(hass)
+    hass.data[DOMAIN]["physical"] = router
+    websocket_api.async_register_command(hass, ws_remotes)
+    try:
+        router.bindings = await router.store.async_load() or {}
+    except HomeAssistantError:
+        _LOGGER.exception(
+            "Cannot load physical remotes. Continuing without remote control"
+        )
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, router.stop)
+    if router.bindings:
+        await router.start()

@@ -1,0 +1,187 @@
+"""Exercise the MQTT boundary and real CHaRM room translation with HA installed."""
+
+import asyncio
+import json
+import tempfile
+import sys
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+try:
+    from homeassistant.core import HomeAssistant
+except ModuleNotFoundError as exc:
+    if exc.name != "homeassistant":
+        raise
+    raise unittest.SkipTest("Requires Home Assistant") from exc
+
+from custom_components.charm.physical import Remotes, TOPIC, route
+from custom_components.charm.room import CharmRoom
+
+# Offline scene tests install temporary HA stubs in sys.modules.
+HA_MODULES = {
+    k: v
+    for k, v in sys.modules.items()
+    if k == "homeassistant" or k.startswith("homeassistant.")
+}
+UID = "test-bridge/112233445566"
+
+
+def event(button, action="press", uid=UID, retain=False):
+    bridge, remote = uid.split("/")
+    return SimpleNamespace(
+        topic=f"charm/bridge/{bridge}/remote/{remote}/event",
+        retain=retain,
+        payload=json.dumps(
+            dict(button=button, action=action, bridge_id=bridge, remote_id=remote)
+        ),
+    )
+
+
+class TestRemotes(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.enterContext(patch.dict(sys.modules, HA_MODULES))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.hass = HomeAssistant(tmp.name)
+        self.hass.config.components.add("mqtt")
+        self.room = CharmRoom(
+            self.hass,
+            "basement",
+            "a",
+            dict(
+                name="Basement",
+                streamer_type="apple_tv",
+                streamer_media="media_player.tv",
+                streamer_remote="remote.tv",
+                channels_ip="192.168.1.45",
+            ),
+        )
+        self.room.call_required = AsyncMock()
+        self.room.async_tune = AsyncMock()
+        self.hass.data["charm"] = {"rooms": {"basement": self.room}}
+        self.router = Remotes(self.hass)
+        self.unsub = Mock()
+        self.subscribe = self.enterContext(
+            patch(
+                "homeassistant.components.mqtt.async_subscribe",
+                new=AsyncMock(return_value=self.unsub),
+            )
+        )
+        self.binding = dict(
+            op="save", room="a", uid=UID, name="S6V", numbers=True, overrides={}
+        )
+
+    async def asyncTearDown(self):
+        self.router.stop(None)
+        await self.hass.async_block_till_done()
+
+    async def test_registration(self):
+        self.subscribe.assert_not_called()
+        scan = asyncio.create_task(self.router.listen(""))
+        await asyncio.sleep(0)
+        self.subscribe.assert_awaited_once_with(
+            self.hass, TOPIC, self.router.receive, qos=0
+        )
+        self.router.receive(event("2", retain=True))
+        self.router.receive(event("2", "release"))
+        self.assertFalse(scan.done())
+        self.router.receive(event("2"))
+        self.assertEqual(await scan, dict(uid=UID, button="2"))
+        self.assertFalse(self.router.inputs)
+        await self.router.edit(self.binding)
+        restored = Remotes(self.hass)
+        self.assertEqual((await restored.store.async_load())[UID]["room"], "a")
+        await self.router.edit(dict(op="remove", uid=UID))
+        self.assertIsNone(self.router.unsub)
+
+    async def test_translation(self):
+        for platform, commands in [
+            ("apple_tv", ["left", "menu", "home", "play", "pause", "skip_forward"]),
+            (
+                "android_tv",
+                [
+                    "DPAD_LEFT",
+                    "BACK",
+                    "HOME",
+                    "MEDIA_PLAY",
+                    "MEDIA_PAUSE",
+                    "MEDIA_FAST_FORWARD",
+                ],
+            ),
+        ]:
+            self.room.config["streamer_type"] = platform
+            for button, cmd in zip(
+                ["left", "back", "home", "play", "pause", "fast_forward"],
+                commands,
+                strict=True,
+            ):
+                await route(self.room, button)
+                self.room.call_required.assert_called_with(
+                    "remote", "send_command", "remote.tv", command=cmd
+                )
+
+    async def test_channels(self):
+        self.room.inferred_on = True
+        self.hass.states.async_set(
+            "media_player.tv", "playing", {"app_name": "Channels"}
+        )
+        self.room.async_channels_transport = AsyncMock()
+        self.room.async_guide = AsyncMock()
+        self.room.async_volume = AsyncMock()
+        for key, cmd in [
+            ("fast_forward", "seek_forward"),
+            ("next", "chapter_forward"),
+            ("previous", "chapter_backward"),
+            ("rewind", "seek_backward"),
+        ]:
+            await route(self.room, key)
+            self.room.async_channels_transport.assert_called_with(cmd)
+        await route(self.room, "guide")
+        await route(self.room, "volume_up")
+        self.room.async_guide.assert_awaited_once()
+        self.room.async_volume.assert_awaited_once_with("volume_up")
+
+    async def test_filters_and_learning(self):
+        await self.router.edit(dict(self.binding, overrides={"scan_12340001": "home"}))
+        bad = event("up")
+        bad.payload = "{}"
+        for msg in (
+            bad,
+            event("up", retain=True),
+            event("up", "release"),
+            event("up", "repeat"),
+            event("up", uid="other/112233445566"),
+            event("power"),
+            event("record"),
+        ):
+            self.router.receive(msg)
+        scan = asyncio.create_task(self.router.listen(UID))
+        await asyncio.sleep(0)
+        self.router.receive(event("scan_12340001"))
+        self.assertEqual((await scan)["button"], "scan_12340001")
+        self.room.call_required.assert_not_called()
+        self.router.receive(event("scan_12340001"))
+        await asyncio.sleep(0)
+        self.room.call_required.assert_awaited_once_with(
+            "remote", "send_command", "remote.tv", command="home"
+        )
+        with self.assertRaises(ValueError):
+            await self.router.edit(dict(self.binding, overrides={"power": "up"}))
+
+    async def test_digits(self):
+        await self.router.edit(self.binding)
+        other = "another/112233445566"
+        await self.router.edit(dict(self.binding, uid=other))
+        self.router.receive(event("9", uid=other))
+        for k in ("2", "back", "6", "1", "0", "4", "select"):
+            self.router.receive(event(k))
+        await asyncio.sleep(0)
+        self.room.async_tune.assert_awaited_once_with("6104")
+        self.assertEqual(self.router.inputs[other][0], "9")
+        self.router.unload(self.room)
+        self.assertFalse(self.router.inputs)
+        self.room.config["streamer_type"] = "android_tv"
+        self.router.receive(event("2"))
+        await asyncio.sleep(1.6)
+        self.room.async_tune.assert_called_with("2.1")

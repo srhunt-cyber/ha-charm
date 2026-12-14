@@ -459,11 +459,9 @@ class CharmRoom:
         except ValueError:
             return ""
 
-    async def async_channels_transport(self, key):
+    def active_channels_ip(self) -> str:
+        """Share the foreground check between transport and physical remotes."""
         from .channels import apple_channels_active
-        from .favorites import channels_url
-        from homeassistant.helpers.aiohttp_client import async_get_clientsession
-        from aiohttp import ClientTimeout
         ip = self.channels_control_ip()
         media = self.hass.states.get(self.config[CONF_STREAMER_MEDIA])
         remote = self.hass.states.get(self.config[CONF_STREAMER_REMOTE])
@@ -472,7 +470,14 @@ class CharmRoom:
         active = apple_channels_active(attrs)
         if self.streamer_type != STREAMER_APPLE and foreground:
             active = foreground in CHANNELS_APP_IDS or foreground == self.config.get("channels_app") or foreground.casefold() in ("channels", "channels beta")
-        if not ip or self.is_on is not True or not active:
+        return ip if ip and self.is_on is True and active else ""
+
+    async def async_channels_transport(self, key):
+        from .favorites import channels_url
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+        from aiohttp import ClientTimeout
+        ip = self.active_channels_ip()
+        if not ip:
             raise HomeAssistantError("Open Channels on this television and configure its local client IP or DVR mapping.")
         endpoint = {"seek_backward": "seek_backward", "seek_forward": "seek_forward",
                     "chapter_backward": "skip_backward", "chapter_forward": "skip_forward",
