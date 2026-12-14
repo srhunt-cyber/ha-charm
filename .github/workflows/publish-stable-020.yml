@@ -1,0 +1,33 @@
+name: Publish stable CHaRM v0.2.0
+on:
+  push:
+    branches: [publish/charm-v0.2.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'srhunt-cyber/ha-charm'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify version and publish the stable main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: srhunt-cyber/ha-charm
+          TARGET: fd06372f5a6e49f78ebf00a40d414003664c31f2
+        run: |
+          set -eu
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = "$TARGET"
+          test "$(gh api "repos/$GH_REPO/contents/custom_components/charm/manifest.json?ref=$TARGET" --jq .content | base64 -d | jq -r .version)" = 0.2.0
+          cat > notes.md <<'EOF'
+          CHaRM v0.2.0 is the first stable release. It has the same runtime code as v0.2.0a46. The integration manifest now reports 0.2.0.
+
+          - Control Apple TV and Android TV rooms from Home Assistant.
+          - Use Channels DVR, DIRECTV and Xfinity favorites with room-aware Alexa scenes.
+          - Set TV sleep timers for 15, 30, 60 or 120 minutes independently in each room.
+
+          ### Upgrading with HACS
+
+          Select v0.2.0 in HACS and restart Home Assistant. If your installation shows a commit such as 05d2050, use Redownload and select v0.2.0. Prerelease tracking is optional. Existing rooms, favorites and Alexa routines need no migration. Restarting clears any active sleep timers.
+          EOF
+          gh release create v0.2.0 --target "$TARGET" --latest --title "CHaRM v0.2.0" --notes-file notes.md
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v0.2.0
