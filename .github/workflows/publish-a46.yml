@@ -1,0 +1,30 @@
+name: Publish CHaRM v0.2.0a46
+on:
+  push:
+    branches: [publish/charm-v0.2.0a46]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'srhunt-cyber/ha-charm'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish tested main commit as prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: srhunt-cyber/ha-charm
+          TARGET: 05d2050bbf847c1ceeff80de4d8562b4dbe36b00
+        run: |
+          set -eu
+          test "$(gh api repos/$GH_REPO/git/commits/$TARGET --jq .tree.sha)" = 357a2bf5d5372e2419f262f782e0c45ed4b832bf
+          cat > notes.md <<'EOF'
+          CHaRM adds four automatically generated TV sleep timer scenes for 15, 30, 60 and 120 minutes. Existing scene IDs and favorites are preserved.
+          
+          Expose the new scenes to Alexa and assign each one an immediate routine. The Echo selects the room when you speak. Direct mode uses its configured target. A new timer replaces only that room’s countdown. At expiry CHaRM uses the existing TV Off command, including Apple TV suspend.
+          
+          Turning off through CHaRM, unloading the room or restarting Home Assistant clears its timer. A physical remote power cycle may leave the timer active.
+          
+          Automated checks passed. Live Echo and Apple TV operation remains unverified.
+          EOF
+          gh release create v0.2.0a46 --target "$TARGET" --prerelease --title "CHaRM v0.2.0a46 — Room-aware TV sleep timers" --notes-file notes.md
+          gh release view v0.2.0a46 --json url,isPrerelease,tagName
