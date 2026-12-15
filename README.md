@@ -29,22 +29,24 @@ The goal is simple: configure the choices once, so the rest of the family can wa
 
 CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
 
-## Optional receiver volume batching (v0.3.0a3)
+## Optional receiver volume batching (v0.3.0a4)
 
 In Home Assistant, configure the CHaRM room and open **4. Audio equipment / volume**. Choose a receiver with current volume feedback and support for `media_player.volume_set`. Enable **Bundle rapid volume taps**, set the step in percentage points (default 1), and choose a limit (default 50). Leave the switch off for native volume commands. Settings apply per room to the panel, bridge and other CHaRM volume actions.
 
-At a reported level of 42, three quick Up taps within 180 ms request 45 in a single call. Opposite taps cancel each other. Each batch moves at most five points. The limit applies only to increases CHaRM sends in this mode. It does not limit other controls or guarantee a safe listening level. Above the limit you can still turn the volume down gradually.
+Quick taps within 80 ms combine. Further taps continue from the last requested target while receiver feedback catches up. For example, at step 1, ten Down taps from 42 target 32 if feedback keeps up. CHaRM keeps only one pending batch, drops it after 350 ms without new taps and limits the target to five points ahead of the reported level. If a target still lacks confirmation after 800 ms, increases pause and Down can use a native decrease. Use whole steps for receivers that round volume commands.
 
-CHaRM checks the reported source, mute state and volume before sending. It drops stale taps if feedback lags and cancels pending taps on mute, room unload or CHaRM power-off. Only reported changes can be detected. Verify with a few Down taps while listening at a comfortable level before testing Up. If feedback is unreliable, turn batching off.
+Changing the reported source or mute state invalidates pending taps. CHaRM also cancels pending taps when muting, unloading the room or turning it off. Only reported changes can be detected. The configured ceiling limits increases in this mode only. It cannot limit other controllers. Start at a comfortable level, test Down first and disable batching if feedback is unreliable.
 
-## Physical remotes preview (v0.3.0a3)
+For physical volume holds use [Remote Bridge 0.1.3](https://github.com/srhunt-cyber/charm-remote-bridge/tree/s6v-vendor-buttons). The bridge checks key state locally, starts repeating after 400 ms, speeds up after two seconds and stops after 3.5 seconds even if held. Release and press again to continue. Repeats are skipped when the remote is busy. A command already sent can still complete after release.
+
+## Physical remotes preview (v0.3.0a4)
 
 The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/charm-remote-bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
 
-1. Pair the TiVo S6V on the Linux host using the bridge instructions. With bridge 0.1.2, check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Avoid Power.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
+1. Pair the TiVo S6V on the Linux host using the bridge instructions. With bridge 0.1.2 or later, check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Avoid Power.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
 2. Connect Home Assistant and the bridge to the same trusted MQTT broker. Check for live button events on `charm/bridge/+/remote/+/event`. The HA discovery prefix can stay unchanged. Restrict publishing to trusted bridges. Anyone who can publish matching messages can operate an assigned TV.
 3. Install the prerelease, restart Home Assistant and reload the CHaRM panel. As an administrator, open the remote icon beside settings, select **Add remote** and tap **2** once on an unassigned remote within 20 seconds. Choose a television and give the remote a name.
-4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2](https://github.com/srhunt-cyber/charm-remote-bridge/tree/s6v-vendor-buttons). No pairing or learning is needed again for an assigned remote.
+4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2 or later](https://github.com/srhunt-cyber/charm-remote-bridge/tree/s6v-vendor-buttons). No pairing or learning is needed again for an assigned remote.
 5. Select a named button to override its default, or use **Learn button** for an unknown key. **Default** restores the built-in mapping. **Copy shortcuts from** appears after selecting a TV if another remote has overrides. It adds only missing overrides and skips favorites unavailable on the destination TV. Review and save. Each copy remains independent. **Unassign remote** preserves Bluetooth pairing.
 
 | Buttons | Default behavior |
@@ -63,7 +65,7 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/charm-remote-
 | Thumbs Up, Thumbs Down, Netflix, Info, colors and unidentified keys | Unassigned until customized |
 | Power and Record | Reserved and ignored |
 
-Only assigned remotes control a room. Learning consumes the matching press. Retained events and releases are ignored. Only arrows and volume repeat. Each remote has its own number buffer. If setup times out, check live MQTT events before pairing again. If you close a listening dialog, allow the 20-second listening window to expire before retrying.
+Only assigned remotes control a room. Learning consumes the matching press. Retained events are ignored. Releases end repeat tracking. Only arrows and volume repeat. Each remote has its own number buffer. If setup times out, check live MQTT events before pairing again. If you close a listening dialog, allow the 20-second listening window to expire before retrying.
 
 ## CHaRM v0.2.1
 

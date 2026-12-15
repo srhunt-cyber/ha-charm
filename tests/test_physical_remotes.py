@@ -260,10 +260,69 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
             await task
         self.room.call_required.assert_not_called()
 
-    async def test_stale_level_is_not_extrapolated(self):
+    async def test_unconfirmed_volume_is_bounded(self):
+        self.receiver(0.30)
+        for _ in range(7):
+            await self.room.async_volume("volume_up")
+        self.assertEqual([c.kwargs["volume_level"] for c in self.room.call_required.await_args_list],
+                         [0.31, 0.32, 0.33, 0.34, 0.35])
+        self.receiver(0.33)
+        await self.room.async_volume("volume_up")
+        self.assertEqual(self.room.call_required.await_args.kwargs["volume_level"], 0.36)
+
+    async def test_late_feedback(self):
         self.receiver()
+        await self.room.async_volume("volume_down")
+        await asyncio.sleep(0.82)
         await self.room.async_volume("volume_up")
-        await self.room.async_volume("volume_up")
+        self.room.call_required.assert_awaited_once()
+        await self.room.async_volume("volume_down")
+        self.room.call_required.assert_called_with("media_player", "volume_down", "media_player.test_avr")
+
+    async def test_replay_taps_with_lag(self):
+        self.receiver()
+        await self.router.edit(self.binding)
+        times = [0, .059, .299, .539, .779, .999, 1.249, 1.489, 1.799, 2.089]
+        def delayed_echo(*args, volume_level):
+            self.hass.loop.call_later(0.45, self.receiver, volume_level)
+        self.room.call_required.side_effect = delayed_echo
+        start = self.hass.loop.time()
+        for t in times:
+            await asyncio.sleep(max(0, start + t - self.hass.loop.time()))
+            self.router.receive(event("volume_down"))
+            self.router.receive(event("volume_down", "release"))
+        await asyncio.sleep(0.65)
+        targets = [c.kwargs["volume_level"] for c in self.room.call_required.await_args_list]
+        self.assertEqual(targets, sorted(set(targets), reverse=True))
+        self.assertEqual(targets[-1], 0.32)
+
+    async def test_repeat_release_and_source_change(self):
+        self.receiver()
+        await self.router.edit(self.binding)
+        self.router.receive(event("volume_down"))
+        await asyncio.sleep(0.21)
+        self.router.receive(event("volume_down", "repeat"))
+        await asyncio.sleep(0.16)
+        self.assertEqual(self.room.call_required.await_count, 2)
+        self.receiver(0.2, "Sonos")
+        self.router.receive(event("volume_down", "repeat"))
+        self.router.receive(event("volume_down", "release"))
+        self.router.receive(event("volume_down", "repeat"))
+        await asyncio.sleep(0)
+        self.assertEqual(self.room.call_required.await_count, 2)
+
+    async def test_blocked_service_coalesces_and_expires(self):
+        self.receiver()
+        gate = asyncio.Event()
+        async def slow(*args, **kwargs):
+            await gate.wait()
+        self.room.call_required.side_effect = slow
+        first = asyncio.create_task(self.room.async_volume("volume_down"))
+        await asyncio.sleep(.13)
+        others = [asyncio.create_task(self.room.async_volume("volume_down")) for _ in range(4)]
+        await asyncio.sleep(.4)
+        gate.set()
+        await asyncio.gather(first, *others)
         self.room.call_required.assert_awaited_once()
 
     async def test_native_volume_unchanged(self):

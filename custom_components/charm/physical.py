@@ -102,7 +102,7 @@ def parse_event(msg):
     key = data.get("button")
     if not isinstance(key, str) or not BUTTON.fullmatch(key):
         return None
-    if data.get("action") not in ("press", "repeat"):
+    if data.get("action") not in ("press", "repeat", "release"):
         return None
     return uid, key, data["action"]
 
@@ -231,7 +231,7 @@ class Remotes:
             self.learn = None
             self.unsubscribe_idle()
 
-    def enqueue(self, uid, room, binding, key, number=None):
+    def enqueue(self, uid, room, binding, key, number=None, repeat_token=None):
         if self.pending.get(uid, 0) >= 8:
             return
         self.pending[uid] = self.pending.get(uid, 0) + 1
@@ -243,6 +243,10 @@ class Remotes:
                     or self.bindings.get(uid) is not binding
                     or self.rooms().get(room.entry_id) is not room
                 ):
+                    return
+                if repeat_token is not None:
+                    if self.held.get(uid) is repeat_token:
+                        await room.async_volume(key, repeat=True)
                     return
                 if number:
                     await room.async_tune(resolve_number(room, number))
@@ -270,6 +274,10 @@ class Remotes:
         if not event or self.closed:
             return
         uid, button, action = event
+        if action == "release":
+            if self.held.get(uid, (None,))[0] == button:
+                self.held.pop(uid, None)
+            return
         binding = self.bindings.get(uid)
         if self.learn and (self.learn[0] == uid or (not self.learn[0] and not binding)):
             if action == "press" and not self.learn[1].done():
@@ -284,11 +292,20 @@ class Remotes:
         default = S6V_BUTTONS.get(button, (button, button))[1]
         key = binding["overrides"].get(button, default)
         now = self.hass.loop.time()
+        volume_key = key in ("volume_up", "volume_down")
+        context = room.volume_context() if volume_key else None
         if action == "repeat":
-            prior, last = self.held.get(uid, ("", 0))
+            prior, last, initial = self.held.get(uid, ("", 0, None))
+            if initial != context:
+                self.held.pop(uid, None)
+                return
             if key not in REPEATABLE or prior != button or not 0.13 <= now - last <= 2:
                 return
-        self.held[uid] = (button, now)
+        self.held[uid] = (button, now, context)
+        if action == "repeat" and key in ("volume_up", "volume_down"):
+            if not self.pending.get(uid):
+                self.enqueue(uid, room, binding, key, repeat_token=self.held[uid])
+            return
         if binding["numbers"] and (key.isdigit() or key == "decimal"):
             digits = self.inputs.get(uid, ("",))[0] + ("." if key == "decimal" else key)
             if not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{0,3})?", digits):

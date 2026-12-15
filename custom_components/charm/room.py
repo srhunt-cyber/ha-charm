@@ -585,6 +585,17 @@ class CharmRoom:
             raise HomeAssistantError("Absolute volume needs volume feedback and volume_set support")
         return (entity, attrs.get("source"), attrs.get("is_volume_muted")), level
 
+    def volume_context(self):
+        """Keep a held key on the input where it started."""
+        entity = self.config.get(CONF_AUDIO_ENTITY)
+        if not entity:
+            return None
+        state = self.hass.states.get(entity)
+        if state is None:
+            return None
+        return (entity, state.attributes.get("source"), state.attributes.get("is_volume_muted"),
+                state.state in ("off", "standby", "unknown", "unavailable"), self._volume_generation)
+
     async def _volume_tap(self, entity, direction):
         context, level = self._volume_reading(entity)
         batch = self._volume_batch
@@ -593,57 +604,72 @@ class CharmRoom:
             batch = None
         if not batch:
             batch = {"context": context, "base": level, "delta": 0,
-                     "generation": self._volume_generation, "start": self.hass.loop.time()}
+                     "generation": self._volume_generation}
             self._volume_batch = batch
             batch["task"] = self.hass.async_create_task(
                 self._flush_volume(batch), "CHaRM volume taps"
             )
         batch["delta"] += direction
+        batch["last"] = self.hass.loop.time()
         await asyncio.shield(batch["task"])
 
     async def _flush_volume(self, batch):
-        # Fixed windows let continued tapping move the volume during the burst.
-        await asyncio.sleep(0.18)
-        if self._volume_batch is not batch:
-            return
-        self._volume_batch = None
-        delta = batch["delta"]
-        if not delta:
-            return
-        entity = batch["context"][0]
+        # Merge very close taps. While HA is busy keep just one pending batch.
+        await asyncio.sleep(0.08)
         async with self._volume_lock:
-            while True:
-                now = self.hass.loop.time()
-                if batch["generation"] != self._volume_generation or now - batch["start"] > 0.55:
-                    return
-                context, level = self._volume_reading(entity)
-                if context != batch["context"]:
-                    return
-                sent = self._volume_sent
-                if sent and sent[0] == context and now - sent[3] < 0.55:
-                    # Never extrapolate from an unconfirmed target. Wait briefly for
-                    # the native receiver to report it, then drop stale taps.
-                    if level == sent[1]:
-                        await asyncio.sleep(0.025)
-                        continue
-                    if level != sent[2]:
-                        return
-                elif level != batch["base"]:
-                    return
-                break
-            step = float(self.config.get(CONF_VOLUME_STEP, 1)) / 100
-            limit = float(self.config.get(CONF_VOLUME_LIMIT, 50)) / 100
-            if not 0.005 <= step <= 0.03 or not 0.01 <= limit <= 1:
-                raise HomeAssistantError("Check the room volume step and limit")
-            # Above the configured limit, allow gradual decreases only.
-            change = max(-0.05, min(0.05, delta * step))
-            target = round(max(0, min(max(level, limit), level + change)), 5)
-            if target != level:
-                await self.call_required("media_player", "volume_set", entity, volume_level=target)
-                if batch["generation"] == self._volume_generation:
-                    self._volume_sent = (context, level, target, self.hass.loop.time())
+            if self._volume_batch is not batch:
+                return
+            self._volume_batch = None
+            if batch["delta"] and self.hass.loop.time() - batch["last"] < 0.35:
+                await self._send_volume(batch)
 
-    async def async_volume(self, operation: str) -> None:
+    async def _send_volume(self, batch):
+        """Follow an active burst without waiting for each state echo."""
+        entity = batch["context"][0]
+        context, level = self._volume_reading(entity)
+        if context != batch["context"]:
+            self._volume_sent = None
+            return
+        now = self.hass.loop.time()
+        level = round(level, 5)
+        sent = self._volume_sent
+        path = [level]
+        if sent and sent[0] == context and level in sent[1]:
+            # Trim confirmed points. Never keep extrapolating from stale data.
+            path = sent[1][sent[1].index(level):]
+            if len(path) > 1 and now - sent[2] > 0.8:
+                # Never turn a stale Down tap into a louder absolute target.
+                if batch["delta"] < 0:
+                    await self.call_required("media_player", "volume_down", entity)
+                return
+        elif level != round(batch["base"], 5):
+            # An external change during this batch takes priority.
+            self._volume_sent = None
+            return
+        step = float(self.config.get(CONF_VOLUME_STEP, 1)) / 100
+        limit = float(self.config.get(CONF_VOLUME_LIMIT, 50)) / 100
+        if not 0.005 <= step <= 0.03 or not 0.01 <= limit <= 1:
+            raise HomeAssistantError("Check the room volume step and limit")
+        delta = batch["delta"]
+        base = path[-1]
+        # A Down command must never raise the reported level, or vice versa.
+        if (base - level) * delta < 0:
+            base = level
+            path = [level]
+        low = max(0, level - 0.05)
+        high = min(max(level, limit), level + 0.05)
+        target = round(max(low, min(high, base + delta * step)), 5)
+        if target == base:
+            return
+        try:
+            await self.call_required("media_player", "volume_set", entity, volume_level=target)
+        except Exception:
+            self.cancel_volume_batch()
+            raise
+        if batch["generation"] == self._volume_generation:
+            self._volume_sent = (context, path + [target], now)
+
+    async def async_volume(self, operation: str, *, repeat: bool = False) -> None:
         entity = (
             self.config.get(CONF_AUDIO_ENTITY)
             or (
@@ -664,7 +690,16 @@ class CharmRoom:
             )
         elif operation in ("volume_up", "volume_down"):
             if self.config.get(CONF_VOLUME_BATCH) and self.config.get(CONF_AUDIO_ENTITY):
-                await self._volume_tap(entity, 1 if operation == "volume_up" else -1)
+                direction = 1 if operation == "volume_up" else -1
+                if not repeat:
+                    await self._volume_tap(entity, direction)
+                elif not self._volume_lock.locked() and self._volume_batch is None:
+                    # Repeats are disposable. Never queue a repeat behind a tap.
+                    async with self._volume_lock:
+                        context, level = self._volume_reading(entity)
+                        await self._send_volume({"context": context, "base": level,
+                                                 "delta": direction,
+                                                 "generation": self._volume_generation})
             else:
                 await self.call_required("media_player", operation, entity)
         else:
