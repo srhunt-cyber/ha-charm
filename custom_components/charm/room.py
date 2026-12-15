@@ -380,6 +380,7 @@ class CharmRoom:
             "down": 20,     # KEYCODE_DPAD_DOWN
             "left": 21,     # KEYCODE_DPAD_LEFT
             "right": 22,    # KEYCODE_DPAD_RIGHT
+            "select_hold": 23,
             "select": 23,   # KEYCODE_DPAD_CENTER
             "back": 4,      # KEYCODE_BACK
             "home": 3,      # KEYCODE_HOME
@@ -391,7 +392,7 @@ class CharmRoom:
         if keycode is None:
             raise HomeAssistantError(f"No ADB navigation key for {key!r}")
         self.validate_adb_launcher(adb)
-        command = f"input keyevent {keycode}"
+        command = "input keyevent --longpress 23" if key == "select_hold" else f"input keyevent {keycode}"
         if adb.startswith("remote."):
             await self.call_required("remote", "send_command", adb, command=command)
         elif adb.startswith("media_player."):
@@ -536,16 +537,22 @@ class CharmRoom:
             await self._async_send_adb_navigation(key, adb)
             return
 
+        hold = key == "select_hold"
+        if hold and self.is_integrated and self.remote_profile == REMOTE_BRAVIA:
+            if adb:
+                await self._async_send_adb_navigation(key, adb)
+                return
+            raise HomeAssistantError("Holding OK on Bravia requires an ADB launcher.")
         command = translate(
             REMOTE_BRAVIA
             if self.is_integrated and self.remote_profile == REMOTE_BRAVIA
             else self.streamer_type,
-            key,
+            "select" if hold else key,
         )
         try:
             await self.call_required(
                 "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
-                command=command,
+                command=command, **({"hold_secs": 1} if hold else {}),
             )
         except HomeAssistantError as original_error:
             if not (

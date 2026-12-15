@@ -152,7 +152,7 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
             event("up", "release"),
             event("up", "repeat"),
             event("up", uid="other/112233445566"),
-            event("power"),
+            event("power", retain=True),
             event("record"),
         ):
             self.router.receive(msg)
@@ -168,6 +168,67 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
         )
         with self.assertRaises(ValueError):
             await self.router.edit(dict(self.binding, overrides={"power": "up"}))
+
+    async def test_power_toggle(self):
+        await self.router.edit(self.binding)
+        self.room.async_power_on = AsyncMock()
+        self.room.async_power_off = AsyncMock()
+        for state in (False, True, None):
+            self.room.inferred_on = state
+            self.router.power_time.clear()
+            for action in ("press", "repeat", "release", "press"):
+                self.router.receive(event("power", action))
+            await asyncio.sleep(0)
+        self.room.async_power_on.assert_awaited_once()
+        self.assertEqual(self.room.async_power_off.await_count, 2)
+
+    async def test_power_disabled_and_off_only(self):
+        self.room.inferred_on = False
+        self.room.async_power_off = AsyncMock()
+        for mode in ("ignore", "power_off"):
+            await self.router.edit(dict(self.binding, overrides={"power": mode}))
+            self.router.receive(event("power"))
+            await asyncio.sleep(0)
+        self.room.async_power_off.assert_awaited_once()
+        self.room.call_required.assert_not_called()
+
+    async def test_select_timing(self):
+        await self.router.edit(self.binding)
+        for platform, command in (("apple_tv", "select"), ("android_tv", "DPAD_CENTER")):
+            self.room.config["streamer_type"] = platform
+            for duration in (0.1, 0.5, 1.2):
+                self.room.call_required.reset_mock()
+                self.router.receive(event("select"))
+                self.router.receive(event("select", "repeat"))
+                await asyncio.sleep(0)
+                self.room.call_required.assert_not_called()
+                self.router.held[UID] = ("select", self.hass.loop.time()-duration, self.room)
+                self.router.receive(event("select", "release"))
+                self.router.receive(event("select", "release"))
+                await asyncio.sleep(0)
+                self.room.call_required.assert_awaited_once_with(
+                    "remote", "send_command", "remote.tv", command=command,
+                    **({"hold_secs": 1} if duration >= 0.5 else {}))
+
+    async def test_select_override_and_unload(self):
+        await self.router.edit(dict(self.binding, overrides={"select_hold": "home"}))
+        self.router.receive(event("select"))
+        self.router.held[UID] = ("select", self.hass.loop.time()-1, self.room)
+        self.router.receive(event("select", "release"))
+        self.router.receive(event("select"))
+        self.router.unload(self.room)
+        self.router.receive(event("select", "release"))
+        await asyncio.sleep(0)
+        self.room.call_required.assert_awaited_once_with(
+            "remote", "send_command", "remote.tv", command="home")
+
+    async def test_adb_hold(self):
+        self.room.config.update(streamer_type="android_tv", adb_navigation=True,
+                                android_adb_media="media_player.adb")
+        self.room.validate_adb_launcher = Mock()
+        await self.room.async_send_key("select_hold")
+        self.room.call_required.assert_awaited_once_with(
+            "androidtv", "adb_command", "media_player.adb", command="input keyevent --longpress 23")
 
     async def test_digits(self):
         await self.router.edit(self.binding)

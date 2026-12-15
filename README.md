@@ -39,11 +39,11 @@ Changing the reported source or mute state invalidates pending taps. CHaRM also 
 
 For physical volume holds use [Remote Bridge 0.1.3](https://github.com/srhunt-cyber/charm-remote-bridge/tree/s6v-vendor-buttons). The bridge checks key state locally, starts repeating after 400 ms, speeds up after two seconds and stops after 3.5 seconds even if held. Release and press again to continue. Repeats are skipped when the remote is busy. A command already sent can still complete after release.
 
-## Physical remotes preview (v0.3.0a4)
+## Physical remotes preview (v0.3.0a5)
 
 The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/charm-remote-bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
 
-1. Pair the TiVo S6V on the Linux host using the bridge instructions. With bridge 0.1.2 or later, check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Avoid Power.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
+1. Pair the TiVo S6V on the Linux host using the bridge instructions. With bridge 0.1.2 or later, check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Keep off Power until protection is verified for both key devices.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
 2. Connect Home Assistant and the bridge to the same trusted MQTT broker. Check for live button events on `charm/bridge/+/remote/+/event`. The HA discovery prefix can stay unchanged. Restrict publishing to trusted bridges. Anyone who can publish matching messages can operate an assigned TV.
 3. Install the prerelease, restart Home Assistant and reload the CHaRM panel. As an administrator, open the remote icon beside settings, select **Add remote** and tap **2** once on an unassigned remote within 20 seconds. Choose a television and give the remote a name.
 4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2 or later](https://github.com/srhunt-cyber/charm-remote-bridge/tree/s6v-vendor-buttons). No pairing or learning is needed again for an assigned remote.
@@ -63,7 +63,13 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/charm-remote-
 | Exit / Clear / Enter (Last) | Back / cancel pending digits / confirm pending digits. Enter is idle without digits |
 | Skip | Advance, using the same action as the dedicated Next button |
 | Thumbs Up, Thumbs Down, Netflix, Info, colors and unidentified keys | Unassigned until customized |
-| Power and Record | Reserved and ignored |
+| Power | Toggle assigned room. Unknown state sends Off. Choose Room off, Room on or Ignore for a fixed behavior. Repeats and duplicate presses within 1.5 seconds are ignored |
+| OK (hold) | Hold Select for at least 500 ms and release for a native held Select. Customize OK (hold) separately with Select left at default. Pending digits confirm immediately |
+| Record | Reserved and ignored |
+
+The web direction pad also supports holding Select with a mouse or touch. In Channels on Apple TV 4K, highlight a channel in Guide or On Now, hold OK and release, then choose Watch → Multiview. App menus vary. Apple TV and Android TV Remote receive a single held command. ADB navigation uses a long DPAD_CENTER press. Sony Bravia direct navigation requires an ADB launcher for holds. A missing release never fires a delayed OK. Physical holds longer than ten seconds are discarded.
+
+Before using Power, run `sudo charm-remote status` on the bridge with the remote connected. If any guard is unverified or logind has an open handle, use the on-screen Off button until the input rules are fixed. Keep the Linux guard installed.
 
 Only assigned remotes control a room. Learning consumes the matching press. Retained events are ignored. Releases end repeat tracking. Only arrows and volume repeat. Each remote has its own number buffer. If setup times out, check live MQTT events before pairing again. If you close a listening dialog, allow the 20-second listening window to expire before retrying.
 

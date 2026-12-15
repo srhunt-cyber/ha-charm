@@ -41,11 +41,37 @@ class CharmHousePanel extends HTMLElement {
     this._editBusy = false;
     this._autoVoice = true;
     this._resume = () => { if (!document.hidden) this._loadRooms(); };
-    this.shadowRoot.addEventListener("pointerdown", () => { this._interacting = true; });
+    let okDown, heldButton;
+    const ok = event => event.target.closest('button[data-action="key"][data-value="select"]');
+    this.shadowRoot.addEventListener("contextmenu", event => {
+      if (ok(event)) event.preventDefault();
+    });
+    this.shadowRoot.addEventListener("pointerdown", event => {
+      this._interacting = true;
+      heldButton = null;
+      const button = ok(event);
+      okDown = button && !button.disabled && event.isPrimary && event.button === 0
+        ? {button, id:event.pointerId, start:event.timeStamp, room:this._room()?.id} : null;
+    });
+    this.shadowRoot.addEventListener("pointercancel", () => { okDown = null; });
+    this.shadowRoot.addEventListener("pointerup", event => {
+      const down = okDown;
+      okDown = null;
+      if (!down || down.id !== event.pointerId || down.button !== ok(event) ||
+          down.room !== this._room()?.id || event.timeStamp - down.start < 500) return;
+      heldButton = down.button;
+      this._interacting = false;
+      this._send("send_key", {key:"select_hold"});
+    });
     for (const type of ["pointerup", "pointercancel"]) {
       this.shadowRoot.addEventListener(type, () => { this._interacting = false; });
     }
-    this.shadowRoot.addEventListener("click", (event) => { this._interacting = false; this._click(event); });
+    this.shadowRoot.addEventListener("click", (event) => { this._interacting = false;
+      if (heldButton && ok(event) === heldButton && event.detail !== 0) {
+        heldButton = null;
+        return;
+      }
+      this._click(event); });
     this.shadowRoot.addEventListener("change", (event) => this._change(event));
     this.shadowRoot.addEventListener("input", (event) => this._input(event));
     this.shadowRoot.addEventListener("keydown", (event) => {
@@ -484,7 +510,8 @@ class CharmHousePanel extends HTMLElement {
     };
     const roomFor = id => state.rooms.find(r => r.id === id);
     const choices = [
-      ["ignore","Ignore"],["home","TV / Home"],["watch","Watch live TV"],
+      ["ignore","Ignore"],["power_toggle","Room power toggle"],["power_off","Room off"],
+      ["power_on","Room on"],["select_hold","Hold OK"],["home","TV / Home"],["watch","Watch live TV"],
       ["guide","Channels Guide"],["channels_home","Channels Library"],
       ["back","Back"],["select","Select / tune now"],["play","Play"],["pause","Pause"],
       ["play_pause","Play / pause"],["rewind","Rewind"],["fast_forward","Fast forward"],
@@ -539,7 +566,7 @@ class CharmHousePanel extends HTMLElement {
         <label class="pr-check"><input type="checkbox" data-digits ${draft.numbers ? "checked" : ""}> Tune digits after 1.5 seconds</label>
         <p>Arrows navigate. Playback keys control the active app. Guide opens Channels. Volume follows the room audio setting.</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
-        <p>TiVo S6V defaults are active. TiVo opens TV / Home and Live TV resumes a channel with bridge 0.1.2. Power and Record are reserved.</p>
+        <p>TiVo S6V defaults are active. TiVo opens TV / Home and Live TV resumes a channel with bridge 0.1.2. Power toggles this TV. Verify bridge protection before pressing Power. Hold OK for half a second and release for the app menu. Keep Select on its default action to use OK holds. Record is reserved.</p>
         ${learned ? `<strong>Detected · ${esc(label(learned))}</strong>` : ""}
         <div class="pr-pair"><label>Button<select data-key>${options([...keys].map(k=>[k,label(k)]),learned)}</select></label>
         <label>Action<select data-map></select></label></div>
@@ -556,7 +583,8 @@ class CharmHousePanel extends HTMLElement {
         const key = get("key").value;
         const val = draft.overrides[key] || "";
         const missing = v => !actions.some(([a])=>a===v);
-        get("map").innerHTML = options([["","Default · " + defaultLabel(key)], ...actions,
+        const available = key === "power" ? actions.filter(([a])=>a==="ignore" || a.startsWith("power_")) : actions;
+        get("map").innerHTML = options([["","Default · " + defaultLabel(key)], ...available,
           ...(val && missing(val) ? [[val,"Unavailable — reset"]] : [])], val);
         get("mapped").innerHTML = Object.entries(draft.overrides).map(([k,v])=>
           `<button class="control pr-row" data-shortcut="${esc(k)}"><span>${esc(label(k))}</span><strong>${esc(actions.find(([a])=>a===v)?.[1] || "Unavailable — reset")}</strong></button>`).join("");
@@ -591,8 +619,8 @@ class CharmHousePanel extends HTMLElement {
       get("return").onclick = list;
       get("learn").onclick = () => task("Listening for 20 seconds… Press the button to map.", async () => {
         const result = await ws("listen",{uid});
-        if (["power","record"].includes(result.button)) {
-          throw new Error("Power and Record are reserved in this preview.");
+        if (result.button === "record") {
+          throw new Error("Record is reserved in this preview.");
         }
         edit(result.button);
       });
@@ -1063,6 +1091,7 @@ class CharmHousePanel extends HTMLElement {
         }
         * { box-sizing:border-box; }
         button { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; }
+        button.dpad-ok { -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
         button:focus-visible, input:focus-visible {
           outline:3px solid var(--primary-color,#039be5); outline-offset:2px;
         }

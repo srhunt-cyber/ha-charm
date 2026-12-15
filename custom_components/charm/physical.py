@@ -26,6 +26,7 @@ NAV = {
     "left",
     "right",
     "select",
+    "select_hold",
     "back",
     "home",
     "play",
@@ -42,8 +43,10 @@ TRANSPORT = {
     "previous": ("chapter_backward", "skip_backward"),
     "next": ("chapter_forward", "skip_forward"),
 }
+POWER = {"power_toggle", "power_off", "power_on"}
 ACTIONS = (
-    NAV
+    POWER
+    | NAV
     | AUDIO
     | set(TRANSPORT)
     | {"guide", "channels_home", "watch", "decimal", "clear", "ignore"}
@@ -53,6 +56,8 @@ ACTIONS = (
 # The current Linux bridge registers S6V remotes only. Keep MQTT identifiers
 # stable so old bindings can inherit new defaults without a storage migration.
 S6V_BUTTONS = {
+    "select_hold": ("OK (hold)", "select_hold"),
+    "power": ("Power", "power_toggle"),
     "tivo": ("TiVo", "home"),
     "live_tv": ("Live TV", "watch"),
     "guide": ("Guide", "guide"),
@@ -67,7 +72,7 @@ S6V_BUTTONS = {
     "video_next": ("Video Next", "ignore"),
     "slow": ("Slow", "ignore"),
     **{k: (k.title(), "ignore") for k in ("yellow", "blue", "red", "green")},
-    **{k: (k.replace("_", " ").title(), k) for k in sorted(NAV | AUDIO | set(TRANSPORT))},
+    **{k: (k.replace("_", " ").title(), k) for k in sorted((NAV | AUDIO | set(TRANSPORT)) - {"select_hold"})},
     **{str(i): (str(i), str(i)) for i in range(10)},
 }
 
@@ -108,7 +113,13 @@ def parse_event(msg):
 
 
 async def route(room, key):
-    if key in NAV:
+    if key in POWER:
+        # An ambiguous room state must never wake the TV unexpectedly.
+        if key == "power_on" or (key == "power_toggle" and room.is_on is False):
+            await room.async_power_on()
+        else:
+            await room.async_power_off()
+    elif key in NAV:
         await room.async_send_key(key)
     elif key in TRANSPORT:
         channels, native = TRANSPORT[key]
@@ -148,6 +159,8 @@ class Remotes:
         self.inputs = {}
         self.held = {}
         self.pending = {}
+        self.power_busy = set()
+        self.power_time = {}
         self.learn = None
         self.unsub = None
         self.lock = asyncio.Lock()
@@ -208,7 +221,7 @@ class Remotes:
             self.retry.cancel()
         if self.learn:
             self.learn[1].cancel()
-        for uid in list(self.inputs):
+        for uid in set(self.inputs) | set(self.held):
             self.clear(uid)
         self.unsubscribe_idle()
 
@@ -234,6 +247,12 @@ class Remotes:
     def enqueue(self, uid, room, binding, key, number=None, repeat_token=None):
         if self.pending.get(uid, 0) >= 8:
             return
+        if key in POWER:
+            now = self.hass.loop.time()
+            if room.entry_id in self.power_busy or now - self.power_time.get(room.entry_id, -10) < 1.5:
+                return
+            self.power_time[room.entry_id] = now
+            self.power_busy.add(room.entry_id)
         self.pending[uid] = self.pending.get(uid, 0) + 1
 
         async def send():
@@ -257,6 +276,8 @@ class Remotes:
                     "Physical remote command failed in %s: %s", room.name, err
                 )
             finally:
+                if key in POWER:
+                    self.power_busy.discard(room.entry_id)
                 self.pending[uid] -= 1
                 if not self.pending[uid]:
                     del self.pending[uid]
@@ -276,7 +297,16 @@ class Remotes:
         uid, button, action = event
         if action == "release":
             if self.held.get(uid, (None,))[0] == button:
-                self.held.pop(uid, None)
+                _, start, original = self.held.pop(uid)
+                if button == "select" and original is not None:
+                    binding = self.bindings.get(uid)
+                    elapsed = self.hass.loop.time() - start
+                    if (binding and self.rooms().get(binding["room"]) is original
+                            and 0 <= elapsed <= 10):
+                        key = ("select" if elapsed < 0.5 else
+                               binding["overrides"].get("select_hold", "select_hold"))
+                        if key != "ignore":
+                            self.enqueue(uid, original, binding, key)
             return
         binding = self.bindings.get(uid)
         if self.learn and (self.learn[0] == uid or (not self.learn[0] and not binding)):
@@ -284,7 +314,7 @@ class Remotes:
                 self.learn[1].set_result({"uid": uid, "button": button})
             return
         if (
-            button in ("power", "record")
+            button in ("select_hold", "record")
             or not binding
             or not (room := self.rooms().get(binding["room"]))
         ):
@@ -296,11 +326,17 @@ class Remotes:
         context = room.volume_context() if volume_key else None
         if action == "repeat":
             prior, last, initial = self.held.get(uid, ("", 0, None))
+            if prior != button or button in ("select", "power"):
+                return
             if initial != context:
                 self.held.pop(uid, None)
                 return
             if key not in REPEATABLE or prior != button or not 0.13 <= now - last <= 2:
                 return
+        if button == "select" and key == "select" and uid not in self.inputs:
+            # Commit exactly one action on release. No timer can fire on a lost release.
+            self.held[uid] = (button, now, room)
+            return
         self.held[uid] = (button, now, context)
         if action == "repeat" and key in ("volume_up", "volume_down"):
             if not self.pending.get(uid):
@@ -343,7 +379,8 @@ class Remotes:
                 if len(overrides) > 80 or any(
                     not isinstance(k, str)
                     or not BUTTON.fullmatch(k)
-                    or k in ("power", "record")
+                    or k == "record"
+                    or (k == "power" and v not in (*POWER, "ignore"))
                     or not isinstance(v, str)
                     or v not in allowed
                     for k, v in overrides.items()
