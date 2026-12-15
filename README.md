@@ -29,15 +29,15 @@ The goal is simple: configure the choices once, so the rest of the family can wa
 
 CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
 
-## Physical remotes preview (v0.3.0a1)
+## Physical remotes preview (v0.3.0a2)
 
 The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/charm-remote-bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
 
-1. Pair the TiVo S6V on the Linux host using the bridge instructions. With bridge 0.1.1, check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Avoid Power.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
+1. Pair the TiVo S6V on the Linux host using the bridge instructions. With bridge 0.1.2, check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Avoid Power.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
 2. Connect Home Assistant and the bridge to the same trusted MQTT broker. Check for live button events on `charm/bridge/+/remote/+/event`. The HA discovery prefix can stay unchanged. Restrict publishing to trusted bridges. Anyone who can publish matching messages can operate an assigned TV.
 3. Install the prerelease, restart Home Assistant and reload the CHaRM panel. As an administrator, open the remote icon beside settings, select **Add remote** and tap **2** once on an unassigned remote within 20 seconds. Choose a television and give the remote a name.
-4. Select **Learn button**, tap the TiVo logo and choose **TV / Home** if a distinct code appears. Select **Save remote**. Test arrows and Select with the TV already on. A learned code applies to every button reporting that code.
-5. Reopen the remote to change TVs or map a colored button to a room favorite. Choose **Default** to clear an override. **Unassign remote** keeps the Bluetooth pairing. Moving to another bridge requires a new assignment.
+4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2](https://github.com/srhunt-cyber/charm-remote-bridge/tree/s6v-vendor-buttons). No pairing or learning is needed again for an assigned remote.
+5. Select a named button to override its default, or use **Learn button** for an unknown key. **Default** restores the built-in mapping. **Copy shortcuts from** appears after selecting a TV if another remote has overrides. It adds only missing overrides and skips favorites unavailable on the destination TV. Review and save. Each copy remains independent. **Unassign remote** preserves Bluetooth pairing.
 
 | Buttons | Default behavior |
 | --- | --- |
@@ -49,7 +49,10 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/charm-remote-
 | Channel up and down | Send the streamer channel keys where supported |
 | Volume and Mute | Use the room audio target |
 | Digits | Tune after 1.5 seconds or press Select immediately. Back cancels pending digits. Android maps 2–69 to the .1 subchannel unless an exact favorite exists. Apple TV uses literal digits. Map a spare button to the decimal point for subchannels |
-| Last, colors and unidentified keys | Assign individually as needed |
+| TiVo / Live TV | TV / Home on the streamer / Watch live TV using the last or default channel |
+| Exit / Clear / Enter (Last) | Back / cancel pending digits / confirm pending digits. Enter is idle without digits |
+| Skip | Advance, using the same action as the dedicated Next button |
+| Thumbs Up, Thumbs Down, Netflix, Info, colors and unidentified keys | Unassigned until customized |
 | Power and Record | Reserved and ignored |
 
 Only assigned remotes control a room. Learning consumes the matching press. Retained events and releases are ignored. Only arrows and volume repeat. Each remote has its own number buffer. If setup times out, check live MQTT events before pairing again. If you close a listening dialog, allow the 20-second listening window to expire before retrying.

@@ -493,9 +493,13 @@ class CharmHousePanel extends HTMLElement {
       ["volume_up","Volume up"],["volume_down","Volume down"],["mute","Mute"],
       ["decimal","Channel decimal point"],["clear","Clear digits"]
     ];
-    const buttons = ["up","down","left","right","select","back","home","guide","play","pause",
-      "rewind","fast_forward","previous","next","channel_up","channel_down","volume_up",
-      "volume_down","mute","last","red","green","blue","yellow","properties","video_next","slow"];
+    const label = key => state.s6v[key]?.label || key;
+    const defaultLabel = key => {
+      const action = state.s6v[key]?.action;
+      if (action === "enter_digits") return "Confirm digits";
+      if (/^[0-9]$/.test(action)) return "Digit " + action;
+      return choices.find(([k]) => k === action)?.[1] || "Unassigned";
+    };
     const list = () => {
       note.textContent = "";
       body.innerHTML = `<p>Assign a Bluetooth remote to one TV. It keeps controlling that room when you switch rooms on your phone.</p>
@@ -522,9 +526,12 @@ class CharmHousePanel extends HTMLElement {
       const options = (items, value) => items.map(([key,title]) =>
         `<option value="${esc(key)}"${key===value ? " selected" : ""}>${esc(title)}</option>`).join("");
       const actions = [...choices, ...(room?.favorites || []).map(f => ["favorite:"+f.number,"★ "+f.name])];
-      const keys = new Set([...Object.keys(draft.overrides), ...buttons]);
+      const keys = new Set(["tivo", ...Object.keys(state.s6v), ...Object.keys(draft.overrides)]);
       if (learned) keys.add(learned);
       const attached = Boolean(state.bindings[uid]);
+      const sources = Object.entries(state.bindings).filter(([id,b]) =>
+        id !== uid && Object.keys(b.overrides).length
+      ).map(([id,b]) => [id,b.name + " · " + (roomFor(b.room)?.name || id)]);
       body.innerHTML = `<small>${esc(uid)}</small>
         <label>Remote name<input data-name required maxlength="64" value="${esc(draft.name)}"></label>
         <label>Television<select data-tv><option value="">Choose a room</option>
@@ -532,10 +539,14 @@ class CharmHousePanel extends HTMLElement {
         <label class="pr-check"><input type="checkbox" data-digits ${draft.numbers ? "checked" : ""}> Tune digits after 1.5 seconds</label>
         <p>Arrows navigate. Playback keys control the active app. Guide opens Channels. Volume follows the room audio setting.</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
-        <p>Learn the TiVo logo and choose TV / Home. Power and Record have no default action. Avoid Power during setup.</p>
-        ${learned ? `<strong>Detected · ${esc(learned)}</strong>` : ""}
-        <div class="pr-pair"><label>Button<select data-key>${options([...keys].map(k=>[k,k]),learned)}</select></label>
+        <p>TiVo S6V defaults are active. TiVo opens TV / Home and Live TV resumes a channel with bridge 0.1.2. Power and Record are reserved.</p>
+        ${learned ? `<strong>Detected · ${esc(label(learned))}</strong>` : ""}
+        <div class="pr-pair"><label>Button<select data-key>${options([...keys].map(k=>[k,label(k)]),learned)}</select></label>
         <label>Action<select data-map></select></label></div>
+        ${sources.length && room ? `<label>Copy shortcuts from<select data-copy>
+          <option value="">Choose a remote…</option>${options(sources,"")}</select></label>
+          <small>Only adds unmapped buttons and favorites available on this TV. Review before saving.</small>
+          <p role="status" data-result></p>` : ""}
         <div data-mapped></div>
         <div class="pr-top"><button class="control" data-return>Cancel</button>
         <button class="control primary" data-save>Save remote</button></div>
@@ -545,15 +556,28 @@ class CharmHousePanel extends HTMLElement {
         const key = get("key").value;
         const val = draft.overrides[key] || "";
         const missing = v => !actions.some(([a])=>a===v);
-        get("map").innerHTML = options([["","Default"], ...actions,
+        get("map").innerHTML = options([["","Default · " + defaultLabel(key)], ...actions,
           ...(val && missing(val) ? [[val,"Unavailable — reset"]] : [])], val);
         get("mapped").innerHTML = Object.entries(draft.overrides).map(([k,v])=>
-          `<button class="control pr-row" data-shortcut="${esc(k)}"><span>${esc(k)}</span><strong>${esc(actions.find(([a])=>a===v)?.[1] || "Unavailable — reset")}</strong></button>`).join("");
+          `<button class="control pr-row" data-shortcut="${esc(k)}"><span>${esc(label(k))}</span><strong>${esc(actions.find(([a])=>a===v)?.[1] || "Unavailable — reset")}</strong></button>`).join("");
         get("mapped").querySelectorAll("[data-shortcut]").forEach(b => b.onclick = () => {
           get("key").value = b.dataset.shortcut;
           update();
         });
         get("save").disabled = !room || !draft.name.trim() || Object.values(draft.overrides).some(missing);
+      };
+      if (get("copy")) get("copy").onchange = e => {
+        const source = state.bindings[e.target.value];
+        if (!source) return;
+        let added = 0;
+        for (const [button,action] of Object.entries(source.overrides)) {
+          if (Object.hasOwn(draft.overrides,button) || !actions.some(([a])=>a===action)) continue;
+          draft.overrides[button] = action;
+          added++;
+        }
+        get("result").textContent = added + " added, " + (Object.keys(source.overrides).length - added) + " skipped.";
+        e.target.value = "";
+        update();
       };
       get("key").onchange = update;
       get("map").onchange = e => {

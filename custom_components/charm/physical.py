@@ -50,6 +50,28 @@ ACTIONS = (
 )
 
 
+# The current Linux bridge registers S6V remotes only. Keep MQTT identifiers
+# stable so old bindings can inherit new defaults without a storage migration.
+S6V_BUTTONS = {
+    "tivo": ("TiVo", "home"),
+    "live_tv": ("Live TV", "watch"),
+    "guide": ("Guide", "guide"),
+    "key_375": ("Exit", "back"),
+    "key_111": ("Clear", "clear"),
+    "last": ("Enter / Last", "enter_digits"),
+    "scan_000c00ce": ("Skip", "next"),
+    "scan_000c01c8": ("Netflix", "ignore"),
+    "thumbs_up": ("Thumbs Up", "ignore"),
+    "thumbs_down": ("Thumbs Down", "ignore"),
+    "properties": ("Info", "ignore"),
+    "video_next": ("Video Next", "ignore"),
+    "slow": ("Slow", "ignore"),
+    **{k: (k.title(), "ignore") for k in ("yellow", "blue", "red", "green")},
+    **{k: (k.replace("_", " ").title(), k) for k in sorted(NAV | AUDIO | set(TRANSPORT))},
+    **{str(i): (str(i), str(i)) for i in range(10)},
+}
+
+
 def parse_event(msg):
     """Accept only fresh bridge button events with matching topic and payload."""
     if (
@@ -259,7 +281,8 @@ class Remotes:
             or not (room := self.rooms().get(binding["room"]))
         ):
             return
-        key = binding["overrides"].get(button, button)
+        default = S6V_BUTTONS.get(button, (button, button))[1]
+        key = binding["overrides"].get(button, default)
         now = self.hass.loop.time()
         if action == "repeat":
             prior, last = self.held.get(uid, ("", 0))
@@ -276,7 +299,7 @@ class Remotes:
             self.inputs[uid] = digits, timer
             return
         if uid in self.inputs:
-            if key == "select":
+            if key in ("select", "enter_digits"):
                 self.finish(uid, room, binding)
                 return
             self.clear(uid)
@@ -326,6 +349,10 @@ class Remotes:
     def snapshot(self):
         return {
             "bindings": self.bindings,
+            "s6v": {
+                k: {"label": label, "action": action}
+                for k, (label, action) in S6V_BUTTONS.items()
+            },
             "mqtt": bool(self.unsub),
             "rooms": [
                 {

@@ -185,3 +185,37 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
         self.router.receive(event("2"))
         await asyncio.sleep(1.6)
         self.room.async_tune.assert_called_with("2.1")
+
+    async def test_s6v_defaults_and_overrides(self):
+        await self.router.edit(self.binding)
+        self.room.async_watch = AsyncMock()
+        self.room.async_send_key = AsyncMock()
+        for key in ("tivo", "live_tv", "scan_000c00ce", "key_375"):
+            self.router.receive(event(key))
+            self.router.receive(event(key, "release"))
+            await asyncio.sleep(0)
+        self.room.async_watch.assert_awaited_once()
+        self.assertEqual(
+            [c.args[0] for c in self.room.async_send_key.await_args_list],
+            ["home", "skip_forward", "back"],
+        )
+        buttons = self.router.snapshot()["s6v"]
+        self.assertEqual(buttons["scan_000c01c8"]["label"], "Netflix")
+        self.assertEqual(buttons["thumbs_down"]["action"], "ignore")
+        self.assertEqual(buttons["thumbs_up"]["action"], "ignore")
+        await self.router.edit(dict(self.binding, overrides={"tivo": "ignore", "live_tv": "home"}))
+        self.router.receive(event("tivo"))
+        self.router.receive(event("live_tv"))
+        await asyncio.sleep(0)
+        self.room.async_watch.assert_awaited_once()
+        self.assertEqual(self.room.async_send_key.await_count, 4)
+        self.room.async_send_key.assert_called_with("home")
+
+    async def test_clear_and_enter(self):
+        await self.router.edit(self.binding)
+        for key in ("2", "key_111", "6", "1", "0", "4", "last", "last"):
+            self.router.receive(event(key))
+        await asyncio.sleep(0)
+        self.room.async_tune.assert_awaited_once_with("6104")
+        self.room.call_required.assert_not_called()
+        self.assertFalse(self.router.inputs)
