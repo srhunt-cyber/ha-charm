@@ -29,7 +29,15 @@ The goal is simple: configure the choices once, so the rest of the family can wa
 
 CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
 
-## Physical remotes preview (v0.3.0a2)
+## Optional receiver volume batching (v0.3.0a3)
+
+In Home Assistant, configure the CHaRM room and open **4. Audio equipment / volume**. Choose a receiver with current volume feedback and support for `media_player.volume_set`. Enable **Bundle rapid volume taps**, set the step in percentage points (default 1), and choose a limit (default 50). Leave the switch off for native volume commands. Settings apply per room to the panel, bridge and other CHaRM volume actions.
+
+At a reported level of 42, three quick Up taps within 180 ms request 45 in a single call. Opposite taps cancel each other. Each batch moves at most five points. The limit applies only to increases CHaRM sends in this mode. It does not limit other controls or guarantee a safe listening level. Above the limit you can still turn the volume down gradually.
+
+CHaRM checks the reported source, mute state and volume before sending. It drops stale taps if feedback lags and cancels pending taps on mute, room unload or CHaRM power-off. Only reported changes can be detected. Verify with a few Down taps while listening at a comfortable level before testing Up. If feedback is unreliable, turn batching off.
+
+## Physical remotes preview (v0.3.0a3)
 
 The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/charm-remote-bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
 

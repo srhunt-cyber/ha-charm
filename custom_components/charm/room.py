@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -15,6 +16,9 @@ from .android_package import normalize_android_package
 from .channels import CHANNELS_APP_IDS, ChannelsClient
 from .const import (
     CONF_AUDIO_ENTITY,
+    CONF_VOLUME_BATCH,
+    CONF_VOLUME_STEP,
+    CONF_VOLUME_LIMIT,
     CONF_ANDROID_ADB_MEDIA,
     CONF_ADB_NAVIGATION,
     CONF_ALEXA_ECHO_EVENTS,
@@ -65,6 +69,10 @@ class CharmRoom:
         self.inferred_on: bool | None = None
         self._listeners: list[Callable[[], None]] = []
         self._sleep_timer: asyncio.TimerHandle | None = None
+        self._volume_lock = asyncio.Lock()
+        self._volume_generation = 0
+        self._volume_batch = None
+        self._volume_sent = None
         self._tune_lock = asyncio.Lock()
         # Last-request-wins: cancel the previous in-flight playback monitor
         # before issuing another channel link to the same room.
@@ -345,6 +353,7 @@ class CharmRoom:
         self._sleep_timer = handle
 
     async def async_power_off(self) -> None:
+        self.cancel_volume_batch()
         self.cancel_sleep_timer()
         await self._interrupt_apple_tune()
         if self.is_integrated:
@@ -558,6 +567,82 @@ class CharmRoom:
                 ) from adb_error
             self._remember_adb_navigation()
 
+    def cancel_volume_batch(self) -> None:
+        """Invalidate unsent taps, including a batch waiting for the service lock."""
+        self._volume_generation += 1
+        self._volume_batch = None
+        self._volume_sent = None
+
+    def _volume_reading(self, entity):
+        state = self.hass.states.get(entity)
+        if state is None or state.state in ("off", "standby", "unknown", "unavailable"):
+            raise HomeAssistantError("Receiver is off or unavailable")
+        attrs = state.attributes
+        level = attrs.get("volume_level")
+        if (not isinstance(level, (int, float)) or isinstance(level, bool)
+                or not 0 <= level <= 1
+                or not (attrs.get("supported_features", 0) & MediaPlayerEntityFeature.VOLUME_SET)):
+            raise HomeAssistantError("Absolute volume needs volume feedback and volume_set support")
+        return (entity, attrs.get("source"), attrs.get("is_volume_muted")), level
+
+    async def _volume_tap(self, entity, direction):
+        context, level = self._volume_reading(entity)
+        batch = self._volume_batch
+        if batch and batch["context"] != context:
+            self.cancel_volume_batch()
+            batch = None
+        if not batch:
+            batch = {"context": context, "base": level, "delta": 0,
+                     "generation": self._volume_generation, "start": self.hass.loop.time()}
+            self._volume_batch = batch
+            batch["task"] = self.hass.async_create_task(
+                self._flush_volume(batch), "CHaRM volume taps"
+            )
+        batch["delta"] += direction
+        await asyncio.shield(batch["task"])
+
+    async def _flush_volume(self, batch):
+        # Fixed windows let continued tapping move the volume during the burst.
+        await asyncio.sleep(0.18)
+        if self._volume_batch is not batch:
+            return
+        self._volume_batch = None
+        delta = batch["delta"]
+        if not delta:
+            return
+        entity = batch["context"][0]
+        async with self._volume_lock:
+            while True:
+                now = self.hass.loop.time()
+                if batch["generation"] != self._volume_generation or now - batch["start"] > 0.55:
+                    return
+                context, level = self._volume_reading(entity)
+                if context != batch["context"]:
+                    return
+                sent = self._volume_sent
+                if sent and sent[0] == context and now - sent[3] < 0.55:
+                    # Never extrapolate from an unconfirmed target. Wait briefly for
+                    # the native receiver to report it, then drop stale taps.
+                    if level == sent[1]:
+                        await asyncio.sleep(0.025)
+                        continue
+                    if level != sent[2]:
+                        return
+                elif level != batch["base"]:
+                    return
+                break
+            step = float(self.config.get(CONF_VOLUME_STEP, 1)) / 100
+            limit = float(self.config.get(CONF_VOLUME_LIMIT, 50)) / 100
+            if not 0.005 <= step <= 0.03 or not 0.01 <= limit <= 1:
+                raise HomeAssistantError("Check the room volume step and limit")
+            # Above the configured limit, allow gradual decreases only.
+            change = max(-0.05, min(0.05, delta * step))
+            target = round(max(0, min(max(level, limit), level + change)), 5)
+            if target != level:
+                await self.call_required("media_player", "volume_set", entity, volume_level=target)
+                if batch["generation"] == self._volume_generation:
+                    self._volume_sent = (context, level, target, self.hass.loop.time())
+
     async def async_volume(self, operation: str) -> None:
         entity = (
             self.config.get(CONF_AUDIO_ENTITY)
@@ -571,13 +656,17 @@ class CharmRoom:
         if not entity.startswith("media_player."):
             raise HomeAssistantError("Select a media_player entity for room audio")
         if operation == "mute":
+            self.cancel_volume_batch()
             state = self.hass.states.get(entity)
             muted = bool(state.attributes.get("is_volume_muted", False)) if state else False
             await self.call_required(
                 "media_player", "volume_mute", entity, is_volume_muted=not muted,
             )
         elif operation in ("volume_up", "volume_down"):
-            await self.call_required("media_player", operation, entity)
+            if self.config.get(CONF_VOLUME_BATCH) and self.config.get(CONF_AUDIO_ENTITY):
+                await self._volume_tap(entity, 1 if operation == "volume_up" else -1)
+            else:
+                await self.call_required("media_player", operation, entity)
         else:
             raise HomeAssistantError("Invalid volume action")
 

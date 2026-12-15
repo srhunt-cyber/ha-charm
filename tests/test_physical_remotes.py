@@ -219,3 +219,54 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
         self.room.async_tune.assert_awaited_once_with("6104")
         self.room.call_required.assert_not_called()
         self.assertFalse(self.router.inputs)
+
+    def receiver(self, level=0.42, source="Apple TV", enabled=True):
+        entity = "media_player.test_avr"
+        self.room.config.update(audio_entity=entity, volume_batch=enabled)
+        self.hass.states.async_set(entity, "on", {
+            "source": source, "volume_level": level, "supported_features": 69004
+        })
+        return entity
+
+    async def test_web_and_physical_taps_share_target(self):
+        entity = self.receiver()
+        await self.router.edit(self.binding)
+        self.router.receive(event("volume_up"))
+        await asyncio.gather(self.room.async_volume("volume_up"), route(self.room,"volume_up"))
+        self.room.call_required.assert_awaited_once_with(
+            "media_player", "volume_set", entity, volume_level=0.45
+        )
+
+    async def test_limit_and_reverse(self):
+        entity = self.receiver(0.49)
+        await asyncio.gather(*(self.room.async_volume("volume_up") for _ in range(3)))
+        self.room.call_required.assert_awaited_once_with(
+            "media_player", "volume_set", entity, volume_level=0.5
+        )
+        self.receiver(0.50)
+        await asyncio.gather(self.room.async_volume("volume_up"),self.room.async_volume("volume_down"))
+        self.room.call_required.assert_awaited_once()
+        await self.room.async_volume("volume_down")
+        self.room.call_required.assert_called_with(
+            "media_player", "volume_set", entity, volume_level=0.49
+        )
+
+    async def test_source_change_and_unload_discard_taps(self):
+        self.receiver()
+        for cancel in [lambda: self.receiver(0.2, "Sonos"), self.room.cancel_volume_batch]:
+            task = asyncio.create_task(self.room.async_volume("volume_up"))
+            await asyncio.sleep(0.03)
+            cancel()
+            await task
+        self.room.call_required.assert_not_called()
+
+    async def test_stale_level_is_not_extrapolated(self):
+        self.receiver()
+        await self.room.async_volume("volume_up")
+        await self.room.async_volume("volume_up")
+        self.room.call_required.assert_awaited_once()
+
+    async def test_native_volume_unchanged(self):
+        entity = self.receiver(enabled=False)
+        await self.room.async_volume("volume_up")
+        self.room.call_required.assert_awaited_once_with("media_player", "volume_up", entity)
