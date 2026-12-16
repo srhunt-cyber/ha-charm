@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 """CHaRM Remote Bridge. Input and MQTT run without root."""
 import argparse
+import contextlib
+import threading
 import fcntl
 import getpass
 import json
@@ -17,7 +19,7 @@ import tempfile
 import time
 import uuid
 
-VERSION = "0.1.3"
+VERSION = "0.1.4rc1"
 CONFIG = Path("/etc/charm-remote/config.json")
 SYS = Path("/sys/class/input")
 EVENT = struct.Struct("@llHHi")
@@ -407,6 +409,28 @@ def report(c):
                       "logind open", held)
 
 
+@contextlib.contextmanager
+def drain_scan(agent):
+    """Drain discovery noise even during blocking user input. Stop before pairing."""
+    import pexpect
+    done = threading.Event()
+    def read_scan():
+        while not done.is_set():
+            try:
+                agent.read_nonblocking(4096, timeout=0.1)
+            except pexpect.TIMEOUT:
+                continue
+            except (pexpect.EOF, OSError):
+                break
+    reader = threading.Thread(target=read_scan, daemon=True)
+    reader.start()
+    try:
+        yield
+    finally:
+        done.set()
+        reader.join()
+
+
 def pair(c, target):
     import pexpect
     if not all(Path(f"/etc/udev/rules.d/{n}-charm-remote.rules").exists()
@@ -415,47 +439,66 @@ def pair(c, target):
     target = mac(target) if target else None
     agent = pexpect.spawn("bluetoothctl", ["--agent", "KeyboardDisplay"],
                           encoding="utf-8", codec_errors="replace", timeout=10)
+    stage = "starting the Bluetooth agent"
     try:
         agent.expect("Agent registered")
         agent.sendline("default-agent")
         agent.expect("Default agent request successful")
         agent.sendline("scan le")
-        print("Tap 2. If the remote stays red, hold TiVo + Back until amber flashes.")
-        for _ in range(45):
-            choices = re.findall(r"^Device ([\dA-Fa-f:]{17}) TiVo_S6V_Remote\s*$",
-                                 bt("devices"), re.M)
-            if target and target in choices:
-                break
-            if not target and choices:
-                for addr in choices:
-                    print("TiVo S6V", addr)
-                print("List can include previously paired devices.")
-                if len(choices) == 1:
-                    answer = input(f"Enter selects {choices[0]}, r refreshes: ").strip()
-                    if answer.lower() == "r":
-                        time.sleep(1)
-                        continue
-                    answer = answer or choices[0]
-                else:
-                    answer = input("Enter remote address, or Enter to refresh: ").strip()
-                if answer:
-                    target = mac(answer)
-                    if target in choices:
-                        break
-                    raise SystemExit("Address absent from the list")
-            time.sleep(1)
-        else:
-            raise SystemExit("No matching remote detected. Retry closer to the bridge.")
-        state = info(target)
+        stage = "scanning for the remote"
+        with drain_scan(agent):
+            print("Hold TiVo + Back until red, then release. Look for flashing amber.")
+            print("For an already paired remote, tap 2 instead.")
+            for _ in range(45):
+                choices = re.findall(r"^Device ([\dA-Fa-f:]{17}) TiVo_S6V_Remote\s*$",
+                                     bt("devices"), re.M)
+                if target and target in choices:
+                    break
+                if not target and choices:
+                    for addr in choices:
+                        print("TiVo S6V", addr)
+                    print("List can include previously paired devices.")
+                    if len(choices) == 1:
+                        answer = input(f"Enter selects {choices[0]}, r refreshes: ").strip()
+                        if answer.lower() == "r":
+                            time.sleep(1)
+                            continue
+                        answer = answer or choices[0]
+                    else:
+                        answer = input("Enter remote address, or Enter to refresh: ").strip()
+                    if answer:
+                        target = mac(answer)
+                        if target in choices:
+                            break
+                        raise SystemExit("Address absent from the list")
+                time.sleep(1)
+            else:
+                raise SystemExit("No matching remote detected. Retry closer to the bridge.")
+            state = info(target)
         if state.get("Name") != "TiVo_S6V_Remote":
             raise SystemExit("Cannot verify S6V name")
         if state.get("Paired") != "yes":
-            print("Pairing", target)
+            stage = "pairing " + target
+            print("Pairing", target, flush=True)
             agent.sendline("pair "+target)
+            deadline = time.monotonic() + 35
             while True:
-                i = agent.expect(["Pairing successful", "Failed to pair[^\r\n]*",
-                                  r"Confirm passkey [0-9]+", "Request confirmation",
-                                  "Authorize service", "not available"], timeout=35)
+                try:
+                    i = agent.expect(["Pairing successful", "Failed to pair[^\r\n]*",
+                                      r"Confirm passkey [0-9]+", "Request confirmation",
+                                      "Authorize service", "not available",
+                                      "AlreadyExists"], timeout=3)
+                except pexpect.TIMEOUT:
+                    if info(target).get("Paired") == "yes":
+                        print("Confirmed pairing from Bluetooth status.")
+                        break
+                    if time.monotonic() >= deadline:
+                        raise
+                    continue
+                if i == 6:
+                    if info(target).get("Paired") == "yes":
+                        break
+                    raise SystemExit("Pairing incomplete. Check bluetoothctl info " + target)
                 if i == 0:
                     break
                 if i in (1, 5):
@@ -465,6 +508,7 @@ def pair(c, target):
                     agent.sendline("no")
                     raise SystemExit("Cancelled")
                 agent.sendline("yes")
+                deadline = time.monotonic() + 35
         else:
             print("Using existing bond")
         bt("trust", target)  # Output includes unrelated Bluetooth discovery events.
@@ -477,14 +521,21 @@ def pair(c, target):
         state = info(target)
         if any(state.get(key) != "yes" for key in ("Paired", "Trusted")):
             raise SystemExit("Pairing or trust incomplete. No remote added.")
-        c["remotes"].append(target)
+        if state.get("Connected") != "yes":
+            raise SystemExit(f"Bond saved by Bluetooth but disconnected. Tap 2 and retry sudo charm-remote pair {target}")
+        if target not in c["remotes"]:
+            c["remotes"].append(target)
         save(c)
     except (pexpect.TIMEOUT, pexpect.EOF) as exc:
-        raise SystemExit("Bluetooth agent stopped or timed out. Check bluetoothctl show.") from exc
+        reason = "timed out" if isinstance(exc, pexpect.TIMEOUT) else "stopped"
+        advice = "Check bluetoothctl show and rfkill list bluetooth."
+        if target and stage.startswith("pairing"):
+            advice = (f"Retry sudo charm-remote pair {target} then immediately hold TiVo + Back "
+                      "until red and release. No reset needed. If repeated, check "
+                      "sudo journalctl -u bluetooth -n 20 --no-pager")
+        raise SystemExit(f"Bluetooth agent {reason} while {stage}. {advice}") from exc
     finally:
-        if agent.isalive():
-            agent.sendline("scan off")
-            agent.sendline("quit")
+        with contextlib.suppress(OSError, pexpect.EOF):
             agent.close(force=True)
     restart()
     for _ in range(10):
