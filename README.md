@@ -62,7 +62,7 @@ Changing the reported source or mute state invalidates pending taps. CHaRM also 
 
 For physical volume holds use [Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). The bridge checks key state locally, starts repeating after 400 ms, speeds up after two seconds and stops after 3.5 seconds even if held. Release and press again to continue. Repeats are skipped when the remote is busy. A command already sent can still complete after release.
 
-## Physical remotes preview (v0.3.0a5)
+## Physical remotes preview (v0.3.0a6 development build)
 
 The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
 
@@ -81,7 +81,7 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree
 | Guide | Open the room's Channels guide |
 | Channel up and down | Send the streamer channel keys where supported |
 | Volume and Mute | Use the room audio target |
-| Digits | Tune after 1.5 seconds or press Select immediately. Back cancels pending digits. Android maps 2–69 to the .1 subchannel unless an exact favorite exists. Apple TV uses literal digits. Map a spare button to the decimal point for subchannels |
+| Digits | Tune after 1.5 seconds or press Select immediately. Back cancels pending digits. On Apple TV and Android TV, 7 tunes 7.1 unless 7 exists in the cached Channels lineup or room favorites. This works for 2–69. For 7.2 assign a spare button to **Channel decimal point** or use **Dot** on the dashboard keypad. The dashboard waits 3 seconds for short numbers. Use Tune LIVE for longer or explicit decimal entries |
 | TiVo / Live TV | TV / Home on the streamer / Watch live TV using the last or default channel |
 | Exit / Clear / Enter (Last) | Back / cancel pending digits / confirm pending digits. Enter is idle without digits |
 | Skip | Advance, using the same action as the dedicated Next button |

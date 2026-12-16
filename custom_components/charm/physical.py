@@ -14,7 +14,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, STREAMER_APPLE
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 TOPIC = "charm/bridge/+/remote/+/event"
@@ -139,16 +139,11 @@ async def route(room, key):
 
 
 def resolve_number(room, digits):
-    # Match the Android panel's major-channel rule. Apple TV keeps literal input.
-    if (
-        room.streamer_type != STREAMER_APPLE
-        and "." not in digits
-        and len(digits) <= 2
-        and 2 <= int(digits) <= 69
-        and not any(f["number"] == digits for f in room.favorites)
-    ):
-        return digits + ".1"
-    return digits.rstrip(".")
+    major = digits.removesuffix(".")
+    if major.isdecimal() and len(major) <= 2 and 2 <= int(major) <= 69:
+        if digits.endswith(".") or major not in room.exact_keypad_numbers():
+            return major + ".1"
+    return major
 
 
 class Remotes:

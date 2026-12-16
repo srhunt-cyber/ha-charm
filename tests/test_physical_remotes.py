@@ -230,6 +230,27 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
         self.room.call_required.assert_awaited_once_with(
             "androidtv", "adb_command", "media_player.adb", command="input keyevent --longpress 23")
 
+    async def test_apple_major_channel(self):
+        await self.router.edit(self.binding)
+        self.router.receive(event("7"))
+        await asyncio.sleep(1.6)
+        self.room.async_tune.assert_awaited_once_with("7.1")
+        self.hass.data["charm"]["dvr_catalog"] = SimpleNamespace(
+            for_host=lambda host: {"channels": [{"number": "7"}, {"number": "7.1"}]}
+        )
+        self.assertIn("7", self.room.as_dict()["exact_keypad_numbers"])
+        self.router.receive(event("7"))
+        self.router.receive(event("select"))
+        await asyncio.sleep(0)
+        self.room.async_tune.assert_called_with("7")
+
+    async def test_subchannel_override(self):
+        await self.router.edit(dict(self.binding, overrides={"yellow": "decimal"}))
+        for button in ("7", "yellow", "2", "last"):
+            self.router.receive(event(button))
+        await asyncio.sleep(0)
+        self.room.async_tune.assert_awaited_once_with("7.2")
+
     async def test_digits(self):
         await self.router.edit(self.binding)
         other = "another/112233445566"

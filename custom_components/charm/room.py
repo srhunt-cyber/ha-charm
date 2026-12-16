@@ -150,11 +150,27 @@ class CharmRoom:
             self.observed, self.inferred_on,
         )
 
-    def as_dict(self) -> dict[str, Any]:
+    def dvr_channels(self):
         data = self.hass.data.get("charm", {})
         catalog = data.get("dvr_catalog")
         host = (data.get("household") or {}).get("dvr_host", "")
-        channels = (catalog.for_host(host).get("channels", []) if catalog else [])
+        return catalog.for_host(host).get("channels", []) if catalog else []
+
+    def exact_keypad_numbers(self, channels=None, favorites=None):
+        """Short whole channels that take precedence over the .1 shortcut."""
+        if channels is None:
+            channels = self.dvr_channels()
+        if favorites is None:
+            favorites = self.favorites
+        return sorted({
+            str(row["number"])
+            for rows in (channels, favorites) for row in rows
+            if len(str(row["number"])) <= 2 and str(row["number"]).isdigit()
+        })
+
+    def as_dict(self) -> dict[str, Any]:
+        data = self.hass.data.get("charm", {})
+        channels = self.dvr_channels()
         directv = catalog_for_settings(data.get("household") or {}, channels)
         xfinity = xfinity_catalog(data.get("household") or {}, channels)
         logos = {item["number"]: item["logo"] for item in [*channels, *directv, *xfinity] if item.get("logo")}
@@ -163,6 +179,7 @@ class CharmRoom:
                      for fav in self.favorites]
         return {
             "id": self.room_id,
+            "exact_keypad_numbers": self.exact_keypad_numbers(channels, favorites),
             "sleep_remaining": (
                 max(0, self._sleep_timer.when() - self.hass.loop.time())
                 if self._sleep_timer is not None else 0

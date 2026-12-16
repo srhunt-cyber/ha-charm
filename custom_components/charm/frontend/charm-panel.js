@@ -121,13 +121,14 @@ class CharmHousePanel extends HTMLElement {
     const room = this._room();
     // TiVo-like OTA major channel entry. Preserve an explicitly configured
     // integer favorite, which may represent a cable/IPTV channel.
-    if (!room || room.type === "apple_tv" || !/^[0-9]{1,2}\.?$/.test(typed)) {
+    if (!room || !/^[0-9]{1,2}\.?$/.test(typed)) {
       return typed;
     }
     const major = typed.endsWith(".") ? typed.slice(0, -1) : typed;
     const number = Number(major);
     if (number < 2 || number > 69) return typed;
-    const exactFavorite = (room.favorites || []).some(fav => fav.number === major);
+    const exactFavorite = (room.exact_keypad_numbers || []).includes(major) ||
+      (room.favorites || []).some(fav => String(fav.number) === major);
     if (exactFavorite && !typed.endsWith(".")) return major;
     return major + ".1";
   }
@@ -135,7 +136,7 @@ class CharmHousePanel extends HTMLElement {
   _scheduleKeypadTune() {
     this._clearKeypadTimer();
     const room = this._room();
-    if (!room || room.type === "apple_tv" || !room.android_api_configured) return;
+    if (!room || (room.type !== "apple_tv" && !room.android_api_configured)) return;
     const digits = this._digits;
     if (!/^[0-9]{1,2}\.?$/.test(digits)) return;
     const n = Number(digits.endsWith(".") ? digits.slice(0, -1) : digits);
@@ -1014,7 +1015,7 @@ class CharmHousePanel extends HTMLElement {
     const numberButtons = ["1","2","3","4","5","6","7","8","9",".","0","⌫"]
       .map((digit) => digit === "⌫"
         ? this._button("⌫", "backspace")
-        : this._button(digit, "append", digit)).join("");
+        : this._button(digit === "." ? ". Dot" : digit, "append", digit)).join("");
 
     const rooms = this._rooms.map((item) => {
       const status = this._roomStatus(item);
@@ -1545,10 +1546,7 @@ class CharmHousePanel extends HTMLElement {
                       ${this._button("Clear","clear")}
                       ${this._button("Tune LIVE","tune","","primary",isAndroidNoApi)}
                     </div>
-                    <div class="hint">${room.type === "apple_tv"
-                      ? "Enter the full channel number and press Tune LIVE or Enter."
-                      : "Short OTA numbers can auto-tune as .1; longer numbers need Tune LIVE or Enter."}
-                      Live channels only; no recording playback.</div>
+                    <div class="hint">Enter 7 for 7.1, or use Dot for 7.2. An exact whole channel in your lineup or favorites wins. Numbers 2–69 tune after 3 seconds. For other entries press Tune LIVE or Enter.</div>
                   </div>
                 </div>
               </div>` : ""}
