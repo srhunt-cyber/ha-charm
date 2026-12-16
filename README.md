@@ -48,9 +48,9 @@ I missed the feel of the full-size TiVo peanut remote when I switched to Apple T
 **Which version do I need?**
 
 - **[Stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest)** for dashboard, favorites, Alexa and automation control. No Bluetooth bridge or MQTT required for these features.
-- **[CHaRM v0.3.0a5 prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5)** plus **[Remote Bridge 0.1.3](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the S6V. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
+- **[CHaRM v0.3.0a5 prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5)** plus **[Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the S6V. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
 
-Start with [one working room](#install-with-hacs), then follow the [bridge installation and pairing guide](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). **Verify the Linux power guard before pressing Power.** The smaller TiVo Stream 4K remote and the Pi Zero have not been verified with this setup.
+Start with [one working room](#install-with-hacs), then follow the [bridge installation and pairing guide](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). **Verify the Linux power guard before pressing Power.** The full-size S6V has also controlled a family room Apple TV through a [Raspberry Pi Zero 2 W on Wi-Fi](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge#raspberry-pi-zero-2-w-quick-start). The smaller TiVo Stream 4K remote remains unverified.
 
 ## Optional receiver volume batching (v0.3.0a4)
 
@@ -60,13 +60,13 @@ Quick taps within 80 ms combine. Further taps continue from the last requested t
 
 Changing the reported source or mute state invalidates pending taps. CHaRM also cancels pending taps when muting, unloading the room or turning it off. Only reported changes can be detected. The configured ceiling limits increases in this mode only. It cannot limit other controllers. Start at a comfortable level, test Down first and disable batching if feedback is unreliable.
 
-For physical volume holds use [Remote Bridge 0.1.3](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). The bridge checks key state locally, starts repeating after 400 ms, speeds up after two seconds and stops after 3.5 seconds even if held. Release and press again to continue. Repeats are skipped when the remote is busy. A command already sent can still complete after release.
+For physical volume holds use [Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). The bridge checks key state locally, starts repeating after 400 ms, speeds up after two seconds and stops after 3.5 seconds even if held. Release and press again to continue. Repeats are skipped when the remote is busy. A command already sent can still complete after release.
 
 ## Physical remotes preview (v0.3.0a5)
 
 The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
 
-1. Pair the TiVo S6V on the Linux host using the bridge instructions. With bridge 0.1.2 or later, check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Keep off Power until protection is verified for both key devices.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
+1. Pair the TiVo S6V on the Linux host using the bridge instructions. On a fresh install, the bridge configures Bluetooth. Check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Keep off Power until protection is verified for both key devices.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
 2. Connect Home Assistant and the bridge to the same trusted MQTT broker. Check for live button events on `charm/bridge/+/remote/+/event`. The HA discovery prefix can stay unchanged. Restrict publishing to trusted bridges. Anyone who can publish matching messages can operate an assigned TV.
 3. Install the prerelease, restart Home Assistant and reload the CHaRM panel. As an administrator, open the remote icon beside settings, select **Add remote** and tap **2** once on an unassigned remote within 20 seconds. Choose a television and give the remote a name.
 4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2 or later](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). No pairing or learning is needed again for an assigned remote.

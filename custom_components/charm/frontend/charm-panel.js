@@ -564,9 +564,9 @@ class CharmHousePanel extends HTMLElement {
         <label>Television<select data-tv><option value="">Choose a room</option>
           ${options(state.rooms.map(r=>[r.id,r.name+" · "+r.type.replaceAll("_"," ")]), draft.room)}</select></label>
         <label class="pr-check"><input type="checkbox" data-digits ${draft.numbers ? "checked" : ""}> Tune digits after 1.5 seconds</label>
-        <p>Arrows navigate. Playback keys control the active app. Guide opens Channels. Volume follows the room audio setting.</p>
+        <p>Arrows and playback control the active app. Volume uses the room’s audio device. Guide and Live TV use Channels by default.</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
-        <p>TiVo S6V defaults are active. TiVo opens TV / Home and Live TV resumes a channel with bridge 0.1.2. Power toggles this TV. Verify bridge protection before pressing Power. Hold OK for half a second and release for the app menu. Keep Select on its default action to use OK holds. Record is reserved.</p>
+        <p>Choose a button and action below. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is reserved. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
         ${learned ? `<strong>Detected · ${esc(label(learned))}</strong>` : ""}
         <div class="pr-pair"><label>Button<select data-key>${options([...keys].map(k=>[k,label(k)]),learned)}</select></label>
         <label>Action<select data-map></select></label></div>
