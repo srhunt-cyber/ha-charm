@@ -1,0 +1,31 @@
+name: Publish stable CHaRM v0.3.5
+on:
+  push:
+    branches: [publish/charm-v0.3.5]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'srhunt-cyber/ha-charm'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish and verify the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: srhunt-cyber/ha-charm
+          TARGET: a30465598d8a6e994e8022682dcc581c30f996f0
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/git/commits/$TARGET --jq .tree.sha)" = d00deaef32fb6fa5cb03c41691d7af07990f002c
+          test "$(gh api "repos/$GH_REPO/contents/custom_components/charm/manifest.json?ref=$TARGET" --jq .content | base64 -d | jq -r .version)" = 0.3.5
+          cat > notes.md <<'EOF'
+          Hold the TiVo Fast Forward or Rewind button to scan continuously in Channels on Apple TV. Release to stop. A quick tap still skips. The default hold threshold is 750 ms and can be adjusted in Physical remotes. A 10-second cutoff limits scanning if a release is lost.
+
+          CHaRM uses the existing Apple TV Companion connection when available and falls back to one-second steps otherwise. No new pairing or Raspberry Pi bridge update is required.
+
+          Update to v0.3.5 in HACS and restart Home Assistant. The code is identical to the hardware-tested v0.3.5a1 prerelease apart from the manifest version.
+          EOF
+          gh release create v0.3.5 --target "$TARGET" --latest --title "CHaRM v0.3.5 — Continuous fast-forward and rewind on Apple TV" --notes-file notes.md
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v0.3.5
+          test "$(gh api repos/$GH_REPO/commits/v0.3.5 --jq .sha)" = "$TARGET"
