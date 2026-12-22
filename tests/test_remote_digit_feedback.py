@@ -27,6 +27,8 @@ def router_class(client):
             selected.append(node)
         elif isinstance(node, ast.FunctionDef) and node.name == "parse_event":
             selected.append(node)
+        elif isinstance(node, ast.AsyncFunctionDef) and node.name == "route":
+            selected.append(node)
         elif isinstance(node, ast.ClassDef) and node.name == "Remotes":
             selected.append(node)
     env = dict(companion_key=Mock(return_value=None), asyncio=asyncio, json=json, math=math, re=re, callback=lambda f: f,
@@ -236,3 +238,19 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
             await self.fire()
         self.assertEqual(send.await_args_list, [call(True, "right"), call(False, "right")])
         self.assertFalse(self.router.scanning)
+
+    async def test_roku_peanut_mapping(self):
+        self.room.streamer_type = "roku"
+        self.room.active_channels_ip.return_value = ""
+        self.room.async_send_key = AsyncMock()
+        route = self.router.arm_scan.__globals__["route"]
+        for button in ("properties", "previous", "fast_forward", "guide", "7", "channel_up"):
+            self.send(button)
+        for item in self.router.enqueue.call_args_list:
+            await route(self.room, item.args[-1])
+        self.assertEqual(self.room.async_send_key.await_args_list,
+                         [call("menu"), call("replay"), call("skip_forward")])
+        self.assertFalse(self.router.inputs)
+        self.room.streamer_type = "roku_tv"
+        self.send("7")
+        self.assertEqual(self.router.inputs[self.uid][0], "7")

@@ -38,6 +38,8 @@ send_key:
             - select
             - back
             - menu
+            - replay
+            - search
             - home
             - play
             - pause

@@ -299,7 +299,10 @@ class AlexaVoiceRouter:
         elif action in SLEEP_MINUTES:
             room.start_sleep_timer(SLEEP_MINUTES[action])
         elif action == "tv_on":
-            await room.async_watch()  # Historical TV On resumes last live channel.
+            if getattr(room, "streamer_type", None) in ("roku", "roku_tv"):
+                await room.async_power_on()
+            else:
+                await room.async_watch()  # Historical TV On resumes last live channel.
         elif action == "tv_off":
             await room.async_power_off()
         elif action in ("volume_up", "volume_down", "mute"):

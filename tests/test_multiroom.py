@@ -975,3 +975,65 @@ def test_xfinity_cold_launch_superseded_by_a_new_tune():
         ("select_source", {"source": "Stream"}),
         ("play_media", {"media_content_type": "url", "media_content_id": "xtv://second"}),
     ]
+
+
+def _roku_room(kind):
+    hass = DummyHass()
+    room = _room_type()(hass, "den", "entry_rok", {
+        "name": "Den", "streamer_type": kind, "streamer_remote": "remote.den",
+        "streamer_media": "media_player.den", "favorites": "Local|7.1",
+        "channels_ip": "192.168.1.2", "default_channel": "7.1",
+    })
+    hass.states.get = lambda entity: types.SimpleNamespace(
+        state="on", attributes={"source_list": ["Home", "Netflix", "Prime Video"]})
+    return room, hass.services.calls
+
+
+def test_roku_player_remote_and_installed_apps():
+    room, calls = _roku_room("roku")
+    room.inferred_on = True
+    assert not room.favorites and not room.active_channels_ip()
+    for key, command in (("up", "up"), ("select", "select"), ("back", "back"),
+                         ("menu", "info"), ("select_hold", "info"), ("home", "home"),
+                         ("skip_forward", "forward"), ("skip_backward", "reverse"),
+                         ("replay", "replay"), ("search", "search")):
+        asyncio.run(room.async_send_key(key))
+        assert calls.pop() == ("remote", "send_command", {"entity_id": "remote.den",
+                                                           "command": command})
+    for key in ("pause", "play", "play_pause"):
+        asyncio.run(room.async_send_key(key))
+        assert calls.pop() == ("media_player", "media_" + key, {"entity_id": "media_player.den"})
+    asyncio.run(room.async_launch_app("prime video"))
+    assert calls == [("media_player", "select_source",
+                      {"entity_id": "media_player.den", "source": "Prime Video"})]
+
+
+def test_roku_tv_tuner_and_power():
+    room, calls = _roku_room("roku_tv")
+    assert room.is_integrated and room.tv_entity == "media_player.den"
+    assert room.favorites[0]["number"] == "7.1"
+    assert not room.channels_control_ip()
+    asyncio.run(room.async_watch())
+    assert calls == [("media_player", "play_media", {
+        "entity_id": "media_player.den", "media_content_type": "channel", "media_content_id": "7.1"})]
+    assert room.tune_status == "roku_requested" and room.last_channel == "7.1"
+    asyncio.run(room.async_power_off())
+    asyncio.run(room.async_power_on())
+    assert [c[1] for c in calls] == ["play_media", "turn_off", "turn_on"]
+
+
+def test_roku_rejects_unsupported_actions_before_power():
+    import pytest
+    for kind in ("roku", "roku_tv"):
+        room, calls = _roku_room(kind)
+        room.hass.states = DummyStates()
+        error = type(room).async_tune.__globals__["HomeAssistantError"]
+        for action in (room.async_guide(), room.async_channels_home(),
+                       room.async_launch_app("Channels"), room.async_tune("directv:ESPN"),
+                       room.async_tune("xfinity:abc"), room.async_tune("video:test")):
+            with pytest.raises(error):
+                asyncio.run(action)
+        if kind == "roku":
+            with pytest.raises(error):
+                asyncio.run(room.async_tune("7.1"))
+        assert not calls

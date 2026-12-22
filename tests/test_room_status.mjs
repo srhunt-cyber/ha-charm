@@ -395,3 +395,24 @@ console.log("CHaRM room sidebar status tests passed");
   panel._syncKioskShell();
   assert.equal(styles[0].isConnected, false);
 }
+
+for (const type of ["roku", "roku_tv"]) {
+  const panel = new Panel();
+  panel.shadowRoot.querySelector = () => null;
+  panel.shadowRoot.querySelectorAll = () => [];
+  const room = {...mkRoom("den", type, true), name:"Den", favorites:[], tune_status:"idle"};
+  panel._rooms = [room];
+  panel._selected = "den";
+  panel._hass = {states:{[room.streamer_media]:entity("playing", {
+    source_list:["Home", "Netflix", "Plex"], source:"Plex", media_title:"Movie"
+  })}};
+  panel._appsOpen = true;
+  panel._render();
+  const html = panel.shadowRoot.innerHTML;
+  assert.match(html, /Plex · Movie/);
+  assert.match(html, /data-value="Netflix"/);
+  assert.match(html, /data-value="replay"/);
+  assert.doesNotMatch(html, /data-action="(guide|channels_home|record-confirm)"/);
+  assert.equal(html.includes('data-action="advanced-toggle"'), type === "roku_tv");
+  assert.equal(html.includes('data-action="watch"'), type === "roku_tv");
+}

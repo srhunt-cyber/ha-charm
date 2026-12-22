@@ -43,6 +43,7 @@ from .const import (
     CONF_TV_WAKE_VIA_STREAMER_CEC,
     POWER_HYBRID,
     STREAMER_APPLE,
+    STREAMER_ROKU, STREAMER_ROKU_TV, ROKU_TYPES,
     STREAMER_ANDROID,
 )
 from .favorites import apple_video_url, normalize_channel, parse_favorites
@@ -95,13 +96,13 @@ class CharmRoom:
 
     @property
     def tv_entity(self) -> str | None:
-        # Integrated Android TVs have no separate streaming box. Their
+        # Integrated TVs have no separate streaming box. Their
         # media_player represents the physical TV as well.
         return (
             self.config.get(CONF_TV_ENTITY)
             or (
                 self.config.get(CONF_STREAMER_MEDIA)
-                if self.streamer_type == STREAMER_INTEGRATED
+                if self.is_integrated
                 else None
             )
         )
@@ -112,7 +113,7 @@ class CharmRoom:
 
     @property
     def is_integrated(self) -> bool:
-        return self.streamer_type == STREAMER_INTEGRATED
+        return self.streamer_type in (STREAMER_INTEGRATED, STREAMER_ROKU_TV)
 
     @property
     def favorites(self) -> list[dict[str, str]]:
@@ -120,6 +121,10 @@ class CharmRoom:
         # Existing rooms default to custom so their old lists remain unchanged.
         household = self.hass.data.get("charm", {}).get("household")
         favorites = effective_favorites(self.config, household)
+        if self.streamer_type == STREAMER_ROKU:
+            return []
+        if self.streamer_type == STREAMER_ROKU_TV:
+            return [fav for fav in favorites if ":" not in fav["number"]]
         native = self.streamer_type == STREAMER_APPLE or bool(self.config.get(CONF_ANDROID_ADB_MEDIA))
         for provider in ("directv", "xfinity"):
             if not native or not (household or {}).get(provider + "_enabled"):
@@ -151,6 +156,8 @@ class CharmRoom:
         )
 
     def dvr_channels(self):
+        if self.streamer_type in ROKU_TYPES:
+            return []
         data = self.hass.data.get("charm", {})
         catalog = data.get("dvr_catalog")
         host = (data.get("household") or {}).get("dvr_host", "")
@@ -335,8 +342,15 @@ class CharmRoom:
                 )
         else:
             await self._tv_action("turn_on")
-            await self.call_optional("remote", "turn_on", self.config[CONF_STREAMER_REMOTE])
-            await self.call_optional("media_player", "turn_on", self.config[CONF_STREAMER_MEDIA])
+            if self.streamer_type == STREAMER_ROKU:
+                # An external player can be always on. Use Home to wake the
+                # player when it is sleeping, without resetting a running app.
+                state = self.hass.states.get(self.config[CONF_STREAMER_MEDIA])
+                if not state or state.state in ("standby", "off", "unknown"):
+                    await self.async_send_key("home")
+            else:
+                await self.call_optional("remote", "turn_on", self.config[CONF_STREAMER_REMOTE])
+                await self.call_optional("media_player", "turn_on", self.config[CONF_STREAMER_MEDIA])
         source = str(self.config.get(CONF_TV_SOURCE, "")).strip()
         if source and self.tv_entity and self.tv_entity.startswith("media_player."):
             await self.call_optional("media_player", "select_source", self.tv_entity, source=source)
@@ -384,7 +398,10 @@ class CharmRoom:
         if self.streamer_type == STREAMER_APPLE:
             await self.call_required("remote", "send_command", remote, command="suspend")
         else:
-            await self.call_required("remote", "turn_off", remote)
+            if self.streamer_type == STREAMER_ROKU and self.tv_entity:
+                await self.call_optional("remote", "turn_off", remote)
+            else:
+                await self.call_required("remote", "turn_off", remote)
         await self._tv_action("turn_off")
         self.inferred_on = False
         self.notify()
@@ -471,6 +488,8 @@ class CharmRoom:
             self.notify()
 
     def channels_control_ip(self):
+        if self.streamer_type in ROKU_TYPES:
+            return ""
         """Use the configured local client, or a uniquely mapped DVR client."""
         from .favorites import normalize_client_ip
         data = self.hass.data.get("charm", {})
@@ -488,6 +507,8 @@ class CharmRoom:
 
     def active_channels_ip(self) -> str:
         """Share the foreground check between transport and physical remotes."""
+        if self.streamer_type in ROKU_TYPES:
+            return ""
         from .channels import apple_channels_active
         ip = self.channels_control_ip()
         media = self.hass.states.get(self.config[CONF_STREAMER_MEDIA])
@@ -528,8 +549,18 @@ class CharmRoom:
 
     async def async_send_key(self, key: str) -> None:
         await self._interrupt_apple_tune()
+        if key in ("search", "replay") and self.streamer_type not in ROKU_TYPES:
+            raise HomeAssistantError("Search and instant replay require a Roku room")
         if key in ("seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle"):
             await self.async_channels_transport(key)
+            return
+        if self.streamer_type in ROKU_TYPES:
+            if key in ("play", "pause", "play_pause"):
+                await self.call_required("media_player", "media_" + key,
+                                         self.config[CONF_STREAMER_MEDIA])
+            else:
+                await self.call_required("remote", "send_command", self.config[CONF_STREAMER_REMOTE],
+                                         command=translate(self.streamer_type, key))
             return
         # The media-player toggle is portable across TV types.
         if key == "play_pause":
@@ -738,6 +769,10 @@ class CharmRoom:
         superseded monitor, then take the same lock before sending new device
         commands. Unrelated rooms remain independent.
         """
+        if self.streamer_type == STREAMER_ROKU:
+            raise HomeAssistantError("Antenna channel tuning requires a Roku TV with a tuner")
+        if self.streamer_type == STREAMER_ROKU_TV and ":" in str(channel):
+            raise HomeAssistantError("Roku TV supports numeric antenna channels only")
         if str(channel).startswith("video:"):
             if self.streamer_type != STREAMER_APPLE:
                 raise HomeAssistantError("Video link favorites require an Apple TV room")
@@ -782,22 +817,29 @@ class CharmRoom:
                         )
                         self.notify()
                         await asyncio.sleep(delay)
-                    client = ChannelsClient(self)
-                    if self.streamer_type != STREAMER_APPLE:
-                        loop = asyncio.get_running_loop()
-                        last = self._last_android_verified_time
-                        # Cold = TV was off, first tune since HA started, or idle
-                        # >=3 hours. This changes retries only, not initial latency
-                        # when the client is already responsive.
-                        client.cold_start = (
-                            not already_on or last is None
-                            or loop.time() - last >= 3 * 60 * 60
+                    if self.streamer_type == STREAMER_ROKU_TV:
+                        await self.call_required(
+                            "media_player", "play_media", self.config[CONF_STREAMER_MEDIA],
+                            media_content_type="channel", media_content_id=number,
                         )
-                    result = await client.tune(number)
-                    if self.streamer_type != STREAMER_APPLE:
-                        self._last_android_verified_time = (
-                            asyncio.get_running_loop().time()
-                        )
+                        result = "roku_requested"
+                    else:
+                        client = ChannelsClient(self)
+                        if self.streamer_type != STREAMER_APPLE:
+                            loop = asyncio.get_running_loop()
+                            last = self._last_android_verified_time
+                            # Cold = TV was off, first tune since HA started, or idle
+                            # >=3 hours. This changes retries only, not initial latency
+                            # when the client is already responsive.
+                            client.cold_start = (
+                                not already_on or last is None
+                                or loop.time() - last >= 3 * 60 * 60
+                            )
+                        result = await client.tune(number)
+                        if self.streamer_type != STREAMER_APPLE:
+                            self._last_android_verified_time = (
+                                asyncio.get_running_loop().time()
+                            )
                 except Exception as err:
                     self.tune_status = "error"
                     self.tune_detail = str(err)
@@ -817,7 +859,8 @@ class CharmRoom:
                         )
                 self.tune_status = result
                 self.tune_detail = (
-                    f"Channel {number} verified live" if result == "verified_channel"
+                    f"Requested antenna channel {number}" if result == "roku_requested"
+                    else f"Channel {number} verified live" if result == "verified_channel"
                     else f"Channels playing after request {number}; exact channel unverified on Apple TV"
                 )
                 self.notify()
@@ -989,6 +1032,8 @@ class CharmRoom:
         await self.async_tune(channel)
 
     async def async_guide(self) -> None:
+        if self.streamer_type in ROKU_TYPES:
+            raise HomeAssistantError("The Channels guide is unavailable on Roku")
         await self._interrupt_apple_tune()
         if self.streamer_type != STREAMER_APPLE or self.is_on is not True:
             await self.async_power_on()
@@ -1005,6 +1050,8 @@ class CharmRoom:
         the Channels client navigation API avoids exiting to the OS launcher
         while the user is recovering from a guide navigation problem.
         """
+        if self.streamer_type in ROKU_TYPES:
+            raise HomeAssistantError("The Channels library is unavailable on Roku")
         await self._interrupt_apple_tune()
         try:
             await ChannelsClient(self).channels_home()
@@ -1049,6 +1096,18 @@ class CharmRoom:
         Never switch a physical TV to HDMI for its native Android apps.
         """
         await self._interrupt_apple_tune()
+        if self.streamer_type in ROKU_TYPES:
+            media = self.config[CONF_STREAMER_MEDIA]
+            state = self.hass.states.get(media)
+            choices = (state.attributes.get("source_list") or []) if state else []
+            source = next((s for s in choices if isinstance(s, str)
+                           and s.strip().casefold() == name.strip().casefold()), None)
+            if not source:
+                raise HomeAssistantError(f"{name!r} is missing from the Roku source list")
+            if self.is_on is not True:
+                await self.async_power_on()
+            await self.call_required("media_player", "select_source", media, source=source)
+            return
         # An external Android room may already have been powered on by
         # async_tune before the Channels foreground launcher runs. Avoid
         # resending TV/CEC power and HDMI source changes unnecessarily.

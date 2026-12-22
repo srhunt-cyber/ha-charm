@@ -14,7 +14,7 @@
         "description": "Select the device running Channels and the Home Assistant entities that control it. Shared favorites are available when a CHaRM Household entry has been configured.",
         "data": {
           "name": "Room name",
-          "streamer_type": "Where is the Channels app installed?",
+          "streamer_type": "Which device runs your TV apps?",
           "streamer_media": "Streaming device — playback/status (media_player)",
           "streamer_remote": "Streaming device — navigation commands (remote)",
           "tv_entity": "Physical television — power and status",
@@ -51,10 +51,10 @@
           "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
           "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
           "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
-          "streamer_type": "Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
+          "streamer_type": "Roku players support apps. Roku TVs also support local antenna tuning. Neither runs Channels DVR. Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
           "remote_profile": "Standard keys for Apple TV, Android TV Remote, or Google TV box. Sony Bravia direct keys ONLY when the navigation remote is provided by the Sony Bravia TV integration—not merely because the TV is a Sony.",
-          "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
-          "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
+          "streamer_media": "Select the streaming device’s media_player entity. For Roku, use the Roku integration. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
+          "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV and Roku. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
           "streamer_remote": "Select the normal remote.* entity for the same streaming device as above. Android TV Remote, Apple TV or a compatible Sony Bravia TV remote supplies navigation. Do not select an Android Debug Bridge remote here.",
           "adb_navigation": "ADB app launching is always used when configured, regardless of this switch. Leave this off for normal Apple TV / Android TV Remote navigation. Enable it only to send navigation keys through ADB instead. Your existing preference is preserved.",
           "alexa_scenes": "Optional one-per-household publisher for CHaRM scenes, including favorites across rooms. This does not automatically enable live voice tuning.",
@@ -105,14 +105,14 @@
             "name": "2. Streaming device — where Channels runs",
             "description": "Choose the Home Assistant streaming device once. On save, CHaRM finds its media player and navigation remote. If the device has multiple matches, use the entity overrides below.",
             "data": {
-              "streamer_type": "Where is the Channels app installed?",
+              "streamer_type": "Which device runs your TV apps?",
               "remote_profile": "Navigation remote command type",
               "streamer_device": "Streaming device"
             },
             "data_description": {
-              "streamer_type": "Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
+              "streamer_type": "Roku players support apps. Roku TVs also support local antenna tuning. Neither runs Channels DVR. Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
               "remote_profile": "Standard keys for Apple TV, Android TV Remote, or Google TV box. Sony Bravia direct keys ONLY when the navigation remote is provided by the Sony Bravia TV integration—not merely because the TV is a Sony.",
-              "streamer_device": "Select your Apple TV or Android TV Remote device. ADB is also selected if it belongs to this same Home Assistant device; otherwise select it below. Leave blank to keep existing entity settings or use manual overrides."
+              "streamer_device": "Select your Apple TV, Roku or Android TV Remote device. ADB is also selected if it belongs to this same Home Assistant device; otherwise select it below. Leave blank to keep existing entity settings or use manual overrides."
             }
           },
           "android_control": {
@@ -123,7 +123,7 @@
               "adb_navigation": "Prefer ADB for navigation"
             },
             "data_description": {
-              "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
+              "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV and Roku. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
               "adb_navigation": "ADB app launching is always used when configured, regardless of this switch. Leave this off for normal Apple TV / Android TV Remote navigation. Enable it only to send navigation keys through ADB instead. Your existing preference is preserved."
             }
           },
@@ -197,7 +197,7 @@
               "streamer_remote": "Streaming device — navigation commands (remote)"
             },
             "data_description": {
-              "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
+              "streamer_media": "Select the streaming device’s media_player entity. For Roku, use the Roku integration. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
               "streamer_remote": "Select the normal remote.* entity for the same streaming device as above. Android TV Remote, Apple TV or a compatible Sony Bravia TV remote supplies navigation. Do not select an Android Debug Bridge remote here."
             }
           }
@@ -276,7 +276,8 @@
       "invalid_channels": "Invalid channel number, favorites, or Android client IP.",
       "tv_required": "Observed power requires a TV entity.",
       "invalid_remote": "Match the command type to your navigation integration. Apple TV and external Android streaming boxes use standard keys; Sony Bravia native commands are only for built-in Android TV rooms.",
-      "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field.",
+      "roku_entities": "Choose media player and remote entities from the same Home Assistant Roku device.",
+      "integrated_hdmi": "Built-in smart TVs do not need an HDMI input. Clear the HDMI source field.",
       "adb_android_only": "Android ADB launcher only applies to Android TV rooms.",
       "adb_navigation_needs_launcher": "To use ADB navigation, first select an Android Debug Bridge launcher entity. Not available on Apple TV.",
       "alexa_publisher_exists": "Another CHaRM room already publishes household Alexa scenes. Enable this in only one room; its scenes include favorites from ALL rooms.",
@@ -303,7 +304,7 @@
         "title": "CHaRM configuration",
         "description": "Configure your equipment or household preferences. Existing Alexa scene names and channel mappings are maintained separately.",
         "data": {
-          "streamer_type": "Where is the Channels app installed?",
+          "streamer_type": "Which device runs your TV apps?",
           "streamer_media": "Streaming device — playback/status (media_player)",
           "streamer_remote": "Streaming device — navigation commands (remote)",
           "tv_entity": "Physical television — power and status",
@@ -336,8 +337,8 @@
         },
         "data_description": {
           "alexa_echo_events": "Optional. Select Alexa Devices event.*_voice_event entities, not Echo media_player entities. Each Echo can control only one room.",
-          "streamer_type": "Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
-          "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
+          "streamer_type": "Roku players support apps. Roku TVs also support local antenna tuning. Neither runs Channels DVR. Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
+          "streamer_media": "Select the streaming device’s media_player entity. For Roku, use the Roku integration. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
           "streamer_remote": "Select the normal remote.* entity for the same streaming device as above. Android TV Remote, Apple TV or a compatible Sony Bravia TV remote supplies navigation. Do not select an Android Debug Bridge remote here.",
           "tv_entity": "Optional for a separate streaming box or Apple TV: choose the physical television's media_player (preferred) or remote entity. Leave blank if HDMI-CEC handles power. For a smart TV with built-in Channels, leave this empty; the streaming media player is itself the TV.",
           "volume_batch": "Optional. Select a receiver above that reports its volume and supports setting a level. Off keeps native volume commands.",
@@ -358,7 +359,7 @@
           "tv_source": "Optional for external streaming devices. Select or enter the exact input name reported by your television in Home Assistant, e.g. HDMI 4 (not just 4), HDMI4, or a custom source label. Leave blank if HDMI-CEC or your AVR switches inputs automatically. Always leave blank for built-in Android/Google TV.",
           "channels_ip": "Only Android / Google TV: private LAN IP of the TV or streaming box with the Channels client app (port 57000). NOT the Channels DVR server. Leave blank for Apple TV.",
           "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers.",
-          "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
+          "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV and Roku. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
           "adb_navigation": "ADB app launching is always used when configured, regardless of this switch. Leave this off for normal Apple TV / Android TV Remote navigation. Enable it only to send navigation keys through ADB instead. Your existing preference is preserved.",
           "interface_mode": "Auto: one TV opens its remote; multiple TVs start at the overview on phones. Single: open a remote first with a room switcher. Nested: always start on the whole-house overview.",
           "household_favorites": "One Name|number per line, using your own Channels lineup. Initially suggested from existing rooms. TVs set to Use household favorites update automatically; custom TV lists are unaffected.",
@@ -437,14 +438,14 @@
             "name": "2. Streaming device — where Channels runs",
             "description": "Choose the Home Assistant streaming device once. On save, CHaRM finds its media player and navigation remote. If the device has multiple matches, use the entity overrides below.",
             "data": {
-              "streamer_type": "Where is the Channels app installed?",
+              "streamer_type": "Which device runs your TV apps?",
               "remote_profile": "Navigation remote command type",
               "streamer_device": "Streaming device"
             },
             "data_description": {
-              "streamer_type": "Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
+              "streamer_type": "Roku players support apps. Roku TVs also support local antenna tuning. Neither runs Channels DVR. Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
               "remote_profile": "Standard keys for Apple TV, Android TV Remote, or Google TV box. Sony Bravia direct keys ONLY when the navigation remote is provided by the Sony Bravia TV integration—not merely because the TV is a Sony.",
-              "streamer_device": "Select your Apple TV or Android TV Remote device. ADB is also selected if it belongs to this same Home Assistant device; otherwise select it below. Leave blank to keep existing entity settings or use manual overrides."
+              "streamer_device": "Select your Apple TV, Roku or Android TV Remote device. ADB is also selected if it belongs to this same Home Assistant device; otherwise select it below. Leave blank to keep existing entity settings or use manual overrides."
             }
           },
           "android_control": {
@@ -455,7 +456,7 @@
               "adb_navigation": "Prefer ADB for navigation"
             },
             "data_description": {
-              "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
+              "android_adb_media": "Required for Android / Google TV full functionality; leave blank for Apple TV and Roku. Without ADB, Channels may need to be opened manually before tuning. Select the separate Android Debug Bridge integration entity.",
               "adb_navigation": "ADB app launching is always used when configured, regardless of this switch. Leave this off for normal Apple TV / Android TV Remote navigation. Enable it only to send navigation keys through ADB instead. Your existing preference is preserved."
             }
           },
@@ -539,7 +540,7 @@
               "streamer_remote": "Streaming device — navigation commands (remote)"
             },
             "data_description": {
-              "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
+              "streamer_media": "Select the streaming device’s media_player entity. For Roku, use the Roku integration. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
               "streamer_remote": "Select the normal remote.* entity for the same streaming device as above. Android TV Remote, Apple TV or a compatible Sony Bravia TV remote supplies navigation. Do not select an Android Debug Bridge remote here."
             }
           }
@@ -551,7 +552,8 @@
       "tv_required": "Observed power requires a TV entity.",
       "already_configured": "Another CHaRM room is already using this streamer.",
       "invalid_remote": "Match the command type to your navigation integration. Apple TV and external Android streaming boxes use standard keys; Sony Bravia native commands are only for built-in Android TV rooms.",
-      "integrated_hdmi": "Built-in Channels runs on the TV itself. Clear the HDMI source field.",
+      "roku_entities": "Choose media player and remote entities from the same Home Assistant Roku device.",
+      "integrated_hdmi": "Built-in smart TVs do not need an HDMI input. Clear the HDMI source field.",
       "adb_android_only": "Android ADB launcher only applies to Android TV rooms.",
       "adb_navigation_needs_launcher": "To use ADB navigation, first select an Android Debug Bridge launcher entity. Not available on Apple TV.",
       "alexa_publisher_exists": "Another CHaRM room already publishes household Alexa scenes. Enable this in only one room; its scenes include favorites from ALL rooms.",

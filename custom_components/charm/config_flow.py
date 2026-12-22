@@ -53,6 +53,7 @@ from .const import (
     POWER_MODES,
     POWER_OBSERVED,
     STREAMER_APPLE,
+    STREAMER_ROKU, STREAMER_ROKU_TV, ROKU_TYPES,
     STREAMER_TYPES,
 )
 from .favorites import (
@@ -128,6 +129,8 @@ def _resolve_streamer(hass, values, existing=None):
         platform = "apple_tv" if data.get(CONF_STREAMER_TYPE) == STREAMER_APPLE else (
             "braviatv" if data.get(CONF_REMOTE_PROFILE) == REMOTE_BRAVIA else "androidtv_remote"
         )
+        if data.get(CONF_STREAMER_TYPE) in ROKU_TYPES:
+            platform = "roku"
         entries = [entry for entry in registry.entities.values()
                    if entry.device_id == device and not entry.disabled_by]
         for key, domain, integration in (
@@ -139,7 +142,7 @@ def _resolve_streamer(hass, values, existing=None):
             # device must not silently retain those old bindings.
             if data.get(key) and data.get(key) != existing.get(key):
                 continue
-            if key == CONF_ANDROID_ADB_MEDIA and platform == "apple_tv":
+            if key == CONF_ANDROID_ADB_MEDIA and platform in ("apple_tv", "roku"):
                 data[key] = ""
                 continue
             matches = [entry.entity_id for entry in entries
@@ -181,6 +184,8 @@ def _schema(
         CONF_STREAMER_TYPE,
         selector.SelectSelector(selector.SelectSelectorConfig(
             options=[
+                {"value": STREAMER_ROKU, "label": "Roku player or stick (experimental)"},
+                {"value": STREAMER_ROKU_TV, "label": "Roku TV with built-in tuner (experimental)"},
                 {"value": STREAMER_APPLE, "label": "Apple TV + television"},
                 {"value": STREAMER_ANDROID, "label": "Android / Google TV streaming device"},
                 {"value": STREAMER_INTEGRATED, "label": "Smart TV with built-in Android / Google TV"},
@@ -193,7 +198,7 @@ def _schema(
         CONF_REMOTE_PROFILE,
         selector.SelectSelector(selector.SelectSelectorConfig(
             options=[
-                {"value": REMOTE_ANDROID, "label": "Standard keys (Apple TV or Android TV Remote)"},
+                {"value": REMOTE_ANDROID, "label": "Standard keys (Apple TV, Android TV Remote or Roku)"},
                 {"value": REMOTE_BRAVIA, "label": "Sony Bravia direct keys (built-in TV only)"},
             ],
             mode=selector.SelectSelectorMode.DROPDOWN,
@@ -441,9 +446,7 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
     try:
         mode = data.get(CONF_STREAMER_TYPE)
         remote_type = data.get(CONF_REMOTE_PROFILE, REMOTE_ANDROID)
-        if mode == STREAMER_APPLE and remote_type != REMOTE_ANDROID:
-            return {"base": "invalid_remote"}
-        if mode == STREAMER_ANDROID and remote_type != REMOTE_ANDROID:
+        if mode in (STREAMER_APPLE, STREAMER_ANDROID, *ROKU_TYPES) and remote_type != REMOTE_ANDROID:
             return {"base": "invalid_remote"}
         if data.get(CONF_TV_WAKE_VIA_STREAMER_CEC) and (
             mode != STREAMER_ANDROID or not data.get(CONF_TV_ENTITY)
@@ -451,13 +454,13 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
             return {"base": "cec_wake_needs_external_tv"}
         if (
             data.get(CONF_POWER_MODE) == POWER_OBSERVED
-            and not (data.get(CONF_TV_ENTITY) or mode == STREAMER_INTEGRATED)
+            and not (data.get(CONF_TV_ENTITY) or mode in (STREAMER_INTEGRATED, STREAMER_ROKU_TV))
         ):
             return {"base": "tv_required"}
         # An integrated TV is the video source: never switch the TV to HDMI.
-        if mode == STREAMER_INTEGRATED and data.get(CONF_TV_SOURCE):
+        if mode in (STREAMER_INTEGRATED, STREAMER_ROKU_TV) and data.get(CONF_TV_SOURCE):
             return {"base": "integrated_hdmi"}
-        if mode == STREAMER_APPLE and data.get(CONF_ANDROID_ADB_MEDIA):
+        if mode in (STREAMER_APPLE, *ROKU_TYPES) and data.get(CONF_ANDROID_ADB_MEDIA):
             return {"base": "adb_android_only"}
         if data.get(CONF_ADB_NAVIGATION) and (
             mode == STREAMER_APPLE or not data.get(CONF_ANDROID_ADB_MEDIA)
@@ -483,6 +486,14 @@ def _validate(data: dict[str, Any]) -> dict[str, str]:
 
 
 def _validate_adb_room(hass: Any, data: dict[str, Any]) -> dict[str, str]:
+    if data.get(CONF_STREAMER_TYPE) in ROKU_TYPES:
+        registry = er.async_get(hass)
+        media = registry.async_get(data[CONF_STREAMER_MEDIA])
+        remote = registry.async_get(data[CONF_STREAMER_REMOTE])
+        if (not media or not remote or media.platform != "roku" or remote.platform != "roku"
+                or not media.device_id or media.device_id != remote.device_id):
+            return {"base": "roku_entities"}
+        return {}
     if data.get(CONF_STREAMER_TYPE) not in (STREAMER_ANDROID, STREAMER_INTEGRATED):
         return {}
     entity = data.get(CONF_ANDROID_ADB_MEDIA)

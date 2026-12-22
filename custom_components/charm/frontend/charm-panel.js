@@ -238,7 +238,7 @@ class CharmHousePanel extends HTMLElement {
   _scheduleKeypadTune() {
     this._clearKeypadTimer();
     const room = this._room();
-    if (!room || (room.type !== "apple_tv" && !room.android_api_configured)) return;
+    if (!room || (room.type !== "apple_tv" && room.type !== "roku_tv" && !room.android_api_configured)) return;
     const digits = this._digits;
     if (!/^[0-9]{1,2}\.?$/.test(digits)) return;
     const n = Number(digits.endsWith(".") ? digits.slice(0, -1) : digits);
@@ -412,6 +412,11 @@ class CharmHousePanel extends HTMLElement {
       this._firstText(attrs, "app_name", "source");
     // Prefer explicit Android foreground activity over stale app metadata.
     // ADB media_player (if configured) supplements standard remote metadata.
+    if (room.type === "roku" || room.type === "roku_tv") {
+      const source = this._firstText(attrs, "source", "app_name");
+      const title = this._firstText(attrs, "media_title", "media_channel");
+      return { power, detail: [...new Set([source, title].filter(Boolean))].join(" · ") || "Roku" };
+    }
     const isApple = room.type === "apple_tv";
     const foreground = !isApple && activity ? activity : (appName || appId);
     const customChannelsId = String(room.channels_app_package || "").trim();
@@ -627,7 +632,7 @@ class CharmHousePanel extends HTMLElement {
       ["ignore","Ignore"],["power_toggle","Room power toggle"],["power_off","Room off"],
       ["power_on","Room on"],["select_hold","Hold OK"],["home","TV / Home"],["watch","Watch live TV"],
       ["guide","Channels Guide"],["channels_home","Channels Library"],
-      ["back","Back"],["select","Select / tune now"],["play","Play"],["pause","Pause"],
+      ["menu","Menu / Roku Options"],["back","Back"],["select","Select / tune now"],["play","Play"],["pause","Pause"],
       ["play_pause","Play / pause"],["rewind","Rewind"],["fast_forward","Fast forward"],
       ["previous","Replay"],["next","Advance"],["up","Up"],["down","Down"],
       ["left","Left"],["right","Right"],["channel_up","Channel up"],["channel_down","Channel down"],
@@ -636,6 +641,11 @@ class CharmHousePanel extends HTMLElement {
     ];
     const label = key => state.s6v[key]?.label || key;
     const defaultLabel = key => {
+      const type = roomFor(draft.room)?.type;
+      if (type === "roku" || type === "roku_tv") {
+        if (key === "properties" || key === "select_hold") return "Roku Options";
+        if (key === "guide" || (type === "roku" && ["channel_up","channel_down","live_tv"].includes(key))) return "Ignore";
+      }
       const action = state.s6v[key]?.action;
       if (action === "enter_digits") return "Confirm digits";
       if (/^[0-9]$/.test(action)) return "Digit " + action;
@@ -666,7 +676,10 @@ class CharmHousePanel extends HTMLElement {
       const room = roomFor(draft.room);
       const options = (items, value) => items.map(([key,title]) =>
         `<option value="${esc(key)}"${key===value ? " selected" : ""}>${esc(title)}</option>`).join("");
-      const actions = [...choices, ...(room?.favorites || []).map(f => ["favorite:"+f.number,"★ "+f.name])];
+      const roku = room?.type === "roku" || room?.type === "roku_tv";
+      const supported = choices.filter(([k]) => !(roku && ["guide","channels_home"].includes(k))
+        && !(room?.type === "roku" && ["watch","channel_up","channel_down"].includes(k)));
+      const actions = [...supported, ...(room?.favorites || []).map(f => ["favorite:"+f.number,"★ "+f.name])];
       const keys = new Set(["tivo", ...Object.keys(state.s6v), ...Object.keys(draft.overrides)]);
       if (learned) keys.add(learned);
       const attached = Boolean(state.bindings[uid]);
@@ -677,13 +690,15 @@ class CharmHousePanel extends HTMLElement {
         <label>Remote name<input data-name required maxlength="64" value="${esc(draft.name)}"></label>
         <label>Television<select data-tv><option value="">Choose a room</option>
           ${options(state.rooms.map(r=>[r.id,r.name+" · "+r.type.replaceAll("_"," ")]), draft.room)}</select></label>
+        <div ${room?.type === "roku" ? "hidden" : ""}>
         <label class="pr-check"><input type="checkbox" data-digits ${draft.numbers ? "checked" : ""}> Enable numeric channel entry</label>
         <label>Seconds between digits<input type="number" data-digit-timeout min="0.5" max="10" step="any" required value="${esc(draft.digit_timeout ?? 2)}"></label>
         <small>Default: 2 seconds. Wait this long after the last digit, or press OK to tune immediately. Apple TV shows the digits while Channels is active and a local Channels client IP is available.</small>
+        </div>
         ${room?.type === "apple_tv" ? `
           <label>Rewind and fast-forward hold (ms)<input type="number" data-scan-hold min="300" max="2000" step="1" required value="${esc(draft.scan_hold_ms ?? 750)}"></label>
           <small>In Channels, tap to skip or hold to scan. Default is 750 ms. A longer delay helps avoid accidental holds. Release to stop. If continuous control is unavailable, scanning uses one-second steps. Scanning stops after 10 seconds.</small>` : ""}
-        <p>Arrows and playback control the active app. Volume uses the room’s audio device. Guide and Live TV use Channels by default.</p>
+        <p>Arrows and playback control the active app. Volume uses the room’s audio device. ${roku ? "Info opens Roku Options. Guide is unassigned." : "Guide and Live TV use Channels by default."}</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
         <p>Choose a button and action below. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is reserved. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
         ${learned ? `<strong>Detected · ${esc(label(learned))}</strong>` : ""}
@@ -1110,6 +1125,9 @@ class CharmHousePanel extends HTMLElement {
     const quality = room?.power_quality || "unknown";
     const busy = room ? (this._pending.get(room.id) || 0) > 0 : false;
     const isAndroidNoApi = room?.type === "android_tv" && !room.android_api_configured;
+    const isRokuPlayer = room?.type === "roku";
+    const isRoku = isRokuPlayer || room?.type === "roku_tv";
+    const hasAppList = isRoku || room?.type === "apple_tv";
     const isExternalAndroid = room?.type === "android_tv";
     const state = room && this._hass.states[room.streamer_media];
     const sources = Array.isArray(state?.attributes?.source_list)
@@ -1137,9 +1155,10 @@ class CharmHousePanel extends HTMLElement {
       ? '<button class="control favorite logo-favorite' + (active.has(String(fav.number)) ? " favorite-active" : native.selected === fav.number ? " favorite-selected" : "") + '" data-action="tune" data-value="' + this._escape(fav.number) + '"' + ((/^(directv|xfinity):/.test(fav.number) ? (room.type !== "apple_tv" && !room.android_adb_launcher) : isAndroidNoApi) ? " disabled" : "") + '><img src="' + this._escape(fav.logo) + '" alt="" loading="lazy"><span>' + this._escape(fav.name + " · " + (fav.number.startsWith("video:") ? "Video" : fav.number.startsWith("xfinity:") ? "Xfinity" : fav.number.startsWith("directv:") ? "DIRECTV" : fav.number) + selectedLabel(fav)) + '</span></button>'
       : this._button(fav.name + " · " + (fav.number.startsWith("video:") ? "Video" : fav.number.startsWith("xfinity:") ? "Xfinity" : fav.number.startsWith("directv:") ? "DIRECTV" : fav.number) + selectedLabel(fav), "tune", fav.number, active.has(String(fav.number)) ? "favorite favorite-active" : native.selected === fav.number ? "favorite favorite-selected" : "favorite", /^(directv|xfinity):/.test(fav.number) ? (room.type !== "apple_tv" && !room.android_adb_launcher) : isAndroidNoApi)
     ).join("") || "";
-    const favoritesSection = `            <h3 class="section-label">Favorites</h3>
+    const favoritesSection = isRokuPlayer ? "" : `            <h3 class="section-label">Favorites</h3>
             ${favoriteButtons ? '<div class="favorites">' + favoriteButtons + '</div>' :
-              '<p class="hint">Use Settings to choose favorites from your DVR lineup.</p>'}
+              isRoku ? '<p class="hint">Add local antenna channels in room favorites.</p>' :
+              '<p class="hint">Use Settings to choose favorites from your DVR lineup.</p>' }
 `;
     const keys = [
       ["Back", "back", "dpad-back", "mdi:arrow-u-left-top"],
@@ -1185,7 +1204,7 @@ class CharmHousePanel extends HTMLElement {
 
     const currentStatus = room ? this._roomStatus(room) : null;
     const channelsTransport = room?.channels_transport_configured && currentStatus?.channels === true && powered === "ON";
-    const platformLabel = room?.type === "apple_tv" ? "Apple TV"
+    const platformLabel = isRoku ? (isRokuPlayer ? "Roku player" : "Roku TV") : room?.type === "apple_tv" ? "Apple TV"
       : room?.type === "integrated_android_tv"
         ? "Built-in Android / Google TV" : "Android / Google TV";
     const featuredApps = [
@@ -1196,9 +1215,9 @@ class CharmHousePanel extends HTMLElement {
       { match: /^disney\s*(?:\+|plus)$/i, label: "Disney+", brand: "disney" },
       { match: /^directv(?: stream)?$/i, label: "DIRECTV", brand: "directv", provider: "directv" },
       { match: /^(stream|xfinity(?: stream)?)$/i, label: "Xfinity", brand: "xfinity", provider: "xfinity", androidName: "Xfinity Stream" },
-    ].filter(app => !app.provider || (room?.[app.provider + "_enabled"] &&
+    ].filter(app => isRoku || !app.provider || (room?.[app.provider + "_enabled"] &&
       (room.type === "apple_tv" || room.android_adb_launcher)))
-      .map(app => ({ ...app, name: room?.type === "apple_tv"
+      .map(app => ({ ...app, name: hasAppList
       ? sources.find(name => app.match.test(name.trim()))
       : ({ channels: "Channels", netflix: "Netflix", prime: "Prime Video", apple: "Apple TV", disney: "Disney+" })[app.brand] || app.androidName || app.label }))
       .filter(app => app.name);
@@ -1209,13 +1228,13 @@ class CharmHousePanel extends HTMLElement {
           '<span class="app-brand ' + app.brand + '">' +
           this._escape(app.label) + '</span></button>'
         ).join("");
-    const appPicker = room?.type === "apple_tv" && sources.length
+    const appPicker = hasAppList && sources.length
       ? '<button type="button" class="control app-toggle" data-action="apps-toggle" aria-expanded="' +
         this._appsOpen + '">' + (this._appsOpen ? "Hide" : "Browse") +
-        ' installed apps (' + sources.length + ') ' +
+        ' ' + (isRoku ? "apps and inputs" : "installed apps") + ' (' + sources.length + ') ' +
         (this._appsOpen ? "▴" : "▾") + '</button>' +
         (this._appsOpen
-          ? '<div class="app-list" data-app-list role="group" aria-label="Installed Apple TV apps">' +
+          ? '<div class="app-list" data-app-list role="group" aria-label="Installed apps and inputs">' +
             sources.map((name) => this._button(name, "app", name, "app-choice")).join("") +
             '</div>'
           : "")
@@ -1627,6 +1646,7 @@ class CharmHousePanel extends HTMLElement {
             ${featuredTiles ? '<div class="app-tiles" style="--app-count:' + featuredApps.length + ';--compact-count:' + (featuredApps.length > 4 ? Math.ceil(featuredApps.length / 2) : featuredApps.length) + '">' + featuredTiles + '</div>' :
               '<p class="muted">Browse available apps below.</p>'}
             ${appPicker}
+            ${isRoku && !sources.length ? '<p class="hint">Roku did not report a source list. Check the Home Assistant Roku integration.</p>' : ""}
             ${room.type === "apple_tv" && !sources.length ? '<p class="hint">No app list was supplied by the Apple TV integration.</p>' : ""}
 
             <h3 class="section-label">Playback</h3>
@@ -1638,7 +1658,7 @@ class CharmHousePanel extends HTMLElement {
               ${this._button(channelsTransport?"▶|":"▶▶","key",channelsTransport?"chapter_forward":"skip_forward","transport-forward")}
               ${channelsTransport ? '<button type="button" class="control transport-record" data-action="record-confirm" aria-label="Toggle recording" title="Toggle recording">●</button>' : ""}
             </div>
-            <div class="level-grid">
+            <div class="level-grid"${isRokuPlayer ? ' style="grid-template-columns:1fr"' : ""}>
               <div class="level-col">
                 <div class="level-label">VOLUME</div>
                 <div class="level-stack" role="group" aria-label="Volume controls">
@@ -1646,23 +1666,23 @@ class CharmHousePanel extends HTMLElement {
                   ${this._button("VOL −","volume_down","", "", false, "mdi:volume-minus")}
                 </div>
               </div>
-              <div class="level-col">
+              ${isRokuPlayer ? "" : `<div class="level-col">
                 <div class="level-label">CHANNEL</div>
                 <div class="level-stack" role="group" aria-label="Channel controls">
                   ${this._button("CH +","key","channel_up", "", false, "mdi:chevron-up-box-outline")}
                   ${this._button("CH −","key","channel_down", "", false, "mdi:chevron-down-box-outline")}
                 </div>
-              </div>
+              </div>`}
             </div>
             <div class="utility-grid">
               ${this._button("Mute","mute","","",false,"mdi:volume-mute")}
-              ${this._button("Guide","guide","","",(false)||isAndroidNoApi,"mdi:television-guide")}
+              ${isRoku ? this._button("Options ✱","key","menu") : this._button("Guide","guide","","",(false)||isAndroidNoApi,"mdi:television-guide")}
             </div>
             <h3 class="section-label">Navigation</h3>
             <div class="navigation" role="group" aria-label="Directional navigation">
               ${keys}
-              ${this._button("Channels Home","channels_home","","dpad-guide",(false)||isAndroidNoApi,"mdi:home-outline")}
-              ${this._button("Watch Live","watch","","dpad-live",isAndroidNoApi||!(room.last_channel||room.default_channel),"mdi:television-play")}
+              ${isRoku ? this._button("Replay","key","replay","dpad-guide") : this._button("Channels Home","channels_home","","dpad-guide",(false)||isAndroidNoApi,"mdi:home-outline")}
+              ${isRokuPlayer ? this._button("Search","key","search","dpad-live") : this._button("Watch Live","watch","","dpad-live",isAndroidNoApi||!(room.last_channel||room.default_channel),"mdi:television-play")}
             </div>
 
             ${this._household?.favorites_position !== "top" ? favoritesSection : ""}
@@ -1670,12 +1690,12 @@ class CharmHousePanel extends HTMLElement {
             ${channelStatus}
 
             <div class="advanced-actions">
-              <button type="button" class="control" data-action="advanced-toggle"
-                aria-expanded="${this._advancedOpen}">${this._advancedOpen ? "▴ Hide" : "▦ Show"} numeric keypad</button>
+              ${isRokuPlayer ? "" : `<button type="button" class="control" data-action="advanced-toggle"
+                aria-expanded="${this._advancedOpen}">${this._advancedOpen ? "▴ Hide" : "▦ Show"} numeric keypad</button>`}
               ${this._kiosk ? "" : `<button type="button" class="control mobile-room-button"
                 data-action="rooms-back">▦  Select room</button>`}
             </div>
-            ${this._advancedOpen ? `
+            ${!isRokuPlayer && this._advancedOpen ? `
               <div class="advanced-panel">
                 <div class="advanced-grid">
                   <div>

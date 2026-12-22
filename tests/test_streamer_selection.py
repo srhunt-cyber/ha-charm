@@ -12,6 +12,7 @@ def resolver(entries):
         ('CONF_REMOTE_PROFILE','remote_profile'), ('REMOTE_BRAVIA','bravia'),
         ('CONF_STREAMER_MEDIA','streamer_media'), ('CONF_STREAMER_REMOTE','streamer_remote'),
         ('CONF_ANDROID_ADB_MEDIA','android_adb_media'))}
+    scope['ROKU_TYPES'] = ('roku', 'roku_tv')
     scope['er'] = NS(async_get=lambda hass: NS(entities={str(i):e for i,e in enumerate(entries)}))
     exec(compile(ast.Module(body=[function],type_ignores=[]),'<resolver>','exec'),scope)
     return lambda data, old=None: scope['_resolve_streamer'](None,data,old)
@@ -52,3 +53,13 @@ def test_changing_device_replaces_old_bindings_but_keeps_explicit_override():
     assert result['streamer_remote']=='remote.tv'
     assert run({**old,'streamer_device':'tv','streamer_type':'apple_tv','streamer_remote':'remote.manual'},old)['streamer_remote']=='remote.manual'
     assert run(old,old)==old
+
+
+def test_roku_selects_only_matching_roku_entities():
+    run = resolver([entry("media_player.tv", "roku"), entry("remote.tv", "roku"),
+                    entry("media_player.other", "androidtv"), entry("remote.apple")])
+    for mode in ("roku", "roku_tv"):
+        result = run({"streamer_device": "tv", "streamer_type": mode})
+        assert result["streamer_media"] == "media_player.tv"
+        assert result["streamer_remote"] == "remote.tv"
+        assert not result["android_adb_media"]

@@ -10,6 +10,19 @@ Use CHaRM as a universal TV remote, a dedicated remote control for each room, or
 
 [Complete installation guide](#complete-installation-guide--start-here) · [Install with HACS](#install-with-hacs) · [See the remote](#screenshots) · [Set up Alexa](docs/ALEXA_MIGRATION.md) · [TiVo remote setup](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr)
 
+## Experimental Roku support
+
+This branch adds Roku players, streaming sticks and Roku TVs through [Home Assistant’s Roku integration](https://www.home-assistant.io/integrations/roku/). Automated tests use simulated devices. Testing on a physical Roku is still needed.
+
+1. Add Roku in Home Assistant and confirm that navigation and app selection work there. Enable **Control by mobile apps** in the Roku network access settings if necessary.
+2. Add a CHaRM room. Choose **Roku player or stick** or **Roku TV** and select the corresponding Roku device. Leave the standard key profile selected. Manual media player and remote overrides must belong to the same Roku. No ADB or Channels client IP is needed.
+3. For a player or stick, configure the separate TV and audio device for reliable power, volume and sleep timers. Some players stay on. For a Roku TV, leave the separate TV and HDMI source blank.
+4. On a Roku TV with a scanned antenna lineup, set room-specific numeric favorites such as `ABC|7.1`. Watch Live uses the last requested channel or the configured default. A successful request does not verify reception. DVR lineup numbers may differ from local antenna numbers.
+
+Try Home, arrows, OK, Back, Options, Replay, play/pause and opening an installed app. With the optional TiVo bridge, Info and a long OK send Roku Options. Guide is unassigned. On Roku TV, try entering a subchannel and changing channels with CH +/−. Verify the intended screen powers off when the sleep timer expires. Report the Roku model, Roku OS version and which actions worked.
+
+Roku rooms do not provide Channels DVR playback, provider-specific channel links, commercial skipping or Apple TV continuous scanning. Playback buttons depend on the active Roku app.
+
 ## Common questions
 
 ### Looking for a TiVo replacement?

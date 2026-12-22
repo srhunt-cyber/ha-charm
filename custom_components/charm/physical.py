@@ -37,6 +37,7 @@ NAV = {
     "select_hold",
     "back",
     "home",
+    "menu",
     "play",
     "pause",
     "play_pause",
@@ -131,6 +132,8 @@ async def route(room, key):
         await room.async_send_key(key)
     elif key in TRANSPORT:
         channels, native = TRANSPORT[key]
+        if key == "previous" and room.streamer_type in ("roku", "roku_tv"):
+            native = "replay"
         await room.async_send_key(channels if room.active_channels_ip() else native)
     elif key in AUDIO:
         await room.async_volume(key)
@@ -450,6 +453,12 @@ class Remotes:
         ):
             return
         default = S6V_BUTTONS.get(button, (button, button))[1]
+        if room.streamer_type in ("roku", "roku_tv"):
+            if button == "properties":
+                default = "menu"
+            elif button == "guide" or (room.streamer_type == "roku" and
+                                      button in ("live_tv", "channel_up", "channel_down")):
+                default = "ignore"
         key = binding["overrides"].get(button, default)
         now = self.hass.loop.time()
         volume_key = key in ("volume_up", "volume_down")
@@ -474,7 +483,7 @@ class Remotes:
             if not self.pending.get(uid):
                 self.enqueue(uid, room, binding, key, repeat_token=self.held[uid])
             return
-        if binding["numbers"] and (key.isdigit() or key == "decimal"):
+        if room.streamer_type != "roku" and binding["numbers"] and (key.isdigit() or key == "decimal"):
             digits = self.inputs.get(uid, ("",))[0] + ("." if key == "decimal" else key)
             if not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{0,3})?", digits):
                 self.clear(uid)

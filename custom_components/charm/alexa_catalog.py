@@ -68,6 +68,11 @@ def _name_key(name: str) -> str:
 
 
 def supports_favorite(room, number):
+    platform = getattr(room, "streamer_type", None)
+    if platform == "roku":
+        return False
+    if platform == "roku_tv":
+        return ":" not in number
     return not number.startswith("video:") or getattr(room, "streamer_type", None) == "apple_tv"
 
 

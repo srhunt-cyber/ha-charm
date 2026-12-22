@@ -523,3 +523,19 @@ def test_room_sleep_timers_replace_cancel_and_suspend_only_target():
         assert den._sleep_timer is None
 
     asyncio.run(run())
+
+
+def test_roku_tv_on_does_not_require_a_default_channel():
+    scene = _load_scene()
+    voice = importlib.import_module("charm_offline_voice_scenes.alexa_voice")
+    calls = []
+
+    async def power_on():
+        calls.append("on")
+
+    for mode in ("roku", "roku_tv"):
+        room = types.SimpleNamespace(streamer_type=mode, async_power_on=power_on)
+        asyncio.run(voice.AlexaVoiceRouter._dispatch(
+            room, "den", scene.VoiceIntent("tv_on", "TV On", "control", "tv_on")
+        ))
+    assert calls == ["on", "on"]

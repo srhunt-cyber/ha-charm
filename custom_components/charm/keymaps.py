@@ -58,13 +58,25 @@ BRAVIA = {
     "channel_down": "ChannelDown",
 }
 
+# Home Assistant Roku remote.send_command keys. Play and pause share a
+# toggle on the remote, so the room uses media_player for explicit requests.
+ROKU = {
+    **{key: key for key in ("up", "down", "left", "right", "select", "back",
+                            "home", "channel_up", "channel_down")},
+    "menu": "info", "skip_forward": "forward", "skip_backward": "reverse",
+    "play_pause": "play", "play": "play", "pause": "play",
+    "select_hold": "info", "replay": "replay", "search": "search",
+}
+
 KEYMAPS = {
+    "roku": ROKU,
+    "roku_tv": ROKU,
     "apple_tv": APPLE,
     "android_tv": ANDROID,
     "integrated_android_tv": ANDROID,
     "sony_bravia": BRAVIA,
 }
-KEYS = tuple(APPLE) + ("select_hold", "seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle")
+KEYS = tuple(APPLE) + ("replay", "search", "select_hold", "seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle")
 
 
 def translate(streamer_type: str, key: str) -> str:
