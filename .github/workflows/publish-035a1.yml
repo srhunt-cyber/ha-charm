@@ -1,0 +1,31 @@
+name: Publish CHaRM v0.3.5a1 prerelease
+on:
+  push:
+    branches: [publish/charm-v0.3.5a1]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'srhunt-cyber/ha-charm'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish and verify continuous scan prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: srhunt-cyber/ha-charm
+          TARGET: bc1e165dd4de8e75ad168fd44d839dbe5197c5fd
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/commits/$TARGET --jq .tree.sha)" = d2950d68effcdd8c3c67e4a6e0751be97cf0d937
+          test "$(gh api "repos/$GH_REPO/contents/custom_components/charm/manifest.json?ref=$TARGET" --jq .content | base64 -d | jq -r .version)" = 0.3.5a1
+          cat > notes.md <<'EOF'
+          Test continuous fast-forward and rewind in Channels on Apple TV with a TiVo remote. Hold either transport button for 750 ms by default and release to stop. The 10-second cutoff and tap-to-skip behavior remain in place.
+
+          This experimental build uses the paired Apple TV integration's internal pyatv Companion interface. If unavailable, scanning falls back to one-second steps. Physical Apple TV testing is pending.
+
+          Select v0.3.5a1 in HACS and restart Home Assistant. No bridge update is needed. To roll back, select v0.3.4 and restart.
+          EOF
+          gh release create v0.3.5a1 --target "$TARGET" --prerelease --title "CHaRM v0.3.5a1 — Continuous Apple TV scanning" --notes-file notes.md
+          test "$(gh release view v0.3.5a1 --json isPrerelease --jq .isPrerelease)" = true
+          test "$(gh api repos/$GH_REPO/commits/v0.3.5a1 --jq .sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v0.3.4
