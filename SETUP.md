@@ -280,6 +280,8 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree
 4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2 or later (VOX), or 0.1.5 or later (LUX)](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). No pairing or learning is needed again for an assigned remote.
 5. Select a named button to override its default, or use **Learn button** for an unknown key. **Default** restores the built-in mapping. **Copy shortcuts from** appears after selecting a TV if another remote has overrides. It adds only missing overrides and skips favorites unavailable on the destination TV. Review and save. Each copy remains independent. **Unassign remote** preserves Bluetooth pairing.
 
+**Home Assistant shortcuts:** Choose an existing script, scene or light by its name and entity ID in the button action dropdown. For Thumbs Up and Thumbs Down, an optional Hold action distinguishes a tap (on release) from a hold of 500 ms. For example, map Thumbs Up to Light on and Hold to Brighten, and Thumbs Down to Light off and Hold to Dim, all targeting the same room light. Brightness changes in 5% steps until release, with a 10-second limit. Other hold actions run once. Leave Hold unset for ordinary immediate button behavior. Scripts and scenes run their configured actions independently of the TV's power state; use trusted MQTT publishers and only assign automation actions you intend the remote to invoke. HA target mappings and hold actions are deliberately not copied between remotes.
+
 | Buttons | Default behavior |
 | --- | --- |
 | Arrows, Select, Back | Navigate the assigned streamer independently of the room selected on the phone |

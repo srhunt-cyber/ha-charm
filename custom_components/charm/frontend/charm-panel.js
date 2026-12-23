@@ -652,13 +652,13 @@ class CharmHousePanel extends HTMLElement {
         <p>${state.rooms.length ? "Pair on the Linux bridge first. Enable MQTT there and in Home Assistant. After clicking Add, press 2 on the new remote." : "Add a TV to CHaRM first."}</p>`;
       body.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => {
         uid = el.dataset.edit;
-        draft = {...state.bindings[uid], overrides:{...state.bindings[uid].overrides}};
+        draft = {...state.bindings[uid], overrides:{...state.bindings[uid].overrides}, holds:{...state.bindings[uid].holds}};
         edit();
       });
       body.querySelector("[data-add]").onclick = () => task("Listening for 20 seconds… Press 2 on an unassigned remote.", async () => {
         const result = await ws("listen");
         uid = result.uid;
-        draft = {name:"TiVo S6V · " + uid.slice(-4), room:"", numbers:true, digit_timeout:2, overrides:{}};
+        draft = {name:"TiVo S6V · " + uid.slice(-4), room:"", numbers:true, digit_timeout:2, overrides:{}, holds:{}};
         edit(result.button);
       });
     };
@@ -666,7 +666,12 @@ class CharmHousePanel extends HTMLElement {
       const room = roomFor(draft.room);
       const options = (items, value) => items.map(([key,title]) =>
         `<option value="${esc(key)}"${key===value ? " selected" : ""}>${esc(title)}</option>`).join("");
-      const actions = [...choices, ...(room?.favorites || []).map(f => ["favorite:"+f.number,"★ "+f.name])];
+      const haLabels = {script:"Run script", scene:"Activate scene", light_on:"Light on", light_off:"Light off",
+        light_brighter:"Brighten", light_dimmer:"Dim"};
+      const haActions = (state.ha_actions || []).map(({action,name}) =>
+        [action, haLabels[action.split(":")[0]] + " · " + name + " (" + action.split(":")[1] + ")"]);
+      const holdKeys = new Set(["thumbs_up","thumbs_down"]);
+      const actions = [...choices, ...(room?.favorites || []).map(f => ["favorite:"+f.number,"★ "+f.name]), ...haActions];
       const keys = new Set(["tivo", ...Object.keys(state.s6v), ...Object.keys(draft.overrides)]);
       if (learned) keys.add(learned);
       const attached = Boolean(state.bindings[uid]);
@@ -685,13 +690,15 @@ class CharmHousePanel extends HTMLElement {
           <small>In Channels, tap to skip or hold to scan. Default is 750 ms. A longer delay helps avoid accidental holds. Release to stop. If continuous control is unavailable, scanning uses one-second steps. Scanning stops after 10 seconds.</small>` : ""}
         <p>Arrows and playback control the active app. Volume uses the room’s audio device. Guide and Live TV use Channels by default.</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
-        <p>Choose a button and action below. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is reserved. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
+        <p>Choose a button and action below, including Home Assistant scripts, scenes and lights. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is reserved. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
         ${learned ? `<strong>Detected · ${esc(label(learned))}</strong>` : ""}
         <div class="pr-pair"><label>Button<select data-key>${options([...keys].map(k=>[k,label(k)]),learned)}</select></label>
         <label>Action<select data-map></select></label></div>
+        <div data-hold-row hidden><label>Hold action (thumbs buttons)<select data-hold></select></label>
+          <small>With a hold action, a tap runs on release. Hold for half a second. Brighten and Dim repeat until release (maximum 10 seconds). Other hold actions run once.</small></div>
         ${sources.length && room ? `<label>Copy shortcuts from<select data-copy>
           <option value="">Choose a remote…</option>${options(sources,"")}</select></label>
-          <small>Only adds unmapped buttons and favorites available on this TV. Review before saving.</small>
+          <small>Only adds unmapped TV actions and favorites available on this TV. Home Assistant targets and hold actions are not copied. Review before saving.</small>
           <p role="status" data-result></p>` : ""}
         <div data-mapped></div>
         <div class="pr-top"><button class="control" data-return>Cancel</button>
@@ -705,20 +712,28 @@ class CharmHousePanel extends HTMLElement {
         const available = key === "power" ? actions.filter(([a])=>a==="ignore" || a.startsWith("power_")) : actions;
         get("map").innerHTML = options([["","Default · " + defaultLabel(key)], ...available,
           ...(val && missing(val) ? [[val,"Unavailable — reset"]] : [])], val);
-        get("mapped").innerHTML = Object.entries(draft.overrides).map(([k,v])=>
-          `<button class="control pr-row" data-shortcut="${esc(k)}"><span>${esc(label(k))}</span><strong>${esc(actions.find(([a])=>a===v)?.[1] || "Unavailable — reset")}</strong></button>`).join("");
+        const hold = draft.holds[key] || "";
+        get("hold-row").hidden = !holdKeys.has(key);
+        get("hold").innerHTML = options([["","No hold action"], ...haActions,
+          ...(hold && missing(hold) ? [[hold,"Unavailable — reset"]] : [])], hold);
+        get("mapped").innerHTML = [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.holds)])].map(k => {
+          const v = draft.overrides[k];
+          const h = draft.holds[k];
+          const describe = a => actions.find(([id])=>id===a)?.[1] || "Unavailable — reset";
+          return `<button class="control pr-row" data-shortcut="${esc(k)}"><span>${esc(label(k))}</span><strong>${esc(v ? describe(v) : "Default · "+defaultLabel(k))}${h ? " · Hold: "+esc(describe(h)) : ""}</strong></button>`;
+        }).join("");
         get("mapped").querySelectorAll("[data-shortcut]").forEach(b => b.onclick = () => {
           get("key").value = b.dataset.shortcut;
           update();
         });
-        get("save").disabled = !room || !draft.name.trim() || !get("digit-timeout").validity.valid || get("scan-hold")?.validity.valid === false || Object.values(draft.overrides).some(missing);
+        get("save").disabled = !room || !draft.name.trim() || !get("digit-timeout").validity.valid || get("scan-hold")?.validity.valid === false || Object.values(draft.overrides).some(missing) || Object.values(draft.holds).some(missing) || Object.keys(draft.holds).some(k=>["decimal","clear"].includes(draft.overrides[k]));
       };
       if (get("copy")) get("copy").onchange = e => {
         const source = state.bindings[e.target.value];
         if (!source) return;
         let added = 0;
         for (const [button,action] of Object.entries(source.overrides)) {
-          if (Object.hasOwn(draft.overrides,button) || !actions.some(([a])=>a===action)) continue;
+          if (Object.hasOwn(draft.overrides,button) || Object.hasOwn(draft.holds,button) || haActions.some(([a])=>a===action) || !actions.some(([a])=>a===action)) continue;
           draft.overrides[button] = action;
           added++;
         }
@@ -730,6 +745,11 @@ class CharmHousePanel extends HTMLElement {
       get("map").onchange = e => {
         if (e.target.value) draft.overrides[get("key").value] = e.target.value;
         else delete draft.overrides[get("key").value];
+        update();
+      };
+      get("hold").onchange = e => {
+        if (e.target.value) draft.holds[get("key").value] = e.target.value;
+        else delete draft.holds[get("key").value];
         update();
       };
       get("tv").onchange = e => { draft.room = e.target.value; edit(get("key").value); };
