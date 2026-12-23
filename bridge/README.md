@@ -86,6 +86,8 @@ Confirm both blocks say **no** and power says **yes**. A hardware block needs se
 
 ### 1. Identify the new remote
 
+> **Before pairing:** Temporarily unplug nearby TiVo DVRs (including EDGE, BOLT and Mini VOX) once it is safe to interrupt them. A powered TiVo may compete for the remote's Bluetooth connection. Standby may not be enough. Reconnect the DVRs after the remote is paired to CHaRM. This is a precaution: a LUX paired on the first attempt with the nearby EDGE unplugged and both ends cleared of their previous pairing.
+
 On the Pi that will receive the buttons, run these commands as your usual SSH user. Note the addresses already registered. Leave working remotes paired. Wake only the new remote near the Pi.
 
 ```sh
@@ -119,7 +121,7 @@ sudo charm-remote status
 ```
 
 - If already paired, tap **2** and use `sudo charm-remote pair AA:BB:CC:DD:EE:FF` to reuse the bond if the bridge has not registered it.
-- Otherwise, keep the remote close to the Pi. Leave nearby DVRs out of their pairing screens. Run the same address-specific command, then immediately hold **TiVo + Back** until red and release. This avoids waiting at the picker during the roughly 30-second pairing window. The bridge must still discover the remote.
+- Otherwise, keep the remote close to the Pi. Temporarily unplug nearby TiVo DVRs when safe, rather than relying on standby or leaving their pairing screens. Run the same address-specific command, then immediately hold **TiVo + Back** until red and release. This avoids waiting at the picker during the roughly 30-second pairing window. The bridge must still discover the remote.
 - If the attempt times out again, check `sudo journalctl -u bluetooth --since "3 minutes ago" --no-pager` before resetting anything. A visible address alone does not prove a live connection.
 
 #### Optional global reset for a reused TiVo VOX remote
