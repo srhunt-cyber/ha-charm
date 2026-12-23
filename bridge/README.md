@@ -1,16 +1,16 @@
-# CHaRM Remote Bridge 0.1.4 for TiVo VOX S6V
+# CHaRM Remote Bridge 0.1.5 for TiVo VOX and LUX
 
-Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM for Home Assistant](https://github.com/srhunt-cyber/ha-charm). This standalone Linux service reads paired S6V buttons and sends them to MQTT. CHaRM chooses the TV and actions. The bridge is a separate install from HACS.
+Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM for Home Assistant](https://github.com/srhunt-cyber/ha-charm). This standalone Linux service reads paired VOX (S6V) and backlit LUX (S6V-BL) buttons and sends them to MQTT. CHaRM chooses the TV and actions. The bridge is a separate install from HACS.
 
 **Use your TiVo peanut remote with Apple TV, with or without Channels DVR.** The TiVo button sends TV / Home. Navigation and playback have separate buttons. Assign volume to your receiver or TV in CHaRM. Guide, Watch LIVE and numeric tuning use Channels. If you don't use Channels, you can assign other actions to Guide and Live TV in the mapping editor.
 
-**Hardware preview.** Tested with a Raspberry Pi 5, 64-bit Debian Trixie, BlueZ 5.82 and a TiVo S6V. Look for `TiVo_S6V_Remote` during pairing. A Zero 2 W also controlled an Apple TV over Wi-Fi. Other remote models remain unverified. You need a working CHaRM room, the Home Assistant MQTT integration, a shared broker and a Linux host with Bluetooth, systemd and udev. The installer uses Debian packages.
+**Hardware preview.** Tested with a Raspberry Pi 5, 64-bit Debian Trixie, BlueZ 5.82 and a TiVo S6V. Look for `TiVo_S6V_Remote` during pairing. A Zero 2 W also controlled an Apple TV over Wi-Fi. A Pi Zero 2 W with the backlit LUX (S6V-BL) passed a clean bridge reinstall, first-attempt Bluetooth pairing, input guard and vendor-button capture checks, MQTT connection and Android TV control. Both models advertise `TiVo_S6V_Remote`; their Bluetooth HID product IDs are `1204` (VOX) and `1206` (LUX). Other remote models remain unverified. You need a working CHaRM room, the Home Assistant MQTT integration, a shared broker and a Linux host with Bluetooth, systemd and udev. The installer uses Debian packages.
 
 > **Do not press the remote's Power button before checking protection.** Linux can treat it as a request to shut down the host. Keep both supplied udev rules installed.
 
 ## Raspberry Pi Zero 2 W quick start
 
-**Verified in a family room.** A Zero 2 W running Raspberry Pi OS Lite (64-bit) used Wi-Fi, a local broker hostname and an S6V to control an Apple TV through CHaRM. That test used the 0.1.3 service with the 0.1.4 pairing preview and manual Bluetooth setup. Version 0.1.4 includes those pairing changes and automates the Bluetooth steps. A full fresh install and reboot with 0.1.4 still need hardware verification.
+**Verified in a family room.** A Zero 2 W running Raspberry Pi OS Lite (64-bit) used Wi-Fi, a local broker hostname and an S6V to control an Apple TV through CHaRM. That test used the 0.1.3 service with the 0.1.4 pairing preview and manual Bluetooth setup. Version 0.1.4 includes those pairing changes and automates the Bluetooth steps. Bridge 0.1.5 retains the same pairing logic, adds LUX raw HID support and warns about nearby TiVo DVRs. The LUX clean reinstall reused the existing OS and dependency packages; it was not a fresh OS image.
 
 Use this path for a fresh Pi. If you already have a working Linux host, skip to [Install the bridge](#install-the-bridge). For another room, reuse your Home Assistant instance, MQTT broker and CHaRM installation. Each Pi needs its own hostname and bridge ID. Leave the existing bridge and remotes alone. The optional Android monitoring helper can stay on one host for the household.
 
@@ -44,11 +44,11 @@ charm-remote --version
 )
 ```
 
-The installer creates a dedicated service account, installs both input protection rules and enables the bridge at startup. MQTT starts disabled. Look for **Bluetooth powered on** and version **0.1.4**. Continue to [Pair a remote](#pair-a-remote).
+The installer creates a dedicated service account, installs both input protection rules and enables the bridge at startup. MQTT starts disabled. Look for **Bluetooth powered on** and version **0.1.5**. Continue to [Pair a remote](#pair-a-remote).
 
 ## Upgrade
 
-For a working 0.1.3 bridge, use the following from the Pi. This also works with the earlier detached Git checkout. It briefly restarts the bridge, keeps existing remote assignments and MQTT settings, and leaves Bluetooth running. No factory reset or pairing helper download is needed.
+For a working 0.1.3 or 0.1.4 bridge, use the following from the Pi. This also works with the earlier detached Git checkout. It briefly restarts the bridge, keeps existing remote assignments and MQTT settings, and leaves Bluetooth running. No factory reset or pairing helper download is needed.
 
 ```bash
 (
@@ -137,7 +137,7 @@ See [TiVo's pairing and global reset instructions](https://tivoidp.tivo.com/tivo
 
 #### Zero 2 W pairing retry
 
-Version 0.1.4 includes the pairing helper tested on the Zero. The command with an address skips the picker. Run it first, then hold **TiVo + Back** at the prompt if the remote is unpaired. A successful setup needs no further pairing.
+Version 0.1.5 retains the pairing helper tested on the Zero. The command with an address skips the picker. Run it first, then hold **TiVo + Back** at the prompt if the remote is unpaired. A successful setup needs no further pairing.
 
 ### 2. Verify protection and capture
 
