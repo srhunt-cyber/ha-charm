@@ -19,7 +19,7 @@ import tempfile
 import time
 import uuid
 
-VERSION = "0.1.5-rc1"
+VERSION = "0.1.5"
 CONFIG = Path("/etc/charm-remote/config.json")
 SYS = Path("/sys/class/input")
 EVENT = struct.Struct("@llHHi")
