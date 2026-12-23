@@ -131,7 +131,7 @@ Reserve the Pi's LAN IP in your router, keep it powered, and record its hostname
 
 ### 5. Install the Bluetooth remote bridge (optional)
 
-Use the [Remote Bridge install guide](bridge/README.md#install-the-bridge), which includes the exact installer commands, Bluetooth pairing and input power protection. The full-size TiVo VOX S6V is the supported model, not every TiVo remote. On a fresh Pi, install before pairing. Existing users should use the [upgrade path](bridge/README.md#upgrade).
+Use the [Remote Bridge install guide](bridge/README.md#install-the-bridge), which includes the exact installer commands, Bluetooth pairing and input power protection. The full-size TiVo VOX S6V is the supported model, not every TiVo remote. On a fresh Pi, install before pairing. Temporarily unplug nearby TiVo DVRs when safe so they cannot compete for the remote during Bluetooth pairing. Existing users should use the [upgrade path](bridge/README.md#upgrade).
 
 For a fresh helper host, the documented installer is:
 
