@@ -447,6 +447,8 @@ def pair(c, target):
         agent.sendline("scan le")
         stage = "scanning for the remote"
         with drain_scan(agent):
+            print("IMPORTANT: Temporarily unplug nearby TiVo DVRs before pairing.")
+            print("A powered TiVo may compete for the remote\'s Bluetooth connection.")
             print("Hold TiVo + Back until red, then release. Look for flashing amber.")
             print("For an already paired remote, tap 2 instead.")
             for _ in range(45):
