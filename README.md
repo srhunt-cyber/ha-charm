@@ -40,10 +40,15 @@ Configure rooms and favorites through the CHaRM settings interface instead of cr
 
 ### 3. Keep using your familiar physical remote (optional)
 
-For those of us coming from TiVo, the remote is the final piece. Supported TiVo VOX (S6V) and LUX (S6V-BL) Bluetooth peanut remotes can control Apple TV and Android TV with familiar channel numbers, guide and playback controls. The Slide Pro with its original USB receiver is also available as a contributor-tested preview.
+For those of us coming from TiVo, the remote is the final piece. There are already some clever ways to use TiVo remotes with streaming devices, including [Apple TV's IR learning and direct pairing approaches](https://community.getchannels.com/t/using-tivo-remote-with-channels-appletv/45834) and [FLIRC with a Bluetooth adapter](https://community.getchannels.com/t/ir-remote-hack-for-apple-tv-using-flirc-bt-adapter/40436). These may be all you need for basic TV control; FLIRC also supports [separate short- and long-press mappings](https://docs.flirc.io/flirc-usb/Command-Line%20Interface/Long%20Press/).
 
-- Use the same remote for streaming apps, Channels DVR, power, volume and supported advanced functions such as Multiview, commercial skipping, program Info, recording and rewind/fast-forward holds. Exact behavior varies by player and app.
-- Customize buttons to launch favorites or run Home Assistant scripts, scenes and light actions. Thumbs Up and Thumbs Down can control lighting with tap, hold and double tap.
+I wanted to go further than mapping keys on a streaming box. CHaRM captures the button presses from supported TiVo VOX (S6V) and LUX (S6V-BL) remotes directly over Bluetooth, including the special TiVo, Guide, Live TV, Info, Record, numeric, colored and thumbs buttons. This means the remote doesn't have to be pointed at an IR receiver, and its button choices are not limited to what Apple TV, Android TV or HDMI-CEC recognizes. The Slide Pro with its original USB receiver is also available as a contributor-tested preview.
+
+- **One remote for the entire room.** Control the TV, streaming device, AVR or several devices together. For example, Power can turn on the necessary equipment and select the correct inputs. Home Assistant takes care of the underlying commands.
+- **Short presses and holds.** Hold OK to open the Channels context menu and access Multiview on Apple TV, or hold rewind/fast-forward to scan through playback on supported configurations. Program Info, recording, commercial skipping and other playback controls are available where supported.
+- **Control your smart home, too.** Map supported buttons to favorites, Home Assistant scripts, scenes and lights. A thumbs-up tap can turn on the media room lights; holding it can brighten them; a double tap can activate a scene for the entire basement. A script can combine actions for any devices that your Home Assistant installation can control.
+
+The difference is that button presses become actions within Home Assistant, not just commands sent to a streaming device. Exact button availability and playback functions depend on the remote model, player and app.
 
 A small Linux bridge and MQTT are needed for this optional physical-remote feature, **not for the dashboards or normal Alexa controls.** No TiVo DVR is required. Siri voice input from a TiVo remote is not provided. [See the remote setup](bridge/README.md).
 
@@ -55,7 +60,7 @@ I started with Home Assistant, Alexa and a lot of custom YAML. I could make it a
 
 My goal was to give them the experience of the TiVo they knew and loved, with everything I imagined it could have become if it had continued to evolve.
 
-Others have found clever ways to use TiVo remotes with modern streaming devices. I wanted to avoid as many compromises in everyday use as possible. **If anyone was going to deal with the added complexity, it should be me, not my family.**
+I wanted to avoid as many compromises in everyday use as possible. **If anyone was going to deal with the added complexity, it should be me, not my family.**
 
 My 96-year-old mother-in-law is back to watching The Price Is Right, Jeopardy! and Wheel of Fortune on her own, using her familiar remote. She can even ask Alexa to change the channel. For me, that's the best measure of success.
 
