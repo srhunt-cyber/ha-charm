@@ -313,6 +313,37 @@ Before using Power, run `sudo charm-remote status` on the bridge with the remote
 
 Only assigned remotes control a room. Learning consumes the matching press. Retained events are ignored. Releases end repeat tracking. Only arrows and volume repeat. Each remote has its own number buffer. If setup times out, check live MQTT events before pairing again. If you close a listening dialog, allow the 20-second listening window to expire before retrying.
 
+### Advanced remote automations with MQTT
+
+Most users can map buttons to Home Assistant scripts, scenes and lights directly in CHaRM, with no custom YAML. If you want behavior beyond the available actions, you can also subscribe to the bridge's MQTT button events using ordinary Home Assistant automations. The same events are available to CHaRM and your automations, even from a remote that is not assigned to a CHaRM room. No bridge modification is required.
+
+1. In Home Assistant's MQTT integration, listen to `charm/bridge/+/remote/+/event` and press the desired button. Note the actual topic, `button` name and `action` in the JSON payload.
+2. Use the exact topic for the intended bridge and remote, rather than a household-wide wildcard. Each event includes `bridge_id`, `remote_id`, `button` and `action`; it may also include Linux/HID diagnostic fields such as `code` and `scan`. Button names depend on the remote model; see the [bridge button map](bridge/README.md#button-map).
+3. Create an automation in Home Assistant. For example, paste this into a new automation's YAML editor, replacing the two topic placeholders and light entity:
+
+```yaml
+alias: TiVo remote - turn on reading light
+triggers:
+  - trigger: mqtt
+    topic: "charm/bridge/YOUR_BRIDGE_ID/remote/YOUR_REMOTE_ID/event"
+conditions:
+  - condition: template
+    value_template: >
+      {{ trigger.payload_json.button == 'thumbs_up'
+         and trigger.payload_json.action == 'press' }}
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.reading_light
+mode: single
+```
+
+This fires on the initial press only, rather than on releases or repeats. The bridge publishes raw press/release/repeat events, not a separate event for CHaRM's interpreted tap, hold or double-tap gestures. Custom gesture recognition requires its own timing and state logic. You can call scripts, activate scenes, switch inputs or create more elaborate room-specific automations in the same way.
+
+**Avoid running the same action twice.** Both CHaRM and your automation can receive the same message. If an automation owns a button, set its CHaRM Action to **Ignore** where available (or leave an otherwise unassigned button unmapped), and clear any CHaRM hold/double-tap mappings for that button. Test once with the custom automation active; a press-based automation also runs at the start of a hold or double tap. A learning session in CHaRM does not suppress independent MQTT automations, so temporarily disable those if necessary while learning. Keep the bridge power-button guards installed, use a trusted broker with restricted publish access, and keep events non-retained.
+
+See [Home Assistant MQTT trigger documentation](https://www.home-assistant.io/docs/automation/trigger/#mqtt-trigger) for additional automation options.
+
 ## Earlier changes in v0.2.1
 
 The phone remote now shares each TV's sleep timer with Alexa. After updating
