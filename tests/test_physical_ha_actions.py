@@ -75,6 +75,20 @@ class TestOfflineShortcuts(unittest.IsolatedAsyncioTestCase):
                      ("light", "turn_on", "light.family")]:
             self.room.call_required.assert_any_await(*args)
 
+    async def test_pip_mapping_only_controls_active_channels(self):
+        self.room.active_channels_ip = Mock(return_value="192.168.1.5")
+        self.room.async_send_key = AsyncMock()
+        await self.router.edit(dict(self.binding, overrides={"red": "pip_toggle"}))
+        self.event("red")
+        self.event("red", "repeat")
+        self.event("red", "release")
+        await asyncio.sleep(0)
+        self.room.async_send_key.assert_awaited_once_with("pip_toggle")
+        self.room.active_channels_ip.return_value = ""
+        self.event("red")
+        await asyncio.sleep(0)
+        self.assertEqual(self.room.async_send_key.await_count, 1)
+
     async def test_hold_stops_and_no_tap(self):
         with patch.object(self.p, "CUSTOM_HOLD_SECONDS", 0.025), patch.object(
                 self.p, "LIGHT_STEP_INTERVAL", 0.02):

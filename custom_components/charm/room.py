@@ -509,7 +509,7 @@ class CharmRoom:
             raise HomeAssistantError("Open Channels on this television and configure its local client IP or DVR mapping.")
         endpoint = {"seek_backward": "seek_backward", "seek_forward": "seek_forward",
                     "chapter_backward": "skip_backward", "chapter_forward": "skip_forward",
-                    "record_toggle": "toggle_record"}[key]
+                    "record_toggle": "toggle_record", "pip_toggle": "toggle_pip"}[key]
         session = async_get_clientsession(self.hass)
         url = channels_url(ip)
         try:
@@ -529,7 +529,7 @@ class CharmRoom:
 
     async def async_send_key(self, key: str) -> None:
         await self._interrupt_apple_tune()
-        if key in ("seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle"):
+        if key in ("seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle", "pip_toggle"):
             await self.async_channels_transport(key)
             return
         # The media-player toggle is portable across TV types.

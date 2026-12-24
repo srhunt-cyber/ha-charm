@@ -70,7 +70,7 @@ ACTIONS = (
     | NAV
     | AUDIO
     | set(TRANSPORT)
-    | {"guide", "channels_home", "watch", "decimal", "clear", "ignore"}
+    | {"guide", "channels_home", "watch", "decimal", "clear", "ignore", "pip_toggle"}
 )
 
 
@@ -161,6 +161,10 @@ async def route(room, key):
     elif key in TRANSPORT:
         channels, native = TRANSPORT[key]
         await room.async_send_key(channels if room.active_channels_ip() else native)
+    elif key == "pip_toggle":
+        # Never launch Channels or wake a room just to toggle PiP.
+        if room.active_channels_ip():
+            await room.async_send_key(key)
     elif key in AUDIO:
         await room.async_volume(key)
     elif key == "guide":

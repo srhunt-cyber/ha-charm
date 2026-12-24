@@ -626,7 +626,7 @@ class CharmHousePanel extends HTMLElement {
     const choices = [
       ["ignore","Ignore"],["power_toggle","Room power toggle"],["power_off","Room off"],
       ["power_on","Room on"],["select_hold","Hold OK"],["home","TV / Home"],["watch","Watch live TV"],
-      ["guide","Channels Guide"],["channels_home","Channels Library"],
+      ["guide","Channels Guide"],["channels_home","Channels Library"],["pip_toggle","Channels Picture-in-Picture"],
       ["back","Back"],["select","Select / tune now"],["play","Play"],["pause","Pause"],
       ["play_pause","Play / pause"],["rewind","Rewind"],["fast_forward","Fast forward"],
       ["previous","Replay"],["next","Advance"],["up","Up"],["down","Down"],

@@ -134,6 +134,7 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
             ("next", "chapter_forward"),
             ("previous", "chapter_backward"),
             ("rewind", "seek_backward"),
+            ("pip_toggle", "pip_toggle"),
         ]:
             await route(self.room, key)
             self.room.async_channels_transport.assert_called_with(cmd)
