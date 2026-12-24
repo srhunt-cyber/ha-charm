@@ -26,13 +26,13 @@ CHaRM is not plug-and-play. The complete physical-remote setup takes some Home A
 
 ## What you can do
 
-- **Keep your TiVo remote.** Use supported full-size Bluetooth TiVo VOX (S6V) and LUX (S6V-BL) remotes for navigation, playback, numbers, power and volume. No TiVo DVR is required.
+- **Keep your TiVo remote.** Use supported full-size Bluetooth TiVo VOX (S6V) and LUX (S6V-BL) remotes for navigation, playback, numbers, power and volume. The TiVo Slide Pro with its original USB receiver is also available as a contributor-tested hardware preview. No TiVo DVR is required.
 - **Watch live TV and recordings.** With Channels DVR, open the guide, tune by channel number, skip commercials where markers are available and use supported playback controls.
 - **Keep familiar channel numbers.** A single Channels favorite can accept alternate numbers: for example, Fox News at 1110 or 360, without adding a second guide entry.
 - **Use modern streaming apps.** Navigate installed apps with the same remote. On supported devices, favorites can open native DIRECTV or Xfinity Stream stations. Save direct YouTube video links as favorites on Apple TV or Android TV with ADB. Each service requires its own account when applicable.
 - **Access more than the basic remote controls.** Hold OK for supported app menus, including Multiview in Channels on Apple TV. Hold rewind or fast-forward to scan in Channels on supported Apple TV configurations.
 - **Use your phone, too.** Open a room's CHaRM remote, save a home-screen shortcut and set a sleep timer.
-- **Control the whole home.** Assign physical remotes to rooms, share favorites, adjust the right audio device and optionally use room-aware Alexa routines.
+- **Control the whole home.** Assign physical remotes to rooms, share favorites, adjust the right audio device and optionally use room-aware Alexa routines. Map remote buttons to Home Assistant scripts, scenes and lights; the thumbs buttons can turn lights on or off, dim on hold and run another action on a double tap.
 
 CHaRM builds on existing Home Assistant integrations. Exact controls, metadata, waking devices and app behavior depend on your equipment and the app. Siri voice input from the TiVo remote is not provided.
 
@@ -78,7 +78,7 @@ If you're replacing a TiVo from scratch, here's the basic shopping and software 
 | Apple TV 4K or Android/Google TV device | Runs your TV and streaming apps. A supported Android/Google TV television can also be the player. |
 | Channels DVR server and storage | Provides the live TV guide, recordings and DVR functions. Use a supported existing computer or server. A Channels DVR subscription and client app are needed for this setup. |
 | TV sources | For over-the-air TV, an antenna and supported network tuner such as HDHomeRun. Other sources depend on your own TV subscriptions. |
-| Full-size TiVo VOX S6V or LUX S6V-BL remote | The supported physical remote. Check the model under the battery cover before buying. |
+| Full-size TiVo VOX S6V or LUX S6V-BL, or Slide Pro with original USB receiver | Check the model before buying. Slide Pro is a [contributor-tested preview](bridge/README.md#tivo-slide-pro-usb-receiver). |
 | Bluetooth-capable Linux host | A Raspberry Pi Zero 2 W with power supply and microSD is a tested bridge option. A suitable existing Linux host works too. Needed only for physical Bluetooth remotes. |
 | MQTT broker | Software that carries remote button presses to Home Assistant. Reuse one if you already have it. |
 

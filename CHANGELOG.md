@@ -1,0 +1,16 @@
+# Release notes
+
+## v0.3.8 — Home Assistant shortcuts and more TiVo remote controls
+
+- Map physical remote buttons directly to Home Assistant scripts, scenes, and light actions. Use short presses, holds and optional double taps on Thumbs Up/Down to control the room without another remote. Holds adjust brightness until release, with a safety limit; other hold actions run once. Double taps run their own action instead of the single tap. Existing assignments are preserved.
+- Cleaner mapping summaries display friendly names and separate Tap, Hold and Double tap actions. Room-specific HA targets and hold/double-tap actions are not copied to other remotes.
+- Info on Apple TV opens Channels program details with a touch swipe, avoiding channel surfing conflicts. Press Back to dismiss. We deliberately do not guess whether the banner is open, because a mistaken Back command could stop playback.
+- Optional physical Record tap or hold-to-toggle for current live Channels playback. Disabled by default. Picture-in-Picture can be assigned to an available button and requires active Channels playback and compatible client support.
+- Last-channel tracking also observes active live Channels playback approximately every 20 seconds, including changes made with another remote. Very brief visits may be missed.
+- Remote Bridge 0.1.6 adds optional TiVo Slide Pro USB receiver support, contributed by [@Fofer](https://github.com/Fofer) in [#20](https://github.com/srhunt-cyber/ha-charm/pull/20). The contributor tested the hardware on Raspberry Pi/Debian 13 with Apple TV; original Slide, Android TV and systems with hid-tivo remain unverified. The slide-out keyboard publishes MQTT text; forwarding it to Apple TV requires a separate HA automation. See the [Slide Pro instructions](bridge/README.md#tivo-slide-pro-usb-receiver) before installing, especially input power protection and keyboard privacy. One receiver per bridge host.
+
+Thanks to Fofer for the Slide Pro contribution and for sharing the Apple TV touch-swipe approach and playback ideas that helped shape this release.
+
+**Updating:** Update CHaRM in HACS and restart Home Assistant. Existing VOX/LUX bridge installations do not need an update for the new HA features. Slide Pro users must install the separate bridge add-on. See [setup](SETUP.md) and [bridge instructions](bridge/README.md).
+
+Earlier releases: [GitHub Releases](https://github.com/srhunt-cyber/ha-charm/releases).

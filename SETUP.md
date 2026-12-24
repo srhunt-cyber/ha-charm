@@ -133,7 +133,7 @@ Reserve the Pi's LAN IP in your router, keep it powered, and record its hostname
 
 ### 5. Install the Bluetooth remote bridge (optional)
 
-Use the [Remote Bridge install guide](bridge/README.md#install-the-bridge), which includes the exact installer commands, Bluetooth pairing and input power protection. The supported models are the full-size TiVo VOX (S6V) and backlit LUX (S6V-BL), not every TiVo remote. On a fresh Pi, install before pairing. Temporarily unplug nearby TiVo DVRs when safe so they cannot compete for the remote during Bluetooth pairing. Existing users should use the [upgrade path](bridge/README.md#upgrade).
+Use the [Remote Bridge install guide](bridge/README.md#install-the-bridge), which includes the exact installer commands, Bluetooth pairing and input power protection. The supported Bluetooth models are the full-size TiVo VOX (S6V) and backlit LUX (S6V-BL). The [Slide Pro USB receiver preview](bridge/README.md#tivo-slide-pro-usb-receiver) uses a separate add-on installer. On a fresh Pi, install before pairing. Temporarily unplug nearby TiVo DVRs when safe so they cannot compete for the remote during Bluetooth pairing. Existing users should use the [upgrade path](bridge/README.md#upgrade).
 
 For a fresh helper host, the documented installer is:
 
@@ -250,7 +250,7 @@ I missed the feel of the full-size TiVo peanut remote when I switched to Apple T
 **Which version do I need?**
 
 - **[Stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest)** for dashboard, favorites, Alexa and automation control. No Bluetooth bridge or MQTT required for these features.
-- **[CHaRM v0.3.3 or later](https://github.com/srhunt-cyber/ha-charm/releases/latest)** plus **[Remote Bridge 0.1.5](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the VOX and LUX. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
+- **[CHaRM v0.3.3 or later](https://github.com/srhunt-cyber/ha-charm/releases/latest)** plus **[Remote Bridge 0.1.6](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the VOX and LUX. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
 
 Start with [one working room](#install-with-hacs), then follow the [bridge installation and pairing guide](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). **Verify the Linux power guard before pressing Power.** The full-size S6V has also controlled a family room Apple TV through a [Raspberry Pi Zero 2 W on Wi-Fi](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge#raspberry-pi-zero-2-w-quick-start). The backlit LUX was verified on a Pi Zero 2 W controlling an Android TV streamer after a clean bridge reinstall, with a successful first-attempt pairing and Ethernet/MQTT control. The smaller TiVo Stream 4K remote remains unverified.
 
@@ -272,7 +272,7 @@ For example, `/charm?room=guest_bedroom&kiosk=1` hides the Home Assistant sideba
 
 ## Physical remotes (v0.3.0)
 
-The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
+The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. Slide Pro uses the original USB receiver and the [separate preview installation](bridge/README.md#tivo-slide-pro-usb-receiver). You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
 
 1. Pair the TiVo S6V on the Linux host using the bridge instructions. On a fresh install, the bridge configures Bluetooth. Check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Keep off Power until protection is verified for both key devices.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
 2. Connect Home Assistant and the bridge to the same trusted MQTT broker. Check for live button events on `charm/bridge/+/remote/+/event`. The HA discovery prefix can stay unchanged. Restrict publishing to trusted bridges. Anyone who can publish matching messages can operate an assigned TV.

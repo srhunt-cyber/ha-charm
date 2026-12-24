@@ -19,7 +19,7 @@ import tempfile
 import time
 import uuid
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 CONFIG = Path("/etc/charm-remote/config.json")
 SYS = Path("/sys/class/input")
 EVENT = struct.Struct("@llHHi")
@@ -508,16 +508,22 @@ def logind_open(path):
 
 def report(c):
     print("Bridge", c["bridge_id"], "MQTT enabled", c["mqtt"]["enabled"])
-    for address in c["remotes"]:
-        print(address, info(address))
+    addresses = list(c["remotes"])
+    usb_paths = list(slide_nodes())
+    if usb_paths and SLIDE_ADDRESS not in addresses:
+        addresses.append(SLIDE_ADDRESS)
+    for address in addresses:
+        is_slide = address == SLIDE_ADDRESS
+        print(address, "TiVo Slide Pro USB receiver" if is_slide else info(address))
         vendor = list(raw_nodes([address]))
         if not vendor:
-            print("No matching S6V raw HID device")
+            print("No matching raw HID device")
         for path, _ in vendor:
             print(path, "vendor rule", properties(path).get("CHARM_S6V_RAW", "missing"))
-        paths = list(nodes([address]))
+        paths = usb_paths if is_slide else list(nodes([address]))
         if not paths:
-            print("No key devices. Check connection and ExchangeMTU.")
+            print("No key devices. Check USB receiver connection." if is_slide
+                  else "No key devices. Check connection and ExchangeMTU.")
         for path, _ in paths:
             props = properties(path)
             ok = protected(props)

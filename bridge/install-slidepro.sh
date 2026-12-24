@@ -14,4 +14,4 @@ install -m 0644 68-charm-slidepro.rules 98-charm-slidepro.rules /etc/udev/rules.
 udevadm control --reload-rules
 install -m 0755 bridge.py /usr/local/bin/charm-remote
 systemctl restart charm-remote
-echo "Plug in the receiver, then run: sudo journalctl -u charm-remote -n 15 --no-pager"
+echo "Plug in the receiver. Keep Power untouched. Run sudo charm-remote status and verify every input guard; then check capture with sudo journalctl -u charm-remote -n 15 --no-pager."

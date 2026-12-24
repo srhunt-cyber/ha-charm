@@ -1,10 +1,10 @@
-# CHaRM Remote Bridge 0.1.5 for TiVo VOX and LUX
+# CHaRM Remote Bridge 0.1.6 for TiVo VOX, LUX and Slide Pro
 
 Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM for Home Assistant](https://github.com/srhunt-cyber/ha-charm). This standalone Linux service reads paired VOX (S6V) and backlit LUX (S6V-BL) buttons and sends them to MQTT. CHaRM chooses the TV and actions. The bridge is a separate install from HACS.
 
 **Use your TiVo peanut remote with Apple TV, with or without Channels DVR.** The TiVo button sends TV / Home. Navigation and playback have separate buttons. Assign volume to your receiver or TV in CHaRM. Guide, Watch LIVE and numeric tuning use Channels. If you don't use Channels, you can assign other actions to Guide and Live TV in the mapping editor.
 
-**Hardware preview.** Tested with a Raspberry Pi 5, 64-bit Debian Trixie, BlueZ 5.82 and a TiVo S6V. Look for `TiVo_S6V_Remote` during pairing. A Zero 2 W also controlled an Apple TV over Wi-Fi. A Pi Zero 2 W with the backlit LUX (S6V-BL) passed a clean bridge reinstall, first-attempt Bluetooth pairing, input guard and vendor-button capture checks, MQTT connection and Android TV control. Both models advertise `TiVo_S6V_Remote`; their Bluetooth HID product IDs are `1204` (VOX) and `1206` (LUX). Other remote models remain unverified. You need a working CHaRM room, the Home Assistant MQTT integration, a shared broker and a Linux host with Bluetooth, systemd and udev. The installer uses Debian packages.
+**Hardware preview.** Tested with a Raspberry Pi 5, 64-bit Debian Trixie, BlueZ 5.82 and a TiVo S6V. Look for `TiVo_S6V_Remote` during pairing. A Zero 2 W also controlled an Apple TV over Wi-Fi. A Pi Zero 2 W with the backlit LUX (S6V-BL) passed a clean bridge reinstall, first-attempt Bluetooth pairing, input guard and vendor-button capture checks, MQTT connection and Android TV control. Both models advertise `TiVo_S6V_Remote`; their Bluetooth HID product IDs are `1204` (VOX) and `1206` (LUX). Slide Pro support is a separate USB-receiver hardware preview contributed by [Fofer](https://github.com/Fofer); other models remain unverified. You need a working CHaRM room, the Home Assistant MQTT integration, a shared broker and a Linux host with Bluetooth, systemd and udev. The installer uses Debian packages.
 
 > **Do not press the remote's Power button before checking protection.** Linux can treat it as a request to shut down the host. Keep both supplied udev rules installed.
 
@@ -44,11 +44,11 @@ charm-remote --version
 )
 ```
 
-The installer creates a dedicated service account, installs both input protection rules and enables the bridge at startup. MQTT starts disabled. Look for **Bluetooth powered on** and version **0.1.5**. Continue to [Pair a remote](#pair-a-remote).
+The installer creates a dedicated service account, installs both input protection rules and enables the bridge at startup. MQTT starts disabled. Look for **Bluetooth powered on** and version **0.1.6**. Continue to [Pair a remote](#pair-a-remote).
 
 ## Upgrade
 
-For a working 0.1.3 or 0.1.4 bridge, use the following from the Pi. This also works with the earlier detached Git checkout. It briefly restarts the bridge, keeps existing remote assignments and MQTT settings, and leaves Bluetooth running. No factory reset or pairing helper download is needed.
+For a working 0.1.3, 0.1.4 or 0.1.5 bridge, use the following from the Pi. This also works with the earlier detached Git checkout. It briefly restarts the bridge, keeps existing remote assignments and MQTT settings, and leaves Bluetooth running. No factory reset or pairing helper download is needed.
 
 ```bash
 (
@@ -64,6 +64,18 @@ sudo journalctl -u charm-remote -n 15 --no-pager
 ```
 
 If you used a different checkout location, adjust the first path. Verify both input guards and the current capture messages again after upgrading.
+
+## TiVo Slide Pro (USB receiver)
+
+Thanks to [Fofer](https://github.com/Fofer) for [PR #20](https://github.com/srhunt-cyber/ha-charm/pull/20). The Slide Pro with its original USB receiver (USB ID `150a:1203`) was tested by the contributor on Raspberry Pi/Debian 13 with Apple TV. This is an optional hardware preview; the original Slide, Android playback and configurations with the `hid-tivo` kernel driver are not yet hardware-verified. Use one Slide Pro receiver per bridge host. The regular VOX/LUX setup is unchanged.
+
+1. Install the standard bridge and configure MQTT first. Leave the USB receiver unplugged.
+2. From the updated checkout's `bridge` directory run `sudo bash install-slidepro.sh`. This installs separate USB input guards and restarts the bridge; existing Bluetooth remote settings remain.
+3. Connect the original USB receiver (no Bluetooth pairing command). Run `sudo charm-remote status`; verify every Slide Pro input guard is present and logind has no open handle. Check the journal for captured input and vendor buttons. **Do not press Power if a guard or capture is missing.**
+4. In CHaRM, choose **Physical remotes → Add remote**, then press 2 and assign the remote to a TV. Test navigation before Power.
+
+The slide-out keyboard emits non-retained text messages on `charm/bridge/<bridge_id>/text` (append/set/clear). CHaRM does not automatically forward text to the Apple TV; a separate Home Assistant automation is needed. Keystrokes travel over MQTT when enabled, so treat this topic as sensitive, keep the broker trusted and access-controlled, and avoid entering passwords or other secrets on the keyboard. The bridge does not log the typed text. Text may still be visible to subscribers or external MQTT logging tools.
+
 
 ## BlueZ setup
 
@@ -202,7 +214,7 @@ The bridge sends the button names below. CHaRM supplies the defaults. Arrows and
 | Replay | 165 KEY_PREVIOUSSONG | `previous` | Skip back |
 | Advance | 163 KEY_NEXTSONG | `next` | Skip ahead |
 | Slow | 409 KEY_SLOW | `slow` | Slow playback if supported |
-| Record | 167 KEY_RECORD | `record` | Reserved |
+| Record | 167 KEY_RECORD | `record` | Disabled by default; opt-in live recording toggle in CHaRM 0.3.8 |
 
 ### Tuning, audio and shortcuts
 
