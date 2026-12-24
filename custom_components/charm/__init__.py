@@ -296,6 +296,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:
         rooms.pop(room_id, None)
         raise
+    from datetime import timedelta
+    from homeassistant.helpers.event import async_track_time_interval
+    room._channel_tracking = True
+    entry.async_on_unload(async_track_time_interval(
+        hass, room.async_refresh_last_channel, timedelta(seconds=20)
+    ))
     return True
 
 
@@ -321,6 +327,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data = hass.data[DOMAIN]
         room = data["rooms"].pop(slugify(str(entry.data[CONF_NAME])), None)
         if room is not None:
+            room._channel_tracking = False
             room.cancel_sleep_timer()
             room.cancel_volume_batch()
             data["physical"].unload(room)

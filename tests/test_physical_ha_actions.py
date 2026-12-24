@@ -114,6 +114,64 @@ class TestOfflineShortcuts(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(count, self.room.call_required.await_count)
             self.event("thumbs_down", "release")
 
+    async def test_double_tap_and_hold(self):
+        await self.router.edit(dict(self.binding, doubles={"thumbs_up": "script:script.movie"}))
+        with patch.object(self.p, "DOUBLE_TAP_SECONDS", 0.04), patch.object(
+                self.p, "CUSTOM_HOLD_SECONDS", 0.02), patch.object(
+                self.p, "LIGHT_STEP_INTERVAL", 0.02):
+            self.event("thumbs_up")
+            self.event("thumbs_up", "release")
+            await asyncio.sleep(0)
+            self.room.call_required.assert_not_awaited()
+            self.event("thumbs_up")
+            self.event("thumbs_up", "release")
+            await asyncio.sleep(0.06)
+            self.room.call_required.assert_awaited_once_with("script", "turn_on", "script.movie")
+            self.room.call_required.reset_mock()
+            self.event("thumbs_up")
+            self.event("thumbs_up", "release")
+            await asyncio.sleep(0.06)
+            self.room.call_required.assert_awaited_once_with("light", "turn_on", "light.family")
+            self.room.call_required.reset_mock()
+            self.event("thumbs_up")
+            await asyncio.sleep(0.06)
+            self.event("thumbs_up", "release")
+            await asyncio.sleep(0.06)
+            self.assertGreaterEqual(self.room.call_required.await_count, 1)
+            for call in self.room.call_required.await_args_list:
+                self.assertEqual(call.kwargs, {"brightness_step_pct": 5})
+
+    async def test_info_and_opt_in_record(self):
+        self.room.active_channels_ip = Mock(return_value="192.168.1.5")
+        self.room.async_send_key = AsyncMock()
+        self.room.async_program_info = AsyncMock()
+        self.event("properties")
+        self.event("record")
+        await asyncio.sleep(0)
+        self.room.async_program_info.assert_awaited_once()
+        self.room.async_send_key.assert_not_awaited()
+        await self.router.edit(dict(self.binding, overrides={"record": "record_hold"}))
+        with patch.object(self.p, "CUSTOM_HOLD_SECONDS", 0.02):
+            self.event("record")
+            self.event("record", "release")
+            await asyncio.sleep(0.03)
+            self.room.async_send_key.assert_not_awaited()
+            self.event("record")
+            await asyncio.sleep(0.04)
+            self.room.async_send_key.assert_not_awaited()
+            self.event("record", "repeat")
+            self.event("record", "release")
+            await asyncio.sleep(0)
+            self.room.async_send_key.assert_awaited_once_with("record_toggle")
+            self.event("record", "release")
+            await asyncio.sleep(0)
+            self.assertEqual(self.room.async_send_key.await_count, 1)
+        self.room.active_channels_ip.return_value = ""
+        self.room.async_program_info.reset_mock()
+        self.event("properties")
+        await asyncio.sleep(0)
+        self.room.async_program_info.assert_not_awaited()
+
     async def test_validation_and_unload(self):
         for action in ("script:light.family", "scene:scene.nonexistent", "shell:script.movie"):
             with self.assertRaises(ValueError):

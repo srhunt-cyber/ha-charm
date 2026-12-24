@@ -82,6 +82,8 @@ class CharmRoom:
         self.tune_status = "idle"
         self.tune_detail = ""
         self.last_channel: str | None = None
+        self._channel_tracking = False
+        self._info_lock = asyncio.Lock()
         self.native_requested: str | None = None
         # A Channels app left idle overnight can reinitialize its guide on
         # the next tune even when Android reports the TV is powered on.
@@ -500,6 +502,80 @@ class CharmRoom:
             active = foreground in CHANNELS_APP_IDS or foreground == self.config.get("channels_app") or foreground.casefold() in ("channels", "channels beta")
         return ip if ip and self.is_on is True and active else ""
 
+    async def async_program_info(self):
+        """Open Channels details using a real touch gesture, never a down key or Back."""
+        if self.streamer_type != STREAMER_APPLE or not self.active_channels_ip():
+            return
+        entity = er.async_get(self.hass).async_get(self.config[CONF_STREAMER_REMOTE])
+        if not entity or entity.platform != "apple_tv" or not entity.config_entry_id:
+            raise HomeAssistantError("Apple TV touch control is unavailable.")
+        entry = self.hass.config_entries.async_get_entry(entity.config_entry_id)
+        atv = getattr(getattr(entry, "runtime_data", None), "atv", None) if entry and entry.domain == "apple_tv" else None
+        if not atv:
+            raise HomeAssistantError("Apple TV is not connected.")
+        from pyatv.const import TouchAction
+        async with self._info_lock:
+            if not self.active_channels_ip():
+                return
+            touch = atv.touch
+            x, y = 500, 400
+            try:
+                async with asyncio.timeout(2):
+                    await touch.action(x, y, TouchAction.Press)
+                    for step in range(1, 13):
+                        await asyncio.sleep(0.016)
+                        y = 400 + 600 * step // 12
+                        await touch.action(x, y, TouchAction.Hold)
+                    await asyncio.sleep(0.016)
+            finally:
+                # Release even on interrupted or failed gestures.
+                await asyncio.wait_for(touch.action(x, y, TouchAction.Release), 1)
+
+    async def _remember_channel(self, number):
+        if self.last_channel == number:
+            return
+        self.last_channel = number
+        store = getattr(self, "_last_channel_store", None)
+        if store is not None:
+            try:
+                await store.async_save({"last_channel": number})
+            except Exception:
+                _LOGGER.exception("CHaRM %s: could not persist last live channel", self.room_id)
+
+    async def async_refresh_last_channel(self, _now=None):
+        """Remember actual live playback, including changes outside CHaRM."""
+        from .favorites import channels_url
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+        from aiohttp import ClientTimeout
+        if not self._channel_tracking or self._tune_lock.locked() or self._active_tune_task:
+            return
+        ip = self.active_channels_ip()
+        if not ip:
+            return
+        previous = self.last_channel
+        try:
+            async with async_get_clientsession(self.hass).get(
+                channels_url(ip) + "/status", timeout=ClientTimeout(total=2),
+                allow_redirects=False,
+            ) as response:
+                response.raise_for_status()
+                status = await response.json(content_type=None)
+            if not isinstance(status, dict) or status.get("status") not in ("playing", "paused"):
+                return
+            channel = status.get("channel")
+            if not isinstance(channel, dict) or not channel.get("number") or status.get("recording") or status.get("multiview"):
+                return
+            number = normalize_channel(channel["number"])
+            if (not self._channel_tracking or self._tune_lock.locked() or self._active_tune_task
+                    or self.active_channels_ip() != ip or self.last_channel != previous):
+                return
+            async with self._tune_lock:
+                await self._remember_channel(number)
+                if number != previous:
+                    self.notify()
+        except Exception as err:
+            _LOGGER.debug("CHaRM %s: live channel observation unavailable: %s", self.room_id, err)
+
     async def async_channels_transport(self, key):
         from .favorites import channels_url
         from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -518,7 +594,9 @@ class CharmRoom:
                 async with session.get(url + "/status", timeout=ClientTimeout(total=3), allow_redirects=False) as response:
                     response.raise_for_status()
                     status = await response.json(content_type=None)
-                if status.get("status") not in ("playing", "paused") or not (status.get("channel") or {}).get("number"):
+                if (not isinstance(status, dict) or status.get("status") not in ("playing", "paused")
+                        or status.get("recording") or status.get("multiview")
+                        or not isinstance(status.get("channel"), dict) or not status["channel"].get("number")):
                     raise HomeAssistantError("Recording requires current live television in Channels.")
             async with session.post(url + "/" + endpoint, timeout=ClientTimeout(total=3), allow_redirects=False) as response:
                 response.raise_for_status()
@@ -809,18 +887,7 @@ class CharmRoom:
                     self.tune_detail = str(err)
                     self.notify()
                     raise HomeAssistantError(f"{self.name}: {err}") from err
-                self.last_channel = number
-                # Failed disk persistence must not turn a successful live tune
-                # into a false command failure. The in-memory channel still works.
-                store = getattr(self, "_last_channel_store", None)
-                if store is not None:
-                    try:
-                        await store.async_save({"last_channel": number})
-                    except Exception:
-                        _LOGGER.exception(
-                            "CHaRM %s: could not persist last live channel",
-                            self.room_id,
-                        )
+                await self._remember_channel(number)
                 self.tune_status = result
                 self.tune_detail = (
                     f"Channel {number} verified live" if result == "verified_channel"
