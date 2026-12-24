@@ -1,5 +1,9 @@
 # Release notes
 
+## v0.3.9 — Optional Guide with Picture-in-Picture
+
+- Apple TV rooms can opt in to **Guide with Picture-in-Picture** under Channels app and startup. CHaRM toggles PiP before opening the guide during active live Channels playback; normal Guide navigation remains available if the client API is unavailable. Channels still controls PiP availability. As the API does not report PiP state, another Guide press while PiP is active may toggle it off. Off by default; existing remotes, Android behavior and bridge installations are unchanged.
+
 ## v0.3.8 — Home Assistant shortcuts and more TiVo remote controls
 
 - Map physical remote buttons directly to Home Assistant scripts, scenes, and light actions. Use short presses, holds and optional double taps on Thumbs Up/Down to control the room without another remote. Holds adjust brightness until release, with a safety limit; other hold actions run once. Double taps run their own action instead of the single tap. Existing assignments are preserved.

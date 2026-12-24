@@ -27,6 +27,7 @@ from .const import (
     CONF_FAVORITES,
     CONF_FAVORITES_MODE,
     CONF_HDMI_SETTLE_SECONDS,
+    CONF_GUIDE_PIP,
     CONF_NAME,
     CONF_ROOM_ICON,
     CONF_POWER_MODE,
@@ -1061,11 +1062,54 @@ class CharmRoom:
             )
         await self.async_tune(channel)
 
+    async def _async_guide_pip(self) -> None:
+        """Opt-in best-effort PiP toggle before Guide on active Apple TV live playback.
+
+        Channels' status does not distinguish fullscreen from PiP. A second
+        Guide press with PiP already open may toggle it off. Never retry a
+        toggle or guess state from a previous command.
+        """
+        if self.streamer_type != STREAMER_APPLE or not self.config.get(CONF_GUIDE_PIP, False):
+            return
+        ip = self.active_channels_ip()
+        if not ip:
+            return
+        from .favorites import channels_url
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+        from aiohttp import ClientTimeout
+        try:
+            session = async_get_clientsession(self.hass)
+            url = channels_url(ip)
+            async with session.get(
+                url + "/status", timeout=ClientTimeout(total=2), allow_redirects=False,
+            ) as response:
+                response.raise_for_status()
+                status = await response.json(content_type=None)
+            if (
+                not isinstance(status, dict)
+                or status.get("status") not in ("playing", "paused")
+                or status.get("recording") or status.get("multiview")
+                or not isinstance(status.get("channel"), dict)
+                or not status["channel"].get("number")
+                or self.active_channels_ip() != ip
+            ):
+                return
+            async with session.post(
+                url + "/toggle_pip", timeout=ClientTimeout(total=2), allow_redirects=False,
+            ) as response:
+                response.raise_for_status()
+            # Give the native player a moment to enter PiP before navigating.
+            await asyncio.sleep(0.3)
+        except Exception as err:
+            # Missing/unsupported API must never break the existing Guide path.
+            _LOGGER.debug("CHaRM %s: Guide PiP unavailable: %s", self.room_id, err)
+
     async def async_guide(self) -> None:
         await self._interrupt_apple_tune()
         if self.streamer_type != STREAMER_APPLE or self.is_on is not True:
             await self.async_power_on()
         try:
+            await self._async_guide_pip()
             await ChannelsClient(self).guide()
         except Exception as err:
             raise HomeAssistantError(f"{self.name}: cannot open Channels guide: {err}") from err

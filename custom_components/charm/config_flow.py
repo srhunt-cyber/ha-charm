@@ -22,6 +22,7 @@ from .const import (
     CONF_ALEXA_ECHO_EVENTS,
     CONF_ALEXA_LIVE_ENABLED,
     CONF_APPLE_POST_TUNE_GUARD_SECONDS,
+    CONF_GUIDE_PIP,
     CONF_CHANNELS_APP,
     CONF_CHANNELS_IP,
     CONF_CHANNELS_SCHEME,
@@ -104,7 +105,7 @@ def _apply_quick_favorite(user_input: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-ROOM_FORM_SECTIONS = {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_device","remote_profile"],"streaming_overrides":["streamer_media","streamer_remote"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity", CONF_VOLUME_BATCH, CONF_VOLUME_STEP, CONF_VOLUME_LIMIT],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds","default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]}
+ROOM_FORM_SECTIONS = {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_device","remote_profile"],"streaming_overrides":["streamer_media","streamer_remote"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity", CONF_VOLUME_BATCH, CONF_VOLUME_STEP, CONF_VOLUME_LIMIT],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds",CONF_GUIDE_PIP,"default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]}
 
 
 def _flatten_room_form(values):
@@ -301,6 +302,7 @@ def _schema(
         )),
         "channels",
     )
+    required(CONF_GUIDE_PIP, bool, False)
     optional(CONF_DEFAULT_CHANNEL, selector.TextSelector())
     grouped = {}
     for group, keys in ROOM_FORM_SECTIONS.items():
