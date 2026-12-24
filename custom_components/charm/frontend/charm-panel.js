@@ -626,7 +626,7 @@ class CharmHousePanel extends HTMLElement {
     const choices = [
       ["ignore","Ignore"],["power_toggle","Room power toggle"],["power_off","Room off"],
       ["power_on","Room on"],["select_hold","Hold OK"],["home","TV / Home"],["watch","Watch live TV"],
-      ["guide","Channels Guide"],["channels_home","Channels Library"],
+      ["guide","Channels Guide"],["channels_home","Channels Library"],["pip_toggle","Channels Picture-in-Picture"],["program_info","Channels Program Info"],["record_toggle","Toggle current live recording"],["record_hold","Hold Record to toggle recording"],
       ["back","Back"],["select","Select / tune now"],["play","Play"],["pause","Pause"],
       ["play_pause","Play / pause"],["rewind","Rewind"],["fast_forward","Fast forward"],
       ["previous","Replay"],["next","Advance"],["up","Up"],["down","Down"],
@@ -652,13 +652,13 @@ class CharmHousePanel extends HTMLElement {
         <p>${state.rooms.length ? "Pair on the Linux bridge first. Enable MQTT there and in Home Assistant. After clicking Add, press 2 on the new remote." : "Add a TV to CHaRM first."}</p>`;
       body.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => {
         uid = el.dataset.edit;
-        draft = {...state.bindings[uid], overrides:{...state.bindings[uid].overrides}};
+        draft = {...state.bindings[uid], overrides:{...state.bindings[uid].overrides}, holds:{...state.bindings[uid].holds}, doubles:{...state.bindings[uid].doubles}};
         edit();
       });
       body.querySelector("[data-add]").onclick = () => task("Listening for 20 seconds… Press 2 on an unassigned remote.", async () => {
         const result = await ws("listen");
         uid = result.uid;
-        draft = {name:"TiVo S6V · " + uid.slice(-4), room:"", numbers:true, digit_timeout:2, overrides:{}};
+        draft = {name:"TiVo S6V · " + uid.slice(-4), room:"", numbers:true, digit_timeout:2, overrides:{}, holds:{}, doubles:{}};
         edit(result.button);
       });
     };
@@ -666,8 +666,15 @@ class CharmHousePanel extends HTMLElement {
       const room = roomFor(draft.room);
       const options = (items, value) => items.map(([key,title]) =>
         `<option value="${esc(key)}"${key===value ? " selected" : ""}>${esc(title)}</option>`).join("");
-      const actions = [...choices, ...(room?.favorites || []).map(f => ["favorite:"+f.number,"★ "+f.name])];
-      const keys = new Set(["tivo", ...Object.keys(state.s6v), ...Object.keys(draft.overrides)]);
+      const haLabels = {script:"Run script", scene:"Activate scene", light_on:"Light on", light_off:"Light off",
+        light_brighter:"Brighten", light_dimmer:"Dim"};
+      const haSummary = (state.ha_actions || []).map(({action,name}) =>
+        [action, haLabels[action.split(":")[0]] + " · " + name]);
+      const haActions = haSummary.map(([action,label]) =>
+        [action, label + " (" + action.split(":")[1] + ")"]);
+      const holdKeys = new Set(["thumbs_up","thumbs_down"]);
+      const actions = [...choices, ...(room?.favorites || []).map(f => ["favorite:"+f.number,"★ "+f.name]), ...haActions];
+      const keys = new Set(["tivo", ...Object.keys(state.s6v), ...Object.keys(draft.overrides), ...Object.keys(draft.holds), ...Object.keys(draft.doubles)]);
       if (learned) keys.add(learned);
       const attached = Boolean(state.bindings[uid]);
       const sources = Object.entries(state.bindings).filter(([id,b]) =>
@@ -685,13 +692,17 @@ class CharmHousePanel extends HTMLElement {
           <small>In Channels, tap to skip or hold to scan. Default is 750 ms. A longer delay helps avoid accidental holds. Release to stop. If continuous control is unavailable, scanning uses one-second steps. Scanning stops after 10 seconds.</small>` : ""}
         <p>Arrows and playback control the active app. Volume uses the room’s audio device. Guide and Live TV use Channels by default.</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
-        <p>Choose a button and action below. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is reserved. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
+        <p>Choose a button and action below, including Home Assistant scripts, scenes and lights. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is off by default; choose tap or hold to toggle live recording. Info opens details on Apple TV; Back dismisses them. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
         ${learned ? `<strong>Detected · ${esc(label(learned))}</strong>` : ""}
         <div class="pr-pair"><label>Button<select data-key>${options([...keys].map(k=>[k,label(k)]),learned)}</select></label>
         <label>Action<select data-map></select></label></div>
+        <div data-hold-row hidden><label>Hold action (thumbs buttons)<select data-hold></select></label>
+          <small>With a hold action, a tap runs on release. Hold for half a second. Brighten and Dim repeat until release (maximum 10 seconds). Other hold actions run once.</small></div>
+        <div data-double-row hidden><label>Double tap action (thumbs buttons)<select data-double></select></label>
+          <small>Optional. A single tap waits briefly for a second tap.</small></div>
         ${sources.length && room ? `<label>Copy shortcuts from<select data-copy>
           <option value="">Choose a remote…</option>${options(sources,"")}</select></label>
-          <small>Only adds unmapped buttons and favorites available on this TV. Review before saving.</small>
+          <small>Only adds unmapped TV actions and favorites available on this TV. Home Assistant targets, hold and double-tap actions are not copied. Review before saving.</small>
           <p role="status" data-result></p>` : ""}
         <div data-mapped></div>
         <div class="pr-top"><button class="control" data-return>Cancel</button>
@@ -702,23 +713,38 @@ class CharmHousePanel extends HTMLElement {
         const key = get("key").value;
         const val = draft.overrides[key] || "";
         const missing = v => !actions.some(([a])=>a===v);
-        const available = key === "power" ? actions.filter(([a])=>a==="ignore" || a.startsWith("power_")) : actions;
+        const available = key === "power" ? actions.filter(([a])=>a==="ignore" || a.startsWith("power_"))
+          : key === "record" ? actions.filter(([a])=>["ignore","record_toggle","record_hold"].includes(a))
+          : actions.filter(([a])=>!["record_toggle","record_hold"].includes(a));
         get("map").innerHTML = options([["","Default · " + defaultLabel(key)], ...available,
           ...(val && missing(val) ? [[val,"Unavailable — reset"]] : [])], val);
-        get("mapped").innerHTML = Object.entries(draft.overrides).map(([k,v])=>
-          `<button class="control pr-row" data-shortcut="${esc(k)}"><span>${esc(label(k))}</span><strong>${esc(actions.find(([a])=>a===v)?.[1] || "Unavailable — reset")}</strong></button>`).join("");
+        const hold = draft.holds[key] || "";
+        get("hold-row").hidden = !holdKeys.has(key);
+        get("hold").innerHTML = options([["","No hold action"], ...haActions,
+          ...(hold && missing(hold) ? [[hold,"Unavailable — reset"]] : [])], hold);
+        const double = draft.doubles[key] || "";
+        get("double-row").hidden = !holdKeys.has(key);
+        get("double").innerHTML = options([["","No double tap action"], ...haActions,
+          ...(double && missing(double) ? [[double,"Unavailable — reset"]] : [])], double);
+        get("mapped").innerHTML = [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.holds), ...Object.keys(draft.doubles)])].map(k => {
+          const v = draft.overrides[k];
+          const h = draft.holds[k];
+          const d = draft.doubles[k];
+          const describe = a => haSummary.find(([id])=>id===a)?.[1] || actions.find(([id])=>id===a)?.[1] || "Unavailable — reset";
+          return `<button class="control pr-row pr-mapping" data-shortcut="${esc(k)}"><strong>${esc(label(k))}</strong><span><span>Tap: ${esc(v ? describe(v) : "Default · "+defaultLabel(k))}</span>${h ? "<span>Hold: "+esc(describe(h))+"</span>" : ""}${d ? "<span>Double tap: "+esc(describe(d))+"</span>" : ""}</span></button>`;
+        }).join("");
         get("mapped").querySelectorAll("[data-shortcut]").forEach(b => b.onclick = () => {
           get("key").value = b.dataset.shortcut;
           update();
         });
-        get("save").disabled = !room || !draft.name.trim() || !get("digit-timeout").validity.valid || get("scan-hold")?.validity.valid === false || Object.values(draft.overrides).some(missing);
+        get("save").disabled = !room || !draft.name.trim() || !get("digit-timeout").validity.valid || get("scan-hold")?.validity.valid === false || Object.values(draft.overrides).some(missing) || Object.values(draft.holds).some(missing) || Object.values(draft.doubles).some(missing) || [...Object.keys(draft.holds), ...Object.keys(draft.doubles)].some(k=>["decimal","clear"].includes(draft.overrides[k]));
       };
       if (get("copy")) get("copy").onchange = e => {
         const source = state.bindings[e.target.value];
         if (!source) return;
         let added = 0;
         for (const [button,action] of Object.entries(source.overrides)) {
-          if (Object.hasOwn(draft.overrides,button) || !actions.some(([a])=>a===action)) continue;
+          if (Object.hasOwn(draft.overrides,button) || Object.hasOwn(draft.holds,button) || Object.hasOwn(draft.doubles,button) || button==="record" || haActions.some(([a])=>a===action) || !actions.some(([a])=>a===action)) continue;
           draft.overrides[button] = action;
           added++;
         }
@@ -730,6 +756,16 @@ class CharmHousePanel extends HTMLElement {
       get("map").onchange = e => {
         if (e.target.value) draft.overrides[get("key").value] = e.target.value;
         else delete draft.overrides[get("key").value];
+        update();
+      };
+      get("hold").onchange = e => {
+        if (e.target.value) draft.holds[get("key").value] = e.target.value;
+        else delete draft.holds[get("key").value];
+        update();
+      };
+      get("double").onchange = e => {
+        if (e.target.value) draft.doubles[get("key").value] = e.target.value;
+        else delete draft.doubles[get("key").value];
         update();
       };
       get("tv").onchange = e => { draft.room = e.target.value; edit(get("key").value); };
@@ -746,9 +782,6 @@ class CharmHousePanel extends HTMLElement {
       get("return").onclick = list;
       get("learn").onclick = () => task("Listening for 20 seconds… Press the button to map.", async () => {
         const result = await ws("listen",{uid});
-        if (result.button === "record") {
-          throw new Error("Record is reserved.");
-        }
         edit(result.button);
       });
       get("save").onclick = () => task("Saving…", async () => {
@@ -1536,6 +1569,8 @@ class CharmHousePanel extends HTMLElement {
         .physical .pr-wide { width:100%; margin-top:8px; }
         .physical .pr-row { display:grid; width:100%; grid-template-columns:1fr 1fr; text-align:left; gap:5px; margin:8px 0; overflow-wrap:anywhere; }
         .physical .pr-row small { grid-column:1 / -1; }
+        .physical .pr-mapping { grid-template-columns: 1fr 2fr; }
+        .physical .pr-mapping > span { display:grid; gap:4px; font-weight:normal; }
         .physical label { display:grid; gap:6px; min-width:0; margin:12px 0; font-size:14px; }
         .physical input:not([type=checkbox]),.physical select { background:var(--secondary-background-color,#eee);
           width:100%; box-sizing:border-box; font-size:16px; color:inherit; border:1px solid var(--divider-color,#888);

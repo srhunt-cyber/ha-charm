@@ -27,6 +27,20 @@ MIN_DIGIT_TIMEOUT = 0.5
 MAX_DIGIT_TIMEOUT = 10.0
 TOPIC = "charm/bridge/+/remote/+/event"
 IDENTITY = re.compile(r"[a-zA-Z0-9_-]{1,48}/[a-f0-9]{12}")
+THUMB_BUTTONS = {"thumbs_up", "thumbs_down"}
+CUSTOM_HOLD_SECONDS = 0.5
+DOUBLE_TAP_SECONDS = 0.32
+CUSTOM_HOLD_LIMIT = 10
+LIGHT_STEP_INTERVAL = 0.3
+HA_ACTIONS = {
+    "script": ("script", "turn_on", {}),
+    "scene": ("scene", "turn_on", {}),
+    "light_on": ("light", "turn_on", {}),
+    "light_off": ("light", "turn_off", {}),
+    "light_brighter": ("light", "turn_on", {"brightness_step_pct": 5}),
+    "light_dimmer": ("light", "turn_on", {"brightness_step_pct": -5}),
+}
+LIGHT_STEPS = {"light_brighter", "light_dimmer"}
 BUTTON = re.compile(r"[a-z0-9_]{1,48}")
 NAV = {
     "up",
@@ -57,7 +71,7 @@ ACTIONS = (
     | NAV
     | AUDIO
     | set(TRANSPORT)
-    | {"guide", "channels_home", "watch", "decimal", "clear", "ignore"}
+    | {"guide", "channels_home", "watch", "decimal", "clear", "ignore", "pip_toggle", "program_info", "record_toggle", "record_hold"}
 )
 
 
@@ -76,7 +90,8 @@ S6V_BUTTONS = {
     "scan_000c01c8": ("Netflix", "ignore"),
     "thumbs_up": ("Thumbs Up", "ignore"),
     "thumbs_down": ("Thumbs Down", "ignore"),
-    "properties": ("Info", "ignore"),
+    "properties": ("Info", "program_info"),
+    "record": ("Record", "ignore"),
     "video_next": ("Video Next", "ignore"),
     "slow": ("Slow", "ignore"),
     **{k: (k.title(), "ignore") for k in ("yellow", "blue", "red", "green")},
@@ -120,8 +135,24 @@ def parse_event(msg):
     return uid, key, data["action"]
 
 
+def ha_action(key):
+    """Decode only allowlisted actions with a matching entity domain."""
+    action, sep, entity = key.partition(":")
+    if not sep or action not in HA_ACTIONS:
+        return None
+    domain, service, data = HA_ACTIONS[action]
+    if not re.fullmatch(rf"{domain}\.[a-z0-9_]+", entity):
+        return None
+    return domain, service, entity, data
+
+
 async def route(room, key):
-    if key in POWER:
+    if target := ha_action(key):
+        domain, service, entity, data = target
+        state = room.hass.states.get(entity)
+        if state is not None and state.state != "unavailable":
+            await room.call_required(domain, service, entity, **data)
+    elif key in POWER:
         # An ambiguous room state must never wake the TV unexpectedly.
         if key == "power_on" or (key == "power_toggle" and room.is_on is False):
             await room.async_power_on()
@@ -132,6 +163,13 @@ async def route(room, key):
     elif key in TRANSPORT:
         channels, native = TRANSPORT[key]
         await room.async_send_key(channels if room.active_channels_ip() else native)
+    elif key in ("pip_toggle", "record_toggle"):
+        # Never launch Channels or wake a room for a playback-only action.
+        if room.active_channels_ip():
+            await room.async_send_key(key)
+    elif key == "program_info":
+        if room.streamer_type == STREAMER_APPLE and room.active_channels_ip():
+            await room.async_program_info()
     elif key in AUDIO:
         await room.async_volume(key)
     elif key == "guide":
@@ -189,6 +227,9 @@ class Remotes:
         self.bindings = {}
         self.inputs = {}
         self.held = {}
+        self.custom_held = {}
+        self.double_pending = {}
+        self.record_time = {}
         self.feedback_locks = {}
         self.scanning = set()
         self.pending = {}
@@ -241,6 +282,9 @@ class Remotes:
         if item := self.inputs.pop(uid, None):
             item[1].cancel()
         self.held.pop(uid, None)
+        self.custom_held.pop(uid, None)
+        if pending := self.double_pending.pop(uid, None):
+            pending[1].cancel()
 
     def unload(self, room):
         for uid, binding in self.bindings.items():
@@ -254,7 +298,7 @@ class Remotes:
             self.retry.cancel()
         if self.learn:
             self.learn[1].cancel()
-        for uid in set(self.inputs) | set(self.held):
+        for uid in set(self.inputs) | set(self.held) | set(self.custom_held) | set(self.double_pending):
             self.clear(uid)
         self.unsubscribe_idle()
 
@@ -280,6 +324,11 @@ class Remotes:
     def enqueue(self, uid, room, binding, key, number=None, repeat_token=None):
         if self.pending.get(uid, 0) >= 8:
             return
+        if key == "record_toggle":
+            now = self.hass.loop.time()
+            if now - self.record_time.get(room.entry_id, -10) < 1.5:
+                return
+            self.record_time[room.entry_id] = now
         if key in POWER:
             now = self.hass.loop.time()
             if room.entry_id in self.power_busy or now - self.power_time.get(room.entry_id, -10) < 1.5:
@@ -316,6 +365,59 @@ class Remotes:
                     del self.pending[uid]
 
         self.hass.async_create_task(send(), "CHaRM physical remote")
+
+    def arm_custom_hold(self, uid, room, binding, button, tap, hold, double=None, second=False):
+        """Tap on release; start a bounded hold only once per physical press."""
+        deadline = self.hass.loop.time() + CUSTOM_HOLD_SECONDS + CUSTOM_HOLD_LIMIT
+        token = {"button": button, "active": False, "tap": tap,
+                 "binding": binding, "room": room, "deadline": deadline,
+                 "double": double, "second": second, "hold": hold}
+        self.custom_held[uid] = token
+
+        def valid():
+            return (self.custom_held.get(uid) is token and not self.closed
+                    and self.bindings.get(uid) is binding
+                    and self.rooms().get(room.entry_id) is room)
+
+        async def run():
+            try:
+                while valid() and self.hass.loop.time() < deadline:
+                    if hold == "record_toggle":
+                        break  # record only on confirmed release
+                    await route(room, hold)
+                    if hold.partition(":")[0] not in LIGHT_STEPS:
+                        break
+                    await asyncio.sleep(LIGHT_STEP_INTERVAL)
+            except Exception as err:
+                _LOGGER.warning("Physical remote hold failed in %s: %s", room.name, err)
+            # Leave the active token until release so a long press cannot
+            # subsequently be interpreted as a tap or restarted by repeats.
+
+        def start():
+            if valid():
+                token["active"] = True
+                self.hass.async_create_task(run(), "CHaRM custom button hold")
+
+        if hold:
+            self.hass.loop.call_later(CUSTOM_HOLD_SECONDS, start)
+
+    def finish_custom_tap(self, uid, token):
+        room, binding, tap = token["room"], token["binding"], token["tap"]
+        double = token["double"]
+        if not double or token["second"]:
+            action = double if token["second"] else tap
+            if action != "ignore":
+                self.enqueue(uid, room, binding, action)
+            return
+
+        def finish():
+            if self.double_pending.get(uid) is pending:
+                self.double_pending.pop(uid, None)
+                if tap != "ignore":
+                    self.enqueue(uid, room, binding, tap)
+
+        pending = (token["button"], self.hass.loop.call_later(DOUBLE_TAP_SECONDS, finish), finish)
+        self.double_pending[uid] = pending
 
     def arm_scan(self, uid, room, binding, button, now):
         """A release before the timer fires is a tap. Repeats never start tasks."""
@@ -421,6 +523,14 @@ class Remotes:
             return
         uid, button, action = event
         if action == "release":
+            custom = self.custom_held.get(uid)
+            if custom and custom["button"] == button:
+                self.custom_held.pop(uid)
+                if not custom["active"] and self.hass.loop.time() < custom["deadline"]:
+                    self.finish_custom_tap(uid, custom)
+                elif custom["hold"] == "record_toggle" and self.hass.loop.time() < custom["deadline"]:
+                    self.enqueue(uid, custom["room"], custom["binding"], "record_toggle")
+                return
             if self.held.get(uid, (None,))[0] == button:
                 _, start, original = self.held.pop(uid)
                 if button in SCAN_DIRECTIONS and original is not None:
@@ -444,7 +554,7 @@ class Remotes:
                 self.learn[1].set_result({"uid": uid, "button": button})
             return
         if (
-            button in ("select_hold", "record")
+            button == "select_hold"
             or not binding
             or not (room := self.rooms().get(binding["room"]))
         ):
@@ -452,6 +562,30 @@ class Remotes:
         default = S6V_BUTTONS.get(button, (button, button))[1]
         key = binding["overrides"].get(button, default)
         now = self.hass.loop.time()
+        custom = self.custom_held.get(uid)
+        if custom:
+            if action == "repeat" or (action == "press" and custom["button"] == button
+                                      and now < custom["deadline"]):
+                return
+            self.custom_held.pop(uid)
+        if action == "press":
+            hold = binding.get("holds", {}).get(button)
+            double = binding.get("doubles", {}).get(button)
+            second = False
+            if pending := self.double_pending.get(uid):
+                if pending[0] == button:
+                    self.double_pending.pop(uid, None)
+                    pending[1].cancel()
+                    second = True
+                else:
+                    pending[1].cancel()
+                    pending[2]()
+            if button == "record" and key == "record_hold":
+                key, hold = "ignore", "record_toggle"
+            if hold or double:
+                self.clear(uid)
+                self.arm_custom_hold(uid, room, binding, button, key, hold, double, second)
+                return
         volume_key = key in ("volume_up", "volume_down")
         context = room.volume_context() if volume_key else None
         if action == "repeat":
@@ -496,10 +630,17 @@ class Remotes:
                 and room.streamer_type == STREAMER_APPLE and room.active_channels_ip()):
             self.arm_scan(uid, room, binding, button, now)
             return
-        if key in ACTIONS - {"ignore", "decimal", "clear"} or key.startswith(
-            "favorite:"
-        ):
+        if (key in ACTIONS - {"ignore", "decimal", "clear"}
+                or key.startswith("favorite:") or ha_action(key)):
             self.enqueue(uid, room, binding, key)
+
+    def ha_choices(self):
+        choices = []
+        for action, (domain, _, _) in HA_ACTIONS.items():
+            for state in self.hass.states.async_all(domain):
+                choices.append({"action": f"{action}:{state.entity_id}",
+                                "name": state.name})
+        return choices
 
     async def edit(self, msg):
         uid = msg["uid"]
@@ -513,11 +654,29 @@ class Remotes:
                 if not room or not name or not IDENTITY.fullmatch(uid):
                     raise ValueError("Choose a loaded room, a remote and a name.")
                 overrides = msg["overrides"]
-                allowed = ACTIONS | {"favorite:" + f["number"] for f in room.favorites}
+                allowed = (ACTIONS | {"favorite:" + f["number"] for f in room.favorites}
+                           | {item["action"] for item in self.ha_choices()})
+                holds = msg.get("holds", updated.get(uid, {}).get("holds", {}))
+                if (not isinstance(holds, dict) or any(
+                    k not in THUMB_BUTTONS or not isinstance(v, str)
+                    or v not in allowed or not ha_action(v)
+                    or overrides.get(k) in ("decimal", "clear")
+                    for k, v in holds.items()
+                )):
+                    raise ValueError("Choose an available HA action for each thumbs hold.")
+                doubles = msg.get("doubles", updated.get(uid, {}).get("doubles", {}))
+                if (not isinstance(doubles, dict) or any(
+                    k not in THUMB_BUTTONS or not isinstance(v, str)
+                    or v not in allowed or not ha_action(v)
+                    or overrides.get(k) in ("decimal", "clear")
+                    for k, v in doubles.items()
+                )):
+                    raise ValueError("Choose an available HA action for each thumbs double tap.")
                 if len(overrides) > 80 or any(
                     not isinstance(k, str)
                     or not BUTTON.fullmatch(k)
-                    or k == "record"
+                    or (k == "record" and v not in ("ignore", "record_toggle", "record_hold"))
+                    or (k != "record" and v in ("record_toggle", "record_hold"))
                     or (k == "power" and v not in (*POWER, "ignore"))
                     or not isinstance(v, str)
                     or v not in allowed
@@ -540,6 +699,8 @@ class Remotes:
                     room=room.entry_id,
                     name=name,
                     overrides=overrides,
+                    holds=holds,
+                    doubles=doubles,
                     numbers=msg["numbers"],
                     digit_timeout=float(delay),
                     scan_hold_ms=threshold,
@@ -557,6 +718,7 @@ class Remotes:
                 for k, (label, action) in S6V_BUTTONS.items()
             },
             "mqtt": bool(self.unsub),
+            "ha_actions": self.ha_choices(),
             "rooms": [
                 {
                     "id": r.entry_id,
@@ -579,6 +741,8 @@ class Remotes:
         vol.Optional("room", default=""): str,
         vol.Optional("name", default=""): vol.All(str, vol.Length(max=64)),
         vol.Optional("overrides", default={}): dict,
+        vol.Optional("holds"): dict,
+        vol.Optional("doubles"): dict,
         vol.Optional("numbers", default=True): bool,
         vol.Optional("scan_hold_ms"): int,
         vol.Optional("digit_timeout", default=DEFAULT_DIGIT_TIMEOUT): vol.Any(int, float),

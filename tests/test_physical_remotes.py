@@ -134,6 +134,7 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
             ("next", "chapter_forward"),
             ("previous", "chapter_backward"),
             ("rewind", "seek_backward"),
+            ("pip_toggle", "pip_toggle"),
         ]:
             await route(self.room, key)
             self.room.async_channels_transport.assert_called_with(cmd)
@@ -168,6 +169,85 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
         )
         with self.assertRaises(ValueError):
             await self.router.edit(dict(self.binding, overrides={"power": "up"}))
+
+    async def test_home_assistant_targets_and_validation(self):
+        self.hass.states.async_set("script.movie", "off")
+        self.hass.states.async_set("scene.movie", "scening")
+        self.hass.states.async_set("light.family", "on")
+        await self.router.edit(dict(self.binding, overrides={
+            "red": "script:script.movie", "blue": "scene:scene.movie",
+            "thumbs_up": "light_on:light.family",
+        }))
+        for key in ("red", "blue", "thumbs_up"):
+            self.router.receive(event(key))
+            self.router.receive(event(key, "repeat"))
+            self.router.receive(event(key, "release"))
+        await asyncio.sleep(0)
+        self.assertEqual(self.room.call_required.await_count, 3)
+        self.room.call_required.assert_any_await("script", "turn_on", "script.movie")
+        self.room.call_required.assert_any_await("scene", "turn_on", "scene.movie")
+        self.room.call_required.assert_any_await("light", "turn_on", "light.family")
+        for wrong in ("script:light.family", "scene:scene.missing", "shell_command:script.movie"):
+            with self.assertRaises(ValueError):
+                await self.router.edit(dict(self.binding, overrides={"red": wrong}))
+        with self.assertRaises(ValueError):
+            await self.router.edit(dict(self.binding, overrides={"power": "scene:scene.movie"}))
+        self.hass.states.async_remove("script.movie")
+        self.room.call_required.reset_mock()
+        self.router.receive(event("red"))
+        await asyncio.sleep(0)
+        self.room.call_required.assert_not_awaited()
+
+    async def test_thumb_tap_hold_release(self):
+        self.hass.states.async_set("light.family", "on")
+        await self.router.edit(dict(self.binding,
+            overrides={"thumbs_up": "light_on:light.family"},
+            holds={"thumbs_up": "light_brighter:light.family"}))
+        with patch("custom_components.charm.physical.CUSTOM_HOLD_SECONDS", 0.03), patch(
+                "custom_components.charm.physical.LIGHT_STEP_INTERVAL", 0.02):
+            self.router.receive(event("thumbs_up"))
+            self.router.receive(event("thumbs_up", "release"))
+            await asyncio.sleep(0)
+            self.room.call_required.assert_awaited_once_with("light", "turn_on", "light.family")
+            self.room.call_required.reset_mock()
+            self.router.receive(event("thumbs_up"))
+            self.router.receive(event("thumbs_up", "repeat"))
+            await asyncio.sleep(0.12)
+            self.router.receive(event("thumbs_up", "release"))
+            count = self.room.call_required.await_count
+            self.assertGreaterEqual(count, 2)
+            await asyncio.sleep(0.07)
+            self.assertEqual(self.room.call_required.await_count, count)
+            for call in self.room.call_required.await_args_list:
+                self.assertEqual(call.kwargs, {"brightness_step_pct": 5})
+            self.room.call_required.reset_mock()
+            self.router.receive(event("thumbs_up"))
+            self.router.unload(self.room)
+            await asyncio.sleep(0.06)
+            self.room.call_required.assert_not_awaited()
+
+    async def test_thumb_hold_scene_once_and_timeout(self):
+        self.hass.states.async_set("scene.movie", "scening")
+        self.hass.states.async_set("light.family", "on")
+        await self.router.edit(dict(self.binding,
+            holds={"thumbs_up": "scene:scene.movie", "thumbs_down": "light_dimmer:light.family"}))
+        with patch("custom_components.charm.physical.CUSTOM_HOLD_SECONDS", 0.02), patch(
+                "custom_components.charm.physical.CUSTOM_HOLD_LIMIT", 0.08), patch(
+                "custom_components.charm.physical.LIGHT_STEP_INTERVAL", 0.02):
+            self.router.receive(event("thumbs_up"))
+            await asyncio.sleep(0.07)
+            self.router.receive(event("thumbs_up", "release"))
+            self.room.call_required.assert_awaited_once_with("scene", "turn_on", "scene.movie")
+            self.room.call_required.reset_mock()
+            self.router.receive(event("thumbs_down"))
+            await asyncio.sleep(0.15)
+            count = self.room.call_required.await_count
+            self.assertGreaterEqual(count, 1)
+            await asyncio.sleep(0.08)
+            self.assertEqual(self.room.call_required.await_count, count)
+            self.router.receive(event("thumbs_down", "release"))
+        with self.assertRaises(ValueError):
+            await self.router.edit(dict(self.binding, holds={"power": "scene:scene.movie"}))
 
     async def test_power_toggle(self):
         await self.router.edit(self.binding)
