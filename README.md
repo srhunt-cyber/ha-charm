@@ -48,6 +48,8 @@ I wanted to go further than mapping keys on a streaming box. CHaRM captures the 
 - **Short presses and holds.** Hold OK to open the Channels context menu and access Multiview on Apple TV, or hold rewind/fast-forward to scan through playback on supported configurations. Program Info, recording, commercial skipping and other playback controls are available where supported.
 - **Control your smart home, too.** Map supported buttons to favorites, Home Assistant scripts, scenes and lights. A thumbs-up tap can turn on the media room lights; holding it can brighten them; a double tap can activate a scene for the entire basement. A script can combine actions for any devices that your Home Assistant installation can control.
 
+**The same remote approach works whether your room uses Apple TV or Android TV.** Direct Android Bluetooth pairing and FLIRC-based alternatives also exist, but [community reports describe proprietary TiVo buttons that Android does not recognize](https://community.getchannels.com/t/support-for-third-party-remote-tivo-bluetooth-remote/20603), even with a button-mapping app. By capturing these events at the bridge, CHaRM can give those buttons useful actions on either platform.
+
 The difference is that button presses become actions within Home Assistant, not just commands sent to a streaming device. Exact button availability and playback functions depend on the remote model, player and app.
 
 A small Linux bridge and MQTT are needed for this optional physical-remote feature, **not for the dashboards or normal Alexa controls.** No TiVo DVR is required. Siri voice input from a TiVo remote is not provided. [See the remote setup](bridge/README.md).
