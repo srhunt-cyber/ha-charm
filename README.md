@@ -1,18 +1,57 @@
-# CHaRM — Bring the TiVo experience to Channels DVR, Apple TV and Android TV
+# CHaRM — One seamless TV experience for your entire home
 
 <img src="charm-logo.png" alt="CHaRM logo" width="110" align="right">
 
-**Keep the remote you know and love. Watch television the way you want.**
+**Home Assistant · Channels DVR · Apple TV · Android TV · Alexa**
 
-CHaRM (Channels Home Automation Remote Manager) is an open-source Home Assistant integration that brings familiar TV controls to Apple TV, Android TV and Google TV. Use your TiVo peanut remote, phone or optional Alexa voice control to watch live TV, recordings and streaming apps.
+CHaRM (Channels Home Automation Remote Manager) is an open-source Home Assistant integration that brings your televisions, streaming devices, live TV, DVR recordings and home automation together. Configure each television once and control it from a clean, consistent dashboard, room-aware voice commands or an optional physical remote — without building and maintaining separate YAML dashboards for every room.
+
+Mix Apple TV, Android TV and Google TV throughout your home. CHaRM takes care of the differences so your family doesn't have to.
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
-[See what it does](#screenshots) · [What you need](#what-you-need) · [Start installing](#complete-installation-guide--start-here) · [Get help from AI](#use-ai-as-your-installation-companion)
+[See what it does](#what-charm-does) · [Screenshots](#screenshots) · [What you need](#what-you-need) · [Start installing](#complete-installation-guide--start-here)
+
+<a name="what-you-can-do"></a>
+
+## What CHaRM does
+
+### 1. Room-aware Alexa voice control
+
+Walk into the kitchen and say **“Alexa, watch ESPN.”** Say the same thing in the media room and the request goes to that television instead. No need to name the room, streaming box, TV input or AV receiver.
+
+- Use the same voice phrase throughout the house, including direct tuning by a familiar channel number (for example, “watch channel 7.1” when that phrase is configured).
+- Turn the TV on or off, open the guide, adjust volume, pause, play, launch streaming apps or set a sleep timer.
+- CHaRM identifies which mapped Echo heard the request and routes it to the correct TV. One household scene can serve multiple rooms rather than maintaining a separate set of Alexa routines for every TV.
+
+Alexa is optional. The tested voice setup uses Home Assistant Cloud / Nabu Casa's Alexa connection and the separate Alexa Devices integration. Configure the desired phrases and routines in Alexa once per command, not once per room. [Get started with voice control](docs/ALPHA_INSTALL.md#alexa-voice-prerequisites).
+
+### 2. A consistent dashboard for every TV — no dashboard YAML required
+
+CHaRM generates a whole-house TV overview and a dedicated remote page for each room. Apple TV and Android TV can sit side by side, with the same familiar controls regardless of the equipment behind the scenes.
+
+- See which TVs are on and what they're watching when metadata is available. Control any room from your phone, tablet or desktop and save a shortcut to that room.
+- Set up shared household favorites once, customize them by room, and tune directly by channel number. Alternate numbers let family members use the numbers they're accustomed to without duplicating guide entries.
+- Bring OTA, TV Everywhere and PrismCast channels together through Channels DVR, alongside native DIRECTV and Xfinity Stream favorites, installed streaming apps and direct YouTube links (Apple TV or Android with ADB).
+- Handle the room's power, inputs, audio device, guide, playback and sleep timer. CHaRM works with existing Home Assistant integrations instead of replacing them.
+- Use existing Home Assistant automations and actions when you want to go beyond the dashboard.
+
+Configure rooms and favorites through the CHaRM settings interface instead of creating separate remote-control cards and YAML for every TV. Channels DVR is optional if you only need streaming-device controls. App launching, playback, power and metadata capabilities depend on your equipment and installed apps. Streaming services require their own accounts when applicable.
+
+### 3. Keep using your familiar physical remote (optional)
+
+For those of us coming from TiVo, the remote is the final piece. Supported TiVo VOX (S6V) and LUX (S6V-BL) Bluetooth peanut remotes can control Apple TV and Android TV with familiar channel numbers, guide and playback controls. The Slide Pro with its original USB receiver is also available as a contributor-tested preview.
+
+- Use the same remote for streaming apps, Channels DVR, power, volume and supported advanced functions such as Multiview, commercial skipping, program Info, recording and rewind/fast-forward holds. Exact behavior varies by player and app.
+- Customize buttons to launch favorites or run Home Assistant scripts, scenes and light actions. Thumbs Up and Thumbs Down can control lighting with tap, hold and double tap.
+
+A small Linux bridge and MQTT are needed for this optional physical-remote feature, **not for the dashboards or normal Alexa controls.** No TiVo DVR is required. Siri voice input from a TiVo remote is not provided. [See the remote setup](bridge/README.md).
 
 ## Why I built CHaRM
 
-I've been a TiVo user for years. With Xfinity dropping CableCARD support, I knew I was on borrowed time. I wanted a single streaming device that could handle live TV, sports, recordings and our streaming services without making my family relearn how to watch television.
+I've been a TiVo user for years. With Xfinity dropping CableCARD support, I knew I was on borrowed time. I wanted one streaming device at each TV for live TV, sports, DVR recordings and modern streaming services. I also wanted everything in the house to behave consistently, whether it was running Apple TV or Android TV.
+
+I started with Home Assistant, Alexa and a lot of custom YAML. I could make it all work, but I was maintaining dashboards, scripts and automations for individual rooms. I wanted to say the same simple voice command anywhere in the house and have the right TV respond. I wanted a clean dashboard that looked and worked the same on every television. And finally, I wanted my family to keep using the TiVo remotes they already knew.
 
 My goal was to give them the experience of the TiVo they knew and loved, with everything I imagined it could have become if it had continued to evolve.
 
@@ -20,23 +59,15 @@ Others have found clever ways to use TiVo remotes with modern streaming devices.
 
 My 96-year-old mother-in-law is back to watching The Price Is Right, Jeopardy! and Wheel of Fortune on her own, using her familiar remote. She can even ask Alexa to change the channel. For me, that's the best measure of success.
 
-CHaRM is not plug-and-play. The complete physical-remote setup takes some Home Assistant and Linux knowledge, but I'd rather spend the time setting it up once than have my family deal with compromises every day. I've made it open source in the hope that it helps others on a similar journey.
+CHaRM is not plug-and-play, especially if you're new to Home Assistant or want to add physical remotes. But I'd rather spend the time setting it up once than have my family deal with compromises every day. I've made it open source in the hope that it helps others on a similar journey.
 
 [Read the original Channels Community discussion](https://community.getchannels.com/t/my-quest-to-replace-tivo-without-anyone-noticing/48112).
 
-## What you can do
-
-- **Keep your TiVo remote.** Use supported full-size Bluetooth TiVo VOX (S6V) and LUX (S6V-BL) remotes for navigation, playback, numbers, power and volume. The TiVo Slide Pro with its original USB receiver is also available as a contributor-tested hardware preview. No TiVo DVR is required.
-- **Watch live TV and recordings.** With Channels DVR, open the guide, tune by channel number, skip commercials where markers are available and use supported playback controls.
-- **Keep familiar channel numbers.** A single Channels favorite can accept alternate numbers: for example, Fox News at 1110 or 360, without adding a second guide entry.
-- **Use modern streaming apps.** Navigate installed apps with the same remote. On supported devices, favorites can open native DIRECTV or Xfinity Stream stations. Save direct YouTube video links as favorites on Apple TV or Android TV with ADB. Each service requires its own account when applicable.
-- **Access more than the basic remote controls.** Hold OK for supported app menus, including Multiview in Channels on Apple TV. Hold rewind or fast-forward to scan in Channels on supported Apple TV configurations.
-- **Use your phone, too.** Open a room's CHaRM remote, save a home-screen shortcut and set a sleep timer.
-- **Control the whole home.** Assign physical remotes to rooms, share favorites, adjust the right audio device and optionally use room-aware Alexa routines. Map remote buttons to Home Assistant scripts, scenes and lights; the thumbs buttons can turn lights on or off, dim on hold and run another action on a double tap.
-
-CHaRM builds on existing Home Assistant integrations. Exact controls, metadata, waking devices and app behavior depend on your equipment and the app. Siri voice input from the TiVo remote is not provided.
-
 ## Screenshots
+
+### Whole-home TV overview
+
+<img src="charm-household-overview.png" alt="CHaRM television overview showing room power and viewing information" width="850">
 
 ### Favorites from different sources, all in one place
 
@@ -44,15 +75,11 @@ In my media room, the same favorites screen includes over-the-air (OTA) channels
 
 <img src="charm-mobile-favorites.jpg" alt="CHaRM mobile favorites with local OTA channels, TVE and PrismCast channels, direct YouTube video shortcuts and streaming apps" width="390">
 
-The remaining screenshots are from an earlier release (v0.2.0a35).
+The whole-home overview above and the following screenshots are from an earlier release (v0.2.0a35).
 
 ### Desktop remote and channel favorites
 
 <img src="charm-desktop-remote.png" alt="CHaRM desktop remote with room selector, playback controls and channel favorites" width="850">
-
-### Whole-home TV overview
-
-<img src="charm-household-overview.png" alt="CHaRM television overview showing room power and viewing information" width="850">
 
 ### Mobile remote and household settings
 
@@ -64,23 +91,25 @@ The remaining screenshots are from an earlier release (v0.2.0a35).
 
 | Your goal | Start with |
 | --- | --- |
-| A phone-based universal TV remote | Home Assistant + CHaRM + a supported streamer. No Pi bridge, MQTT or DVR needed. |
-| A modern TiVo replacement | Home Assistant + CHaRM + Channels DVR + a supported streamer + TiVo remote bridge and MQTT. |
-| Whole-home TV control | Start with one TV using either setup above, then add rooms and optional Alexa routines. |
+| Whole-home dashboard and TV control | Home Assistant + CHaRM + supported streamers. Start with one TV. No Pi bridge, MQTT, DVR or physical remote needed. |
+| Room-aware voice control | Add Home Assistant Cloud / Alexa and Alexa Devices, map your Echoes to rooms and configure voice routines. |
+| Live TV, DVR recordings and guide | Add Channels DVR and its client app to the supported playback devices. |
+| Familiar physical remotes | Add a supported TiVo remote, Linux bridge and MQTT to any of the above. |
 
 ## What you need
 
-If you're replacing a TiVo from scratch, here's the basic shopping and software checklist. Reuse what you already own.
+Start with the equipment you already own. For basic CHaRM dashboards and TV controls, you need only Home Assistant and a supported streaming device. Everything else depends on the features you want.
 
 | Component | Purpose |
 | --- | --- |
 | Home Assistant server | Runs the automation system and CHaRM. An existing HA installation is fine. |
 | Apple TV 4K or Android/Google TV device | Runs your TV and streaming apps. A supported Android/Google TV television can also be the player. |
-| Channels DVR server and storage | Provides the live TV guide, recordings and DVR functions. Use a supported existing computer or server. A Channels DVR subscription and client app are needed for this setup. |
-| TV sources | For over-the-air TV, an antenna and supported network tuner such as HDHomeRun. Other sources depend on your own TV subscriptions. |
-| Full-size TiVo VOX S6V or LUX S6V-BL, or Slide Pro with original USB receiver | Check the model before buying. Slide Pro is a [contributor-tested preview](bridge/README.md#tivo-slide-pro-usb-receiver). |
-| Bluetooth-capable Linux host | A Raspberry Pi Zero 2 W with power supply and microSD is a tested bridge option. A suitable existing Linux host works too. Needed only for physical Bluetooth remotes. |
-| MQTT broker | Software that carries remote button presses to Home Assistant. Reuse one if you already have it. |
+| Channels DVR server and storage (optional) | Provides the live TV guide, recordings and DVR functions. Use a supported existing computer or server; a Channels DVR subscription and client app are needed for these features. |
+| Alexa integrations (optional) | Home Assistant Cloud / Alexa for scene exposure and Alexa Devices for identifying which Echo heard the command. |
+| TV sources (for live TV) | For over-the-air TV, an antenna and supported network tuner such as HDHomeRun. Other sources depend on your own TV subscriptions. |
+| Optional physical remote: full-size TiVo VOX S6V or LUX S6V-BL, or Slide Pro with original USB receiver | Check the model before buying. Slide Pro is a [contributor-tested preview](bridge/README.md#tivo-slide-pro-usb-receiver). |
+| Linux bridge host (physical remote only) | A Raspberry Pi Zero 2 W with power supply and microSD is a tested bridge option. A suitable existing Linux host works too. Needed only for supported physical TiVo remotes; Slide Pro uses USB instead of Bluetooth. |
+| MQTT broker (physical remote or optional Android monitoring) | Software that carries remote button presses to Home Assistant. Reuse one if you already have it. |
 
 The Home Assistant and Channels DVR servers do not need to be separate physical machines if your chosen installation supports running both reliably. Start with existing hardware and one room. Extra bridge Pis are only needed where Bluetooth coverage requires them.
 
@@ -95,8 +124,8 @@ Don't try to install everything at once. The [complete installation and referenc
 1. **Get your television working.** Connect your Apple TV or Android/Google TV device. If you want DVR features, install [Channels DVR](https://getchannels.com/dvr/) and test its client app.
 2. **Set up Home Assistant.** Follow the [official installation guide](https://www.home-assistant.io/installation/) if you're new, then add and test the [Apple TV](https://www.home-assistant.io/integrations/apple_tv/) or [Android TV Remote](https://www.home-assistant.io/integrations/androidtv_remote/) integration. Android also needs [ADB for app launching](docs/ANDROID_TV_SETUP.md).
 3. **Install CHaRM.** Use HACS to install the integration, create the household and configure one TV. Test the phone remote first. See [first-room setup](docs/ALPHA_INSTALL.md).
-4. **Add a physical TiVo remote, if desired.** Set up MQTT, prepare the Pi or Linux host and follow the [remote bridge installation and pairing instructions](bridge/README.md). Verify the Linux power-button protections before pressing Power.
-5. **Expand only after the first room works.** Add favorites, more TVs and remotes, or [Alexa voice control](docs/ALEXA_MIGRATION.md). Optional Android monitoring is a separate helper, not required for basic control.
+4. **Expand the household after the first room works.** Add favorites and more TVs, then optionally configure [room-aware Alexa voice control](docs/ALPHA_INSTALL.md#alexa-voice-prerequisites). Optional Android monitoring is a separate helper, not required for basic control.
+5. **Add a physical TiVo remote, if desired.** Set up MQTT, prepare the Pi or Linux host and follow the [remote bridge installation and pairing instructions](bridge/README.md). Verify the Linux power-button protections before pressing Power. This step can be skipped entirely.
 
 ### Install with HACS
 
@@ -119,9 +148,10 @@ You don't have to learn all the terminology before getting started. If you're co
 Copy and paste this prompt into a fresh chat:
 
 ```text
-I'd like to replace my TiVo with Channels DVR and CHaRM while
-keeping my familiar TiVo remote. I'm starting from scratch
-unless I tell you otherwise.
+I'd like one consistent way to control the TVs in my home
+using Home Assistant and CHaRM, with Channels DVR, room-aware
+Alexa voice control and/or a familiar TiVo remote if desired.
+I'm starting from scratch unless I tell you otherwise.
 
 Project: https://github.com/srhunt-cyber/ha-charm
 Setup guide: https://github.com/srhunt-cyber/ha-charm/blob/main/SETUP.md
@@ -131,11 +161,12 @@ Please read the current README, setup guide and relevant
 linked documentation before recommending anything. If you
 cannot access the files, ask me to paste the relevant text.
 
-First, ask what equipment I already own, what operating
-systems I use, whether I have Home Assistant, Channels DVR
-and MQTT, and which TiVo remote model I have. Help me decide
-what I actually need to buy or install. Don't assume I have
-the developer's equipment or network.
+First, ask which features I want: dashboards, Channels DVR,
+room-aware Alexa voice commands or physical remotes. Ask what
+equipment and integrations I already have. Only ask about MQTT,
+Linux and TiVo remote models if relevant to my chosen setup.
+Help me decide what I actually need to buy or install. Don't
+assume I have the developer's equipment or network.
 
 Then guide me through one TV, one small step at a time.
 Explain unfamiliar terms in plain English and tell me
@@ -162,7 +193,7 @@ An AI assistant can explain a screen, help interpret a terminal message or tailo
 
 The supported VOX and LUX remotes pair with a Linux Bluetooth host, not directly with Apple TV. CHaRM then routes the button events to your assigned room. The remote can control navigation, playback and configured power/volume equipment even without Channels DVR. Guide and numeric tuning require a configured Channels lineup.
 
-Other TiVo remote models, including the smaller TiVo Stream 4K remote, have not been verified. For compatibility, pairing and button mapping, read the [remote guide](SETUP.md#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr) and [bridge documentation](bridge/README.md).
+The Slide Pro uses its original USB receiver and a separate add-on installer, as described in the bridge guide. Other TiVo remote models, including the smaller TiVo Stream 4K remote, have not been verified. For compatibility, pairing and button mapping, read the [remote guide](SETUP.md#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr) and [bridge documentation](bridge/README.md).
 
 ## Supported playback devices
 
@@ -181,9 +212,9 @@ LG webOS, Samsung Tizen and Roku are not direct CHaRM Channels playback devices;
 | [Complete installation and reference guide](SETUP.md) | The full step-by-step setup, configuration, detailed features, compatibility and troubleshooting. |
 | [First room walkthrough](docs/ALPHA_INSTALL.md) | Install CHaRM and test your first TV. |
 | [Prerequisites](docs/PREREQUISITES.md) | Home Assistant device integrations and requirements. |
-| [Physical remotes](bridge/README.md) | Pi setup, Bluetooth pairing, MQTT and safety checks. |
+| [Physical remotes](bridge/README.md) | Optional Linux bridge, Bluetooth/USB remotes, MQTT and safety checks. |
 | [Android TV setup](docs/ANDROID_TV_SETUP.md) | Android TV / Google TV and ADB. |
-| [Alexa](docs/ALEXA_MIGRATION.md) | Optional room-aware voice control. |
+| [Alexa](docs/ALPHA_INSTALL.md#alexa-voice-prerequisites) | Optional room-aware voice control and prerequisites. |
 | [Android monitoring](docs/ANDROID_COMPANION.md) | Optional playback monitoring and recovery companion. |
 | [Architecture](docs/ARCHITECTURE.md) | How the components work together. |
 | [Other settings and features](SETUP.md#features) | Favorites, sleep timers, volume, TV shortcuts and available Home Assistant actions. |
