@@ -32,7 +32,7 @@
           "hdmi_settle_seconds": "Extra startup wait after TV/receiver wake (seconds)",
           "channels_scheme": "Apple TV: installed Channels app",
           "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
-          "guide_pip": "Apple TV: Guide with Picture-in-Picture",
+          "guide_pip": "Guide with Picture-in-Picture",
           "remote_profile": "Navigation remote command type",
           "android_adb_media": "Streaming device — Android Debug Bridge entity",
           "adb_navigation": "Prefer ADB for navigation",
@@ -52,7 +52,7 @@
           "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
           "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
           "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
-          "guide_pip": "Optional. Toggle PiP before opening Guide during live Channels playback; requires a local Channels client IP or unique DVR client mapping. Channels controls PiP availability. Pressing Guide again while PiP is active may turn PiP off.",
+          "guide_pip": "Optional for Apple TV and Android TV. Toggle PiP before opening Guide during active live Channels playback; requires a local Channels client IP or unique DVR client mapping. Channels controls PiP availability. Pressing Guide again while PiP is active may turn PiP off.",
           "streamer_type": "Apple TV: Apple TV running Channels. Android / Google TV streaming box: e.g. NVIDIA Shield, Google TV Streamer, Chromecast with Google TV, TiVo Stream 4K. Built-in Android / Google TV: Channels runs on the TV itself. A cast-only Chromecast (without Google TV) cannot run the Android Channels app.",
           "remote_profile": "Standard keys for Apple TV, Android TV Remote, or Google TV box. Sony Bravia direct keys ONLY when the navigation remote is provided by the Sony Bravia TV integration—not merely because the TV is a Sony.",
           "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
@@ -154,7 +154,7 @@
               "channels_scheme": "Apple TV: installed Channels app",
               "hdmi_settle_seconds": "Extra startup wait after TV/receiver wake (seconds)",
               "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
-              "guide_pip": "Apple TV: Guide with Picture-in-Picture",
+              "guide_pip": "Guide with Picture-in-Picture",
               "default_channel": "Default live channel number"
             },
             "data_description": {
@@ -163,7 +163,7 @@
               "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
               "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
               "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
-              "guide_pip": "Optional. Toggle PiP before opening Guide during live Channels playback; requires a local Channels client IP or unique DVR client mapping. Channels controls PiP availability. Pressing Guide again while PiP is active may turn PiP off.",
+              "guide_pip": "Optional for Apple TV and Android TV. Toggle PiP before opening Guide during active live Channels playback; requires a local Channels client IP or unique DVR client mapping. Channels controls PiP availability. Pressing Guide again while PiP is active may turn PiP off.",
               "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers."
             }
           },
@@ -325,7 +325,7 @@
           "hdmi_settle_seconds": "Extra startup wait after TV/receiver wake (seconds)",
           "channels_scheme": "Apple TV: installed Channels app",
           "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
-          "guide_pip": "Apple TV: Guide with Picture-in-Picture",
+          "guide_pip": "Guide with Picture-in-Picture",
           "remote_profile": "Navigation remote command type",
           "android_adb_media": "Streaming device — Android Debug Bridge entity",
           "adb_navigation": "Prefer ADB for navigation",
@@ -354,7 +354,7 @@
           "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
           "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
           "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
-          "guide_pip": "Optional. Toggle PiP before opening Guide during live Channels playback; requires a local Channels client IP or unique DVR client mapping. Channels controls PiP availability. Pressing Guide again while PiP is active may turn PiP off.",
+          "guide_pip": "Optional for Apple TV and Android TV. Toggle PiP before opening Guide during active live Channels playback; requires a local Channels client IP or unique DVR client mapping. Channels controls PiP availability. Pressing Guide again while PiP is active may turn PiP off.",
           "channels_app": "Android/Google TV only. Choose Channels (stable) or Channels Beta, or type another installed package ID if required. Leave blank to use CHaRM's default. Apple TV ignores this field.",
           "alexa_scenes": "Create one set of Alexa scenes for the household. Nabu Casa exposes the scenes. Room-aware routing also requires Alexa Devices voice events and room opt-in; direct routing does not.",
           "alexa_live_enabled": "Only enable after selecting an Echo voice event, then test voice routing before relying on it. Leave disabled while testing basic TV controls.",
@@ -490,7 +490,7 @@
               "channels_scheme": "Apple TV: installed Channels app",
               "hdmi_settle_seconds": "Extra startup wait after TV/receiver wake (seconds)",
               "apple_post_tune_guard_seconds": "Apple TV: post-tune pause monitoring (seconds)",
-              "guide_pip": "Apple TV: Guide with Picture-in-Picture",
+              "guide_pip": "Guide with Picture-in-Picture",
               "default_channel": "Default live channel number"
             },
             "data_description": {
@@ -499,7 +499,7 @@
               "channels_scheme": "Apple TV only: regular Channels from App Store or Channels Beta from TestFlight. This setting is ignored on Android.",
               "hdmi_settle_seconds": "Optional wait after waking the physical TV/receiver before a cold live tune. Start at 0; increase only if HDMI/CEC startup actually interrupts playback. No extra delay for a warm channel change.",
               "apple_post_tune_guard_seconds": "Apple TV only. Watch for a delayed playback pause following an AVR/HDMI-CEC transition; CHaRM can issue bounded Play recovery after repeated paused reports. Start at 0 until needed.",
-              "guide_pip": "Optional. Toggle PiP before opening Guide during live Channels playback; requires a local Channels client IP or unique DVR client mapping. Channels controls PiP availability. Pressing Guide again while PiP is active may turn PiP off.",
+              "guide_pip": "Optional for Apple TV and Android TV. Toggle PiP before opening Guide during active live Channels playback; requires a local Channels client IP or unique DVR client mapping. Channels controls PiP availability. Pressing Guide again while PiP is active may turn PiP off.",
               "default_channel": "Used for Watch LIVE before any successful tune. Enter a channel number from YOUR Channels lineup, such as 2.1 or 6073. CHaRM does not discover the lineup or guess numbers."
             }
           },

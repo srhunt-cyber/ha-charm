@@ -1,5 +1,10 @@
 # Release notes
 
+## v0.3.10 — Guide with Picture-in-Picture on Android TV
+
+- Extend the existing opt-in **Guide with Picture-in-Picture** room setting to Android TV, including integrated Android/Google TV rooms. The same guarded Channels API toggle runs before Guide during active live playback. Normal Guide navigation still works if PiP is unavailable. Direct API behavior confirmed on TiVo Stream 4K; other Android models still need hardware validation. No bridge update or change to existing mappings is required.
+- Default behavior remains unchanged. Enable the setting separately for each room. Repeated Guide presses may toggle PiP off if it is already active; Channels does not expose PiP state.
+
 ## v0.3.9 — Optional Guide with Picture-in-Picture
 
 - Apple TV rooms can opt in to **Guide with Picture-in-Picture** under Channels app and startup. CHaRM toggles PiP before opening the guide during active live Channels playback; normal Guide navigation remains available if the client API is unavailable. Channels still controls PiP availability. As the API does not report PiP state, another Guide press while PiP is active may toggle it off. Off by default; existing remotes, Android behavior and bridge installations are unchanged.

@@ -1063,13 +1063,16 @@ class CharmRoom:
         await self.async_tune(channel)
 
     async def _async_guide_pip(self) -> None:
-        """Opt-in best-effort PiP toggle before Guide on active Apple TV live playback.
+        """Opt-in best-effort PiP toggle before Guide on active live Channels playback.
 
         Channels' status does not distinguish fullscreen from PiP. A second
         Guide press with PiP already open may toggle it off. Never retry a
         toggle or guess state from a previous command.
         """
-        if self.streamer_type != STREAMER_APPLE or not self.config.get(CONF_GUIDE_PIP, False):
+        if (
+            self.streamer_type not in (STREAMER_APPLE, STREAMER_ANDROID, STREAMER_INTEGRATED)
+            or not self.config.get(CONF_GUIDE_PIP, False)
+        ):
             return
         ip = self.active_channels_ip()
         if not ip:

@@ -1,4 +1,4 @@
-"""Offline regression coverage for the opt-in Apple TV Guide PiP path."""
+"""Offline regression coverage for the opt-in Apple TV and Android TV Guide PiP path."""
 import ast
 import asyncio
 import logging
@@ -45,6 +45,7 @@ class GuidePiPTest(unittest.IsolatedAsyncioTestCase):
                                 and n.name in ("async_guide", "_async_guide_pip")], type_ignores=[])
         scope = dict(
             __package__="charm_guide_pip_test", STREAMER_APPLE="apple_tv",
+            STREAMER_ANDROID="android_tv", STREAMER_INTEGRATED="integrated_android_tv",
             CONF_GUIDE_PIP="guide_pip", _LOGGER=logging.getLogger(__name__),
             asyncio=SimpleNamespace(sleep=AsyncMock()),
             HomeAssistantError=RuntimeError, ChannelsClient=lambda r: SimpleNamespace(guide=guide),
@@ -72,7 +73,20 @@ class GuidePiPTest(unittest.IsolatedAsyncioTestCase):
             ("guide", None),
         ])
 
-    async def test_non_live_missing_client_and_android(self):
+    async def test_android_live_toggles_once_before_guide(self):
+        for platform in ("android_tv", "integrated_android_tv"):
+            with self.subTest(platform=platform):
+                self.assertEqual(await self.run_guide(config={"guide_pip": True}, platform=platform), [
+                    ("power", None),
+                    ("GET", "http://192.168.1.138:57000/api/status"),
+                    ("POST", "http://192.168.1.138:57000/api/toggle_pip"),
+                    ("guide", None),
+                ])
+                for config in ({}, {"guide_pip": False}):
+                    self.assertEqual(await self.run_guide(config=config, platform=platform),
+                                     [("power", None), ("guide", None)])
+
+    async def test_non_live_missing_client_and_foreground(self):
         opts = {"guide_pip": True}
         for status in (
             [], {}, {"status": "idle"},
@@ -82,7 +96,14 @@ class GuidePiPTest(unittest.IsolatedAsyncioTestCase):
             calls = await self.run_guide(config=opts, status=status)
             self.assertEqual([method for method, _ in calls], ["GET", "guide"])
         self.assertEqual(await self.run_guide(config=opts, ip=""), [("guide", None)])
-        self.assertEqual(await self.run_guide(config=opts, platform="android_tv"),
+        for platform in ("android_tv", "integrated_android_tv"):
+            self.assertEqual(await self.run_guide(config=opts, platform=platform, ip=""),
+                             [("power", None), ("guide", None)])
+            calls = await self.run_guide(config=opts, platform=platform, status={"status": "stopped"})
+            self.assertEqual([method for method, _ in calls], ["power", "GET", "guide"])
+            calls = await self.run_guide(config=opts, platform=platform, change_ip=True)
+            self.assertEqual([method for method, _ in calls], ["power", "GET", "guide"])
+        self.assertEqual(await self.run_guide(config=opts, platform="unsupported"),
                          [("power", None), ("guide", None)])
         calls = await self.run_guide(config=opts, change_ip=True)
         self.assertEqual([method for method, _ in calls], ["GET", "guide"])
@@ -91,3 +112,6 @@ class GuidePiPTest(unittest.IsolatedAsyncioTestCase):
         for failing, expected in (("GET", ["GET", "guide"]), ("POST", ["GET", "POST", "guide"])):
             calls = await self.run_guide(config={"guide_pip": True}, fail=failing)
             self.assertEqual([method for method, _ in calls], expected)
+            for platform in ("android_tv", "integrated_android_tv"):
+                calls = await self.run_guide(config={"guide_pip": True}, platform=platform, fail=failing)
+                self.assertEqual([method for method, _ in calls], ["power", *expected])
