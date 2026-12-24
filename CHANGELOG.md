@@ -1,5 +1,10 @@
 # Release notes
 
+## v0.3.11 — TiVo-style Live TV and Enter/Last defaults
+
+- Physical Live TV uses the native Channels Live TV command during active live playback: on TiVo Stream 4K it restores full-screen video from the Guide with PiP and cycles to the previous channel when already full screen. When no live player is active, the existing room last-channel/default tune still applies. Dashboard and automation Watch LIVE retain their explicit tune behavior.
+- Physical Enter/Last still commits pending channel digits; with no digits it invokes Channels' native previous-channel command during active live playback. No new bridge firmware or reassignment needed; existing overrides are preserved. API behavior verified on Android TiVo Stream 4K; Apple TV behavior requires hardware validation. Requires a reachable Channels client IP or unique DVR client mapping for native actions.
+
 ## v0.3.10 — Guide with Picture-in-Picture on Android TV
 
 - Extend the existing opt-in **Guide with Picture-in-Picture** room setting to Android TV, including integrated Android/Google TV rooms. The same guarded Channels API toggle runs before Guide during active live playback. Normal Guide navigation still works if PiP is unavailable. Direct API behavior confirmed on TiVo Stream 4K; other Android models still need hardware validation. No bridge update or change to existing mappings is required.

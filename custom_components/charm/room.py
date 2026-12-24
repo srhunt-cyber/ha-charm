@@ -1062,6 +1062,60 @@ class CharmRoom:
             )
         await self.async_tune(channel)
 
+    async def _async_live_button_command(self, endpoint: str) -> bool:
+        """Use native navigation only when this room has active live Channels playback.
+
+        A read failure is safe to fall back from. Once a POST is attempted,
+        do not retry or retune: the native command may already have switched channels.
+        """
+        if endpoint not in ("navigate/Live%20TV", "previous_channel"):
+            raise ValueError("Unsupported live button command")
+        ip = self.active_channels_ip()
+        if not ip:
+            return False
+        from .favorites import channels_url
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+        from aiohttp import ClientTimeout
+        session = async_get_clientsession(self.hass)
+        url = channels_url(ip)
+        try:
+            async with session.get(
+                url + "/status", timeout=ClientTimeout(total=2), allow_redirects=False,
+            ) as response:
+                response.raise_for_status()
+                status = await response.json(content_type=None)
+        except Exception as err:
+            _LOGGER.debug("CHaRM %s: live button status unavailable: %s", self.room_id, err)
+            return False
+        if (
+            not isinstance(status, dict)
+            or status.get("status") not in ("playing", "paused")
+            or status.get("recording") or status.get("multiview")
+            or not isinstance(status.get("channel"), dict)
+            or not status["channel"].get("number")
+            or self.active_channels_ip() != ip
+        ):
+            return False
+        try:
+            async with session.post(
+                url + "/" + endpoint, timeout=ClientTimeout(total=3), allow_redirects=False,
+            ) as response:
+                response.raise_for_status()
+        except Exception as err:
+            raise HomeAssistantError(f"{self.name}: live button command failed: {err}") from err
+        return True
+
+    async def async_live_tv_button(self) -> None:
+        """Physical Live TV: native return/cycle, or the existing cold-start action."""
+        await self._interrupt_apple_tune()
+        if not await self._async_live_button_command("navigate/Live%20TV"):
+            await self.async_watch()
+
+    async def async_previous_channel(self) -> None:
+        """Physical Enter/Last without pending digits; never leave another app."""
+        await self._interrupt_apple_tune()
+        await self._async_live_button_command("previous_channel")
+
     async def _async_guide_pip(self) -> None:
         """Opt-in best-effort PiP toggle before Guide on active live Channels playback.
 

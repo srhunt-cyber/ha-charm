@@ -71,7 +71,7 @@ ACTIONS = (
     | NAV
     | AUDIO
     | set(TRANSPORT)
-    | {"guide", "channels_home", "watch", "decimal", "clear", "ignore", "pip_toggle", "program_info", "record_toggle", "record_hold"}
+    | {"guide", "channels_home", "watch", "enter_digits", "decimal", "clear", "ignore", "pip_toggle", "program_info", "record_toggle", "record_hold"}
 )
 
 
@@ -177,7 +177,10 @@ async def route(room, key):
     elif key == "channels_home":
         await room.async_channels_home()
     elif key == "watch":
-        await room.async_watch()
+        await room.async_live_tv_button()
+    elif key == "enter_digits":
+        # A pending numeric entry is consumed before dispatch in receive().
+        await room.async_previous_channel()
     elif key.startswith("favorite:"):
         dest = key.removeprefix("favorite:")
         if any(f["number"] == dest for f in room.favorites):
