@@ -284,6 +284,8 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree
 
 **Picture-in-Picture:** Assign a spare remote button to **Channels Picture-in-Picture**. This toggles PiP when Channels is active and a client IP is available; it does not launch the app. Enable PiP in Channels playback settings on Apple TV if needed. The dashboard recording control still requires confirmation. Physical Record is disabled by default; explicitly map it to **Toggle recording** or **Hold to toggle recording** if desired. Only current live Channels playback is eligible, not recordings or Multiview.
 
+**Channels playback shortcuts:** Select a fixed-time jump (8 or 30 seconds, 1, 5 or 15 minutes), previous/next commercial marker, closed captions, playback stats, player mute, pause, resume, stop, channel up/down or navigation to a supported Channels section. Playback-only commands require Channels to be the foreground app, with a reachable local client IP, and are limited by the available recording/live buffer. The 15-minute action moves relative to the current position, not to an absolute quarter-hour marker. Section availability may vary by client/sidebar configuration.
+
 **Home Assistant shortcuts:** Choose an existing script, scene or light by its name and entity ID in the button action dropdown. For Thumbs Up and Thumbs Down, an optional Hold action distinguishes a tap (on release) from a hold of 500 ms. For example, map Thumbs Up to Light on and Hold to Brighten, and Thumbs Down to Light off and Hold to Dim, all targeting the same room light. Brightness changes in 5% steps until release, with a 10-second limit. Other hold actions run once. Leave Hold unset for ordinary immediate button behavior. Scripts and scenes run their configured actions independently of the TV's power state; use trusted MQTT publishers and only assign automation actions you intend the remote to invoke. An optional Double tap action on either thumbs button waits briefly (320 ms) before executing a single tap, or runs the double-tap action instead. For example, tap Thumbs Down to turn off adjacent lights, hold to dim the room, and double tap to run an all-lights-off script. HA targets, hold and double-tap actions, and Record mappings are deliberately not copied between remotes.
 
 **Program information:** Info opens the Channels playback details on Apple TV using a touch swipe, not a directional key. Use Back to dismiss it. Requires a working Apple TV touch connection; availability varies by playback device. CHaRM also checks active live playback approximately every 20 seconds to remember channels tuned with other remotes. Brief channel visits between polls may not be captured.
@@ -293,15 +295,16 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree
 | Arrows, Select, Back | Navigate the assigned streamer independently of the room selected on the phone |
 | Play and Pause | Separate playback commands |
 | Rewind and Fast Forward | Seek in active Channels with a known client IP. Otherwise use the streamer skip commands |
-| Replay and Advance | Chapter skip in active Channels with a known client IP. Otherwise use the streamer skip commands |
+| Previous / Replay and Next / Advance | Configured skip intervals in active Channels; otherwise use the streamer skip commands. Explicit existing Previous/Next mappings retain commercial-marker behavior. |
 | Guide | Open the room's Channels guide |
 | Channel up and down | Send the streamer channel keys where supported |
 | Volume and Mute | Use the room audio target |
 | Digits | Tune after 2 seconds by default (configurable per remote from 0.5 to 10 seconds, including fractions) or press Select immediately. Apple TV shows accumulated digits when Channels is active and a local Channels client IP is configured; Android behavior is unchanged. Back cancels pending digits. On Apple TV and Android TV, 7 tunes 7.1 unless 7 exists in the cached Channels lineup or room favorites. This works for 2–69. For 7.2 assign a spare button to **Channel decimal point** or use **Dot** on the dashboard keypad. The dashboard waits 3 seconds for short numbers. Use Tune LIVE for longer or explicit decimal entries |
 | TiVo / Live TV | TV / Home on the streamer / Native Channels Live TV during active live playback (returns from Guide PiP or cycles to the previous channel on TiVo Stream 4K). Otherwise tune the room's last/default channel. Dashboard and automation Watch LIVE still explicitly tune. Apple TV hardware behavior is not yet verified. |
 | Exit / Clear / Enter (Last) | Back / cancel pending digits / confirm pending digits, or switch to the previous channel if no digits are pending and live Channels playback is active. |
-| Skip | Advance, using the same action as the dedicated Next button |
-| Thumbs Up, Thumbs Down, Netflix, colors and unidentified keys | Unassigned until customized |
+| Skip | Next commercial marker in active Channels |
+| Netflix | Launch Netflix on the assigned streamer (if installed) |
+| Thumbs Up, Thumbs Down, colors and unidentified keys | Unassigned until customized |
 | Power | Toggle assigned room. Unknown state sends Off. Choose Room off, Room on or Ignore for a fixed behavior. Repeats and duplicate presses within 1.5 seconds are ignored |
 | OK (hold) | Hold Select for at least 500 ms and release for a native held Select. Customize OK (hold) separately with Select left at default. Pending digits confirm immediately |
 | Info | Channels program details (Apple TV) |
