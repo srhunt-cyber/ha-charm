@@ -64,7 +64,30 @@ KEYMAPS = {
     "integrated_android_tv": ANDROID,
     "sony_bravia": BRAVIA,
 }
-KEYS = tuple(APPLE) + ("select_hold", "seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle")
+# Fixed, allowlisted Channels client commands. Relative seeks use seconds,
+# not the commercial marker endpoints and not the client's skip preferences.
+CHANNELS_COMMANDS = {
+    "seek_backward": "seek_backward",
+    "seek_forward": "seek_forward",
+    "chapter_backward": "skip_backward",
+    "chapter_forward": "skip_forward",
+    "record_toggle": "toggle_record",
+    "pip_toggle": "toggle_pip",
+    "channels_cc": "toggle_cc",
+    "channels_stats": "toggle_stats",
+    "channels_mute": "toggle_mute",
+    "channels_play_pause": "toggle_pause",
+    "channels_pause": "pause",
+    "channels_resume": "resume",
+    "channels_stop": "stop",
+    "channels_channel_up": "channel_up",
+    "channels_channel_down": "channel_down",
+    **{f"seek_{direction}_{seconds}": f"seek/{sign * seconds}"
+       for direction, sign in (("forward", 1), ("backward", -1))
+       for seconds in (8, 30, 60, 300, 900)},
+}
+
+KEYS = tuple(APPLE) + ("select_hold",) + tuple(CHANNELS_COMMANDS)
 
 
 def translate(streamer_type: str, key: str) -> str:
