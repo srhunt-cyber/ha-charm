@@ -191,8 +191,6 @@ Run `sudo journalctl -u charm-remote -n 15 --no-pager`. Look for `MQTT connectio
 
 Repeat pairing and assignment for additional remotes. Configure MQTT once per host. Install each bridge independently so it generates its own bridge ID. Removing a CHaRM assignment preserves Bluetooth pairing.
 
-For advanced Home Assistant automation, the same bridge messages can be subscribed to directly, without changing the bridge or adding a built-in CHaRM action. See [the MQTT automation example, event format and duplicate-action precautions](../SETUP.md#advanced-remote-automations-with-mqtt).
-
 ### Check automatic startup
 
 After a planned reboot, let Wi-Fi reconnect, tap **2** and run `sudo charm-remote status` and `sudo journalctl -b -u charm-remote -n 20 --no-pager`. Check for both guards, capture messages, a new MQTT connection and a response from the assigned TV before trying Power. If Bluetooth is blocked, see [Check Bluetooth power](#check-bluetooth-power).
@@ -240,8 +238,8 @@ The bridge sends the button names below. CHaRM supplies the defaults. Arrows and
 | Power | 116 KEY_POWER | `power` | Toggle after guard check |
 | Exit | 375 | `key_375` | Back |
 | Clear | 111 | `key_111` | Clear digits |
-| Netflix | 240 | `scan_000c01c8` | Custom action |
-| Skip | 240 | `scan_000c00ce` | Advance |
+| Netflix | 240 | `scan_000c01c8` | Launch Netflix (CHaRM 0.3.12+) |
+| Skip | 240 | `scan_000c00ce` | Next commercial marker |
 | TiVo | HID 11 3d | `tivo` | TV / Home |
 | Live TV | HID 11 3e | `live_tv` | Watch live TV |
 | Thumbs Up | HID 11 42 | `thumbs_up` | Favorite |
