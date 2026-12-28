@@ -16,6 +16,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
 from .channels import ChannelsClient
+from .keymaps import CHANNELS_COMMANDS
 from .const import CONF_STREAMER_REMOTE, DOMAIN, STREAMER_APPLE
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,8 +63,11 @@ REPEATABLE = {"up", "down", "left", "right", "volume_up", "volume_down"}
 TRANSPORT = {
     "rewind": ("seek_backward", "skip_backward"),
     "fast_forward": ("seek_forward", "skip_forward"),
+    # Preserve the legacy explicitly mapped marker actions (previous/next).
     "previous": ("chapter_backward", "skip_backward"),
     "next": ("chapter_forward", "skip_forward"),
+    "replay": ("seek_backward", "skip_backward"),
+    "advance": ("seek_forward", "skip_forward"),
 }
 POWER = {"power_toggle", "power_off", "power_on"}
 ACTIONS = (
@@ -71,6 +75,8 @@ ACTIONS = (
     | NAV
     | AUDIO
     | set(TRANSPORT)
+    | set(CHANNELS_COMMANDS)
+    | {"app_netflix", "channels_on_now", "channels_on_later", "channels_recordings", "channels_search"}
     | {"guide", "channels_home", "watch", "enter_digits", "decimal", "clear", "ignore", "pip_toggle", "program_info", "record_toggle", "record_hold"}
 )
 
@@ -87,7 +93,7 @@ S6V_BUTTONS = {
     "key_111": ("Clear", "clear"),
     "last": ("Enter / Last", "enter_digits"),
     "scan_000c00ce": ("Skip", "next"),
-    "scan_000c01c8": ("Netflix", "ignore"),
+    "scan_000c01c8": ("Netflix", "app_netflix"),
     "thumbs_up": ("Thumbs Up", "ignore"),
     "thumbs_down": ("Thumbs Down", "ignore"),
     "properties": ("Info", "program_info"),
@@ -95,7 +101,9 @@ S6V_BUTTONS = {
     "video_next": ("Video Next", "ignore"),
     "slow": ("Slow", "ignore"),
     **{k: (k.title(), "ignore") for k in ("yellow", "blue", "red", "green")},
-    **{k: (k.replace("_", " ").title(), k) for k in sorted((NAV | AUDIO | set(TRANSPORT)) - {"select_hold"})},
+    **{k: (k.replace("_", " ").title(), k) for k in sorted((NAV | AUDIO | set(TRANSPORT)) - {"select_hold", "replay", "advance"})},
+    "previous": ("Previous / Replay", "replay"),
+    "next": ("Next / Advance", "advance"),
     **{str(i): (str(i), str(i)) for i in range(10)},
 }
 
@@ -185,6 +193,20 @@ async def route(room, key):
         dest = key.removeprefix("favorite:")
         if any(f["number"] == dest for f in room.favorites):
             await room.async_tune(dest)
+    elif key == "app_netflix":
+        await room.async_launch_app("Netflix")
+    elif key in CHANNELS_COMMANDS:
+        # Explicit Channels commands must not launch Channels or operate on
+        # an Android client still running in the background.
+        if room.active_channels_ip():
+            await room.async_send_key(key)
+    elif key in ("channels_on_now", "channels_on_later",
+                 "channels_recordings", "channels_search"):
+        await room.async_channels_section({
+            "channels_on_now": "On Now",
+            "channels_on_later": "On Later", "channels_recordings": "Recordings",
+            "channels_search": "Search",
+        }[key])
 
 
 def resolve_number(room, digits):
