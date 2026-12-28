@@ -485,7 +485,7 @@ class ChannelsClient:
         Only fixed, explicitly supported destinations are accepted, so this
         cannot become a generic arbitrary HTTP endpoint.
         """
-        if section not in ("Library", "Guide", "Live TV"):
+        if section not in ("Library", "Guide", "Live TV", "On Now", "On Later", "Recordings", "Search"):
             raise ValueError(f"Unsupported Channels section {section!r}")
         if self.room.streamer_type == STREAMER_APPLE:
             await self.room.call_required(
