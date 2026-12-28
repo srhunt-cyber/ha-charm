@@ -52,7 +52,7 @@ from .favorites import (apple_video_url, android_youtube_command, normalize_chan
 from .directv import catalog_for_settings, directv_adb_command, directv_url, normalize_callsign
 from .xfinity import catalog_for_settings as xfinity_catalog, normalize_tuning_id as normalize_xfinity, xfinity_adb_command, xfinity_url
 from .household import effective_favorites, room_favorites_mode
-from .keymaps import translate
+from .keymaps import CHANNELS_COMMANDS, translate
 from .power import observed_power, power_quality, resolved_power
 
 _LOGGER = logging.getLogger(__name__)
@@ -584,9 +584,7 @@ class CharmRoom:
         ip = self.active_channels_ip()
         if not ip:
             raise HomeAssistantError("Open Channels on this television and configure its local client IP or DVR mapping.")
-        endpoint = {"seek_backward": "seek_backward", "seek_forward": "seek_forward",
-                    "chapter_backward": "skip_backward", "chapter_forward": "skip_forward",
-                    "record_toggle": "toggle_record", "pip_toggle": "toggle_pip"}[key]
+        endpoint = CHANNELS_COMMANDS[key]
         session = async_get_clientsession(self.hass)
         url = channels_url(ip)
         try:
@@ -608,7 +606,7 @@ class CharmRoom:
 
     async def async_send_key(self, key: str) -> None:
         await self._interrupt_apple_tune()
-        if key in ("seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle", "pip_toggle"):
+        if key in CHANNELS_COMMANDS:
             await self.async_channels_transport(key)
             return
         # The media-player toggle is portable across TV types.
@@ -1170,6 +1168,16 @@ class CharmRoom:
             await ChannelsClient(self).guide()
         except Exception as err:
             raise HomeAssistantError(f"{self.name}: cannot open Channels guide: {err}") from err
+
+    async def async_channels_section(self, section: str) -> None:
+        """Open an explicitly selected Channels section from any app."""
+        await self._interrupt_apple_tune()
+        if self.streamer_type != STREAMER_APPLE or self.is_on is not True:
+            await self.async_power_on()
+        try:
+            await ChannelsClient(self).navigate(section)
+        except Exception as err:
+            raise HomeAssistantError(f"{self.name}: cannot open Channels {section}: {err}") from err
 
     async def async_channels_home(self) -> None:
         """Return to Channels' Library, preserving native Android Home.
