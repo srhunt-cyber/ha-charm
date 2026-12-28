@@ -191,6 +191,8 @@ Run `sudo journalctl -u charm-remote -n 15 --no-pager`. Look for `MQTT connectio
 
 Repeat pairing and assignment for additional remotes. Configure MQTT once per host. Install each bridge independently so it generates its own bridge ID. Removing a CHaRM assignment preserves Bluetooth pairing.
 
+For advanced Home Assistant automation, the same bridge messages can be subscribed to directly, without changing the bridge or adding a built-in CHaRM action. See [the MQTT automation example, event format and duplicate-action precautions](../SETUP.md#advanced-remote-automations-with-mqtt).
+
 ### Check automatic startup
 
 After a planned reboot, let Wi-Fi reconnect, tap **2** and run `sudo charm-remote status` and `sudo journalctl -b -u charm-remote -n 20 --no-pager`. Check for both guards, capture messages, a new MQTT connection and a response from the assigned TV before trying Power. If Bluetooth is blocked, see [Check Bluetooth power](#check-bluetooth-power).
