@@ -1,5 +1,12 @@
 # Release notes
 
+## v0.3.12 — More Channels remote actions
+
+- Add fixed relative seeks (8 seconds, 30 seconds, 1 minute, 5 minutes and 15 minutes in either direction), closed captions, playback stats, player mute, explicit playback/channel commands and more Channels navigation shortcuts to the remote action picker. Playback-only API commands require active Channels and a reachable client IP; they do not launch the app. Fixed jumps are relative, not aligned to timeline marks.
+- Default Previous/Replay and Next/Advance to the normal configured skip intervals. The separate Skip button continues to jump to commercial markers. Existing explicit Previous/Next mappings retain their marker behavior.
+- The dedicated Netflix button now launches Netflix using the existing room app launcher. Existing custom mappings remain unchanged. No bridge upgrade required.
+
+
 ## v0.3.11 — TiVo-style Live TV and Enter/Last defaults
 
 - Physical Live TV uses the native Channels Live TV command during active live playback: on TiVo Stream 4K it restores full-screen video from the Guide with PiP and cycles to the previous channel when already full screen. When no live player is active, the existing room last-channel/default tune still applies. Dashboard and automation Watch LIVE retain their explicit tune behavior.

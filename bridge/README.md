@@ -240,8 +240,8 @@ The bridge sends the button names below. CHaRM supplies the defaults. Arrows and
 | Power | 116 KEY_POWER | `power` | Toggle after guard check |
 | Exit | 375 | `key_375` | Back |
 | Clear | 111 | `key_111` | Clear digits |
-| Netflix | 240 | `scan_000c01c8` | Custom action |
-| Skip | 240 | `scan_000c00ce` | Advance |
+| Netflix | 240 | `scan_000c01c8` | Launch Netflix (CHaRM 0.3.12+) |
+| Skip | 240 | `scan_000c00ce` | Next commercial marker |
 | TiVo | HID 11 3d | `tivo` | TV / Home |
 | Live TV | HID 11 3e | `live_tv` | Watch live TV |
 | Thumbs Up | HID 11 42 | `thumbs_up` | Favorite |

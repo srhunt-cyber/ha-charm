@@ -629,7 +629,22 @@ class CharmHousePanel extends HTMLElement {
       ["guide","Channels Guide"],["channels_home","Channels Library"],["pip_toggle","Channels Picture-in-Picture"],["program_info","Channels Program Info"],["record_toggle","Toggle current live recording"],["record_hold","Hold Record to toggle recording"],
       ["back","Back"],["select","Select / tune now"],["play","Play"],["pause","Pause"],
       ["play_pause","Play / pause"],["rewind","Rewind"],["fast_forward","Fast forward"],
-      ["previous","Replay"],["next","Advance"],["up","Up"],["down","Down"],
+      ["replay","Replay · configured skip backward"],["advance","Advance · configured skip forward"],
+      ["previous","Channels previous commercial / chapter marker"],["next","Channels next commercial / chapter marker"],
+      ["app_netflix","Launch Netflix"],["enter_digits","Enter / Last channel"],
+      ["channels_cc","Channels closed captions"],["channels_stats","Channels playback stats"],
+      ["channels_mute","Channels mute (player only)"],["channels_stop","Channels stop playback"],
+      ["channels_pause","Channels pause"],["channels_resume","Channels resume"],
+      ["channels_play_pause","Channels play / pause"],["channels_channel_up","Channels channel up"],
+      ["channels_channel_down","Channels channel down"],
+      ["channels_on_now","Channels On Now"],["channels_on_later","Channels On Later"],
+      ["channels_recordings","Channels Recordings"],["channels_search","Channels Search"],
+      ["seek_backward","Channels skip backward (client setting)"],["seek_forward","Channels skip forward (client setting)"],
+      ["chapter_backward","Channels previous marker (Channels only)"],["chapter_forward","Channels next marker (Channels only)"],
+      ...[[8,"8 seconds"],[30,"30 seconds"],[60,"1 minute"],[300,"5 minutes"],[900,"15 minutes"]].flatMap(([seconds,label])=>[
+        ["seek_backward_"+seconds,"Channels jump back "+label],["seek_forward_"+seconds,"Channels jump forward "+label]
+      ]),
+      ["up","Up"],["down","Down"],
       ["left","Left"],["right","Right"],["channel_up","Channel up"],["channel_down","Channel down"],
       ["volume_up","Volume up"],["volume_down","Volume down"],["mute","Mute"],
       ["decimal","Channel decimal point"],["clear","Clear digits"]
@@ -637,7 +652,7 @@ class CharmHousePanel extends HTMLElement {
     const label = key => state.s6v[key]?.label || key;
     const defaultLabel = key => {
       const action = state.s6v[key]?.action;
-      if (action === "enter_digits") return "Confirm digits";
+      if (action === "enter_digits") return "Confirm digits / last channel";
       if (/^[0-9]$/.test(action)) return "Digit " + action;
       return choices.find(([k]) => k === action)?.[1] || "Unassigned";
     };
@@ -690,7 +705,7 @@ class CharmHousePanel extends HTMLElement {
         ${room?.type === "apple_tv" ? `
           <label>Rewind and fast-forward hold (ms)<input type="number" data-scan-hold min="300" max="2000" step="1" required value="${esc(draft.scan_hold_ms ?? 750)}"></label>
           <small>In Channels, tap to skip or hold to scan. Default is 750 ms. A longer delay helps avoid accidental holds. Release to stop. If continuous control is unavailable, scanning uses one-second steps. Scanning stops after 10 seconds.</small>` : ""}
-        <p>Arrows and playback control the active app. Volume uses the room’s audio device. Guide and Live TV use Channels by default.</p>
+        <p>Arrows and playback control the active app. Volume uses the room’s audio device. Guide and Live TV use Channels by default. Replay and Advance use the client’s skip settings; fixed-time jumps and commercial markers are separate Channels actions.</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
         <p>Choose a button and action below, including Home Assistant scripts, scenes and lights. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is off by default; choose tap or hold to toggle live recording. Info opens details on Apple TV; Back dismisses them. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
         ${learned ? `<strong>Detected · ${esc(label(learned))}</strong>` : ""}

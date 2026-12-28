@@ -4,6 +4,7 @@ import asyncio
 import json
 import math
 import re
+import runpy
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,7 +32,8 @@ def router_class(client):
             selected.append(node)
     env = dict(companion_key=Mock(return_value=None), asyncio=asyncio, json=json, math=math, re=re, callback=lambda f: f,
                Store=Mock(), ChannelsClient=lambda room: client, STREAMER_APPLE="apple_tv",
-               DOMAIN="charm", CONF_STREAMER_REMOTE="streamer_remote", _LOGGER=Mock())
+               DOMAIN="charm", CONF_STREAMER_REMOTE="streamer_remote", _LOGGER=Mock(),
+               CHANNELS_COMMANDS=runpy.run_path(str(SOURCE.with_name("keymaps.py")))["CHANNELS_COMMANDS"])
     exec(compile(ast.Module(body=selected, type_ignores=[]), str(SOURCE), "exec"), env)
     return env["Remotes"]
 
