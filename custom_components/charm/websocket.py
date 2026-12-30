@@ -184,6 +184,8 @@ async def ws_save_favorites(hass, connection, msg):
         text = serialize_favorites(rows)
         target = msg["target"]
         if target == "household":
+            if any(item["number"].startswith("app:") for item in rows):
+                raise ValueError("Android app favorites must be configured per television.")
             proposed = {**settings, "household_favorites": text}
             for room in data["rooms"].values():
                 validate_numeric_aliases(effective_favorites(room.config, proposed))
@@ -199,6 +201,9 @@ async def ws_save_favorites(hass, connection, msg):
             room = data["rooms"].get(target)
             if room is None:
                 raise ValueError("Unknown television.")
+            from .favorites import supports_app_favorite
+            if any(not supports_app_favorite(room.config, item["number"]) for item in rows):
+                raise ValueError("Android app favorites require an Android television with an ADB launcher.")
             room_entry = hass.config_entries.async_get_entry(room.entry_id)
             mode = msg.get("mode", "custom")
             validate_numeric_aliases(effective_favorites(

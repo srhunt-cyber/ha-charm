@@ -68,6 +68,8 @@ def _name_key(name: str) -> str:
 
 
 def supports_favorite(room, number):
+    if number.startswith("app:"):
+        return False  # App favorites are panel-only until explicit room-safe voice routing is added.
     if not number.startswith("video:"):
         return True
     capability = getattr(room, "supports_video_favorite", None)
@@ -204,6 +206,8 @@ def add_voice_channel(intents, label, number, room_ids):
     """Explicit addition only; never rename or remap a published intent."""
     from .favorites import parse_favorites
     favorite = parse_favorites(f"{label}|{number}")[0]
+    if favorite["number"].startswith("app:"):
+        raise ValueError("Android app favorites are room-specific panel shortcuts.")
     normalized = _name_key(voice_label(favorite))
     key = "favorite_" + sha256(normalized.encode("utf-8")).hexdigest()[:16]
     if any(intent.key == key for intent in intents):
@@ -219,6 +223,8 @@ def add_household_voice_channels(intents, favorites, room_ids, reserved=()):
     updated = list(intents)
     groups = {}
     for item in favorites:
+        if item["number"].startswith("app:"):
+            continue
         groups.setdefault(_name_key(voice_label(item)), []).append(item)
     for label, items in groups.items():
         key = "favorite_" + sha256(label.encode("utf-8")).hexdigest()[:16]

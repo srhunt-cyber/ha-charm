@@ -54,11 +54,14 @@ def effective_favorites(
     room_config: Mapping[str, Any],
     household: Mapping[str, Any] | None = None,
 ) -> list[dict[str, str]]:
+    def shared_favorites():
+        return [item for item in parse_favorites((household or {}).get(CONF_HOUSEHOLD_FAVORITES, ""))
+                if not item["number"].startswith("app:")]
     if room_favorites_mode(room_config) == FAVORITES_INHERIT:
-        return parse_favorites((household or {}).get(CONF_HOUSEHOLD_FAVORITES, ""))
+        return shared_favorites()
     own = parse_favorites(room_config.get(CONF_FAVORITES, ""))
     if room_favorites_mode(room_config) == "extend":
-        shared = parse_favorites((household or {}).get(CONF_HOUSEHOLD_FAVORITES, ""))
+        shared = shared_favorites()
         seen = {item["number"] for item in shared}
         return shared + [item for item in own if item["number"] not in seen]
     return own

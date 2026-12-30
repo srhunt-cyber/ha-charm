@@ -96,3 +96,27 @@ def test_aliases_follow_effective_room_favorites():
     assert model.effective_favorites({"favorites_mode": "inherit"}, house)[0]["aliases"] == "360"
     assert model.effective_favorites({"favorites_mode": "extend", "favorites": "CBS|2.1"}, house)[0]["aliases"] == "360"
     assert model.effective_favorites({"favorites_mode": "custom", "favorites": "Other|360"}, house) == [{"name": "Other", "number": "360"}]
+
+
+def test_room_android_app_favorite_is_shell_safe_and_not_in_prefill():
+    import pytest
+    from importlib import import_module
+    favorites = import_module(PACKAGE + ".favorites")
+    number = "app:com.vt.arttv.artmode"
+    assert favorites.parse_favorites("Art Mode|" + number) == [{"name": "Art Mode", "number": number}]
+    assert favorites.android_app_package(number) == "com.vt.arttv.artmode"
+    assert favorites.supports_app_favorite({"streamer_type": "integrated_android_tv", "android_adb_media": "remote.adb"}, number)
+    assert not favorites.supports_app_favorite({"streamer_type": "apple_tv"}, number)
+    assert not favorites.supports_app_favorite({"streamer_type": "android_tv"}, number)
+    assert favorites.household_favorite_superset(["Art Mode|" + number, "CBS|2.1"]) == "CBS|2.1"
+    for invalid in ("app:", "app:bad", "app:com.example;reboot", "app:com.example $(id)"):
+        with pytest.raises(ValueError):
+            favorites.parse_favorites("Bad|" + invalid)
+
+
+def test_app_favorites_never_inherit_from_household():
+    house = {"household_favorites": "Art Mode|app:com.vt.arttv.artmode\nCBS|2.1"}
+    assert model.effective_favorites({"favorites_mode": "inherit"}, house) == [{"name": "CBS", "number": "2.1"}]
+    assert model.effective_favorites({"favorites_mode": "extend", "favorites": "Local|app:com.example.app"}, house) == [
+        {"name": "CBS", "number": "2.1"}, {"name": "Local", "number": "app:com.example.app"},
+    ]
