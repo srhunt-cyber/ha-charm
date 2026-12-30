@@ -77,9 +77,29 @@ def supports_video_favorite(config: dict, number: str) -> bool:
     return True
 
 
+def android_app_package(number: str) -> str:
+    """Resolve an app favorite to a validated, non-empty package ID."""
+    from .android_package import normalize_android_package
+    if not number.startswith("app:"):
+        raise ValueError("Expected an Android app favorite")
+    package = normalize_android_package(number[4:])
+    if not package:
+        raise ValueError("An Android package ID is required")
+    return package
+
+
+def supports_app_favorite(config: dict, number: str) -> bool:
+    if not number.startswith("app:"):
+        return True
+    return (config.get("streamer_type") in {"android_tv", "integrated_android_tv"}
+            and bool(config.get("android_adb_media")))
+
+
 def normalize_tuning_id(value: str | int) -> str:
     """Preserve numeric Channels IDs; namespace native DIRECTV call signs."""
     value = str(value).strip()
+    if value.startswith("app:"):
+        return "app:" + android_app_package(value)
     if value.startswith("video:"):
         apple_video_url(value[6:])
         return value
@@ -194,6 +214,8 @@ def household_favorite_superset(contents: Iterable[str]) -> str:
         if not content:
             continue
         for favorite in parse_favorites(content):
+            if favorite["number"].startswith("app:"):
+                continue  # Installed apps are room-specific, never household defaults.
             key = " ".join(voice_label(favorite).casefold().split())
             if key not in names:
                 names[key] = favorite["name"]
