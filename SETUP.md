@@ -388,6 +388,10 @@ A successful launch request does not prove that the intended channel is playing.
 
 <a name="apple-tv-video-favorites"></a>
 
+## Android app favorites
+
+Open CHaRM settings → Channel & video favorites, select an individual Android/Google TV configured with a separate ADB launcher, and use Household + additional channels or Custom list. In **Add an Android app favorite**, enter a display name and the installed app's package ID (for example, Art Mode and `com.vt.arttv.artmode` on a compatible Hisense CanvasTV). Add the favorite and save. App shortcuts launch the installed TV app via ADB and are room-specific panel controls; they are not automatically published to Alexa. The app must support Android's TV launcher intent.
+
 ## Video favorites on Apple TV and Android TV
 
 In CHaRM settings, open **Channel & video favorites**, choose **Household** or an individual supported TV, and find **Add a video favorite** below the channel browser. Enter a name such as **Dog TV**, paste the aquarium video's YouTube share link, choose **Add video favorite**, then **Save remote favorites**. With Alexa scenes enabled, saving with automatic publishing checked also creates a Watch scene for new video favorites on supported rooms. Tap the favorite on the room remote to wake the room and open the video.
