@@ -1,5 +1,11 @@
 # Release notes
 
+## v0.3.13 — Room-specific Android app favorites
+
+- Add installed Android/Google TV apps to individual room favorites using the app name and package ID. Supports the Hisense CanvasTV Art Mode package `com.vt.arttv.artmode` and other TV-launchable apps on rooms with an ADB launcher.
+- App shortcuts remain room-specific, are not inherited from household favorites, and are not automatically published to Alexa. Existing favorites and bridge installations are unchanged.
+- Automated tests passed; integrated Home Assistant hardware validation is pending.
+
 ## v0.3.12 — More Channels remote actions
 
 - Add fixed relative seeks (8 seconds, 30 seconds, 1 minute, 5 minutes and 15 minutes in either direction), closed captions, playback stats, player mute, explicit playback/channel commands and more Channels navigation shortcuts to the remote action picker. Playback-only API commands require active Channels and a reachable client IP; they do not launch the app. Fixed jumps are relative, not aligned to timeline marks.
