@@ -48,7 +48,7 @@ from .const import (
 )
 from .favorites import (apple_video_url, android_youtube_command, normalize_channel,
                         parse_favorites, numeric_aliases, resolve_numeric_alias,
-                        supports_video_favorite)
+                        supports_video_favorite, supports_app_favorite, android_app_package)
 from .directv import catalog_for_settings, directv_adb_command, directv_url, normalize_callsign
 from .xfinity import catalog_for_settings as xfinity_catalog, normalize_tuning_id as normalize_xfinity, xfinity_adb_command, xfinity_url
 from .household import effective_favorites, room_favorites_mode
@@ -132,7 +132,8 @@ class CharmRoom:
         for provider in ("directv", "xfinity"):
             if not native or not (household or {}).get(provider + "_enabled"):
                 favorites = [fav for fav in favorites if not fav["number"].startswith(provider + ":")]
-        return [fav for fav in favorites if self.supports_video_favorite(fav["number"])]
+        return [fav for fav in favorites if self.supports_video_favorite(fav["number"])
+                and supports_app_favorite(self.config, fav["number"])]
 
     @property
     def observed(self) -> bool | None:
@@ -816,6 +817,17 @@ class CharmRoom:
         superseded monitor, then take the same lock before sending new device
         commands. Unrelated rooms remain independent.
         """
+        if str(channel).startswith("app:"):
+            item = next((fav for fav in self.favorites if fav["number"] == channel), None)
+            if not item or not supports_app_favorite(self.config, channel):
+                raise HomeAssistantError("App favorites require a configured room favorite and Android ADB launcher")
+            package = android_app_package(channel)
+            await self._async_native_link(
+                item["name"], "",
+                android_command=lambda: f"monkey -p {package} -c android.intent.category.LEANBACK_LAUNCHER 1",
+                favorite_key=channel,
+            )
+            return
         if str(channel).startswith("video:"):
             if not self.supports_video_favorite(channel):
                 raise HomeAssistantError(
